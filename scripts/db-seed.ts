@@ -1,49 +1,22 @@
 /**
- * Seed the database with demo data from fixtures/demo-data/.
- * Reuses the ingest pipeline from src/lib/zendesk/ingest.ts.
+ * Puts the sample company into the workspace "demo".
  *
  * Usage: DATABASE_URL=... pnpm db:seed
  */
 
 import 'dotenv/config';
-import { join } from 'path';
-import { existsSync } from 'fs';
-import { ingestZendeskExportDir } from '../src/lib/zendesk/ingest';
 import { getPool } from '../src/db';
-
-const FIXTURES_DIR = join(__dirname, '..', 'fixtures', 'demo-data');
-const TENANT = 'demo';
-const WORKSPACE = 'demo';
+import { seedWorkspaceWithSampleData } from '../src/lib/onboarding/seed-sample-data';
+import { ensureZendeskContext } from '../src/lib/zendesk/ingest';
 
 async function main() {
-  if (!process.env.DATABASE_URL) {
-    console.error('DATABASE_URL is required. Set it in .env.local or pass it directly.');
-    process.exit(1);
-  }
-
-  if (!existsSync(join(FIXTURES_DIR, 'manifest.json'))) {
-    console.error(`Missing fixtures at ${FIXTURES_DIR}. Ensure fixtures/demo-data/ contains manifest.json and JSONL files.`);
-    process.exit(1);
-  }
-
-  console.log(`Seeding database from ${FIXTURES_DIR}...`);
-  console.log(`  Tenant: ${TENANT}`);
-  console.log(`  Workspace: ${WORKSPACE}`);
-
-  await ingestZendeskExportDir({
-    dir: FIXTURES_DIR,
-    tenant: TENANT,
-    workspace: WORKSPACE,
-  });
-
-  console.log('Seed complete.');
-
-  // Close the pool so the process can exit
-  const pool = getPool();
-  if (pool) await pool.end();
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required. Set it in .env.local or pass it directly.');
+  const { workspaceId } = await ensureZendeskContext({ tenant: 'demo', workspace: 'demo' });
+  const { tickets } = await seedWorkspaceWithSampleData({ workspaceId });
+  console.log(tickets ? `The sample company is in the workspace demo: ${tickets} tickets.` : 'The sample company is in the workspace demo already.');
 }
 
 main().catch((err) => {
-  console.error('Seed failed:', err);
-  process.exit(1);
-});
+  console.error('Seed failed:', err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+}).finally(() => getPool()?.end());

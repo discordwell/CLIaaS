@@ -290,6 +290,6 @@ GET    /api/portal/kb                      Browse knowledge base
 - **Real-time:** SSE event stream at `/api/events`, presence at `/api/presence`
 
 ### Seed & Local Development
-- **Seed script:** `scripts/db-seed.ts` — loads demo data from `fixtures/demo-data/`
+- **Seed script:** `scripts/db-seed.ts` — puts the sample company (`fixtures/demo-desk/`) into the workspace demo
 - **Usage:** `DATABASE_URL=... pnpm db:seed`
 - **Env template:** `.env.example` covers all required and optional vars

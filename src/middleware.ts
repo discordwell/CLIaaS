@@ -63,7 +63,8 @@ const PUBLIC_PATHS = [
  * What a visitor of the sample desk may reach. Everything else belongs to real
  * workspaces: the sample desk is a file of its own and must never touch them.
  */
-const SAMPLE_PAGES = ['/tickets', '/customers', '/kb', '/reports'];
+// The import page reads an export in the browser alone; its API stays out of reach.
+const SAMPLE_PAGES = ['/tickets', '/customers', '/kb', '/reports', '/import'];
 const SAMPLE_API = ['/api/desk'];
 
 const API_KEY_PREFIX = 'cliaas_';

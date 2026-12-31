@@ -5,15 +5,15 @@ import type { Level, Problem } from './types';
 const s = (n: number, one: string, many: string): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 const KINDS = {
-  broken_line: ['lost', (n) => s(n, 'record is broken', 'records are broken'), 'Left out. The rest of the file was read.'],
+  broken_line: ['lost', (n) => s(n, 'record is broken', 'records are broken'), 'The rest of the file was read.'],
   truncated: ['lost', (n) => s(n, 'file ends in the middle', 'files end in the middle'), 'Everything before the break was read. Download it again.'],
-  orphan_message: ['lost', (n) => s(n, 'message belongs to a ticket', 'messages belong to tickets') + ' that is not in the export', 'Left out.'],
-  empty_message: ['lost', (n) => s(n, 'message has', 'messages have') + ' no text', 'Left out.'],
-  gone: ['lost', (n) => s(n, 'ticket is', 'tickets are') + ' marked as spam or deleted', 'Left out.'],
-  unknown_record: ['lost', (n) => s(n, 'record is', 'records are') + ' of a kind this program does not take in', 'Left out.'],
-  unknown_file: ['lost', (n) => s(n, 'file is', 'files are') + ' not an export', 'Left out.'],
-  unsafe_path: ['lost', (n) => s(n, 'file in the archive points', 'files in the archive point') + ' outside of it', 'Left out.'],
-  locked: ['lost', (n) => s(n, 'file is', 'files are') + ' protected by a password', 'Left out. Unpack it first.'],
+  orphan_message: ['lost', (n) => s(n, 'message belongs to a ticket that is', 'messages belong to tickets that are') + ' not in the export', ''],
+  empty_message: ['lost', (n) => s(n, 'message has', 'messages have') + ' no text', ''],
+  gone: ['lost', (n) => s(n, 'ticket is', 'tickets are') + ' marked as spam or deleted', ''],
+  unknown_record: ['lost', (n) => s(n, 'record is', 'records are') + ' of a kind this program does not take in', ''],
+  unknown_file: ['lost', (n) => s(n, 'file is', 'files are') + ' not an export', ''],
+  unsafe_path: ['lost', (n) => s(n, 'file in the archive points', 'files in the archive point') + ' outside of it', ''],
+  locked: ['lost', (n) => s(n, 'file is', 'files are') + ' protected by a password', 'Unpack it first.'],
   zip_bomb: ['lost', (n) => s(n, 'packed file grows', 'packed files grow') + ' out of all proportion', 'Reading it was stopped.'],
 
   duplicate_ticket: ['changed', (n) => s(n, 'ticket is', 'tickets are') + ' in the export twice', 'The newer one counts.'],

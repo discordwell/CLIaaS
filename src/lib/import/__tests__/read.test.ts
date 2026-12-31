@@ -1,0 +1,104 @@
+/**
+ * Every reader against an invented export with known dirt: each ticket and message has to arrive word for word, and
+ * the report has to name each problem with its exact number. Parsers break silently; this is where it shows.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { deflateRawSync } from 'zlib';
+import { FORMATS, makeExport, messageLine, ticketLine } from '../../../../scripts/make-dirty-exports';
+import { readExport } from '../read';
+import { htmlToText } from '../text';
+import type { ReadResult } from '../types';
+
+const blob = (name: string, content: BlobPart) => ({ name, blob: new Blob([content]) });
+
+function arrived({ model }: ReadResult) {
+  const names = new Map([...model.customers, ...model.team].map((p) => [p.id, p.name]));
+  const numbers = new Map(model.tickets.map((t) => [t.id, t.number ?? t.externalId]));
+  return {
+    tickets: model.tickets.map((t) => ticketLine({
+      id: t.number ?? t.externalId, subject: t.subject ?? '', status: t.status ?? 'open', priority: t.priority ?? 'normal', asked: names.get(t.requester!) ?? 'Unknown',
+      owner: t.assignee ? names.get(t.assignee)! : '', tags: t.tags ?? [], at: t.createdAt,
+    })).sort(),
+    messages: model.messages.map((m) => messageLine({ ticket: numbers.get(m.ticketId)!, from: names.get(m.author)!, text: m.body, note: m.type === 'note', at: m.createdAt })).sort(),
+  };
+}
+
+describe('a dirty export arrives whole', () => {
+  // The bomb in the Zendesk archive is 80 MB: that one is tried by scripts/make-dirty-exports.ts and once here.
+  it.each(Object.keys(FORMATS))('%s', async (format) => {
+    const made = makeExport(format, 60);
+    const read = await readExport(made.files.map((f) => blob(f.name, f.bytes as BlobPart)), { zone: made.zone });
+    expect(Object.fromEntries(read.problems.map((p) => [p.kind, p.count]))).toEqual(made.expected.problems);
+    expect(arrived(read)).toEqual({ tickets: made.expected.tickets, messages: made.expected.messages });
+  }, 60_000);
+});
+
+describe('spreadsheets', () => {
+  it('takes the columns somebody assigned by hand', async () => {
+    const file = blob('list.csv', 'Ref,What,Who,Extra\n7,Broken lamp,Ana,x\n8,Late parcel,Bo,y\n');
+    const { model } = await readExport([file], { tables: { 'list.csv': { columns: ['id', 'subject', 'requesterName', null] } } });
+    expect(model.tickets.map((t) => [t.externalId, t.subject])).toEqual([['7', 'Broken lamp'], ['8', 'Late parcel']]);
+    expect(model.customers.map((c) => c.name)).toEqual(['Ana', 'Bo']);
+  });
+
+  it('gives up one line, not the file, when a quote was never closed', async () => {
+    const { model, problems } = await readExport([blob('x.csv', 'Id,Subject,Email\n1,"never closed,a@x.example\n2,Fine,b@x.example\n3,Good,c@x.example\n')]);
+    expect(model.tickets.map((t) => t.externalId)).toEqual(['2', '3']);
+    expect(problems.find((p) => p.kind === 'broken_line')?.count).toBe(1);
+  });
+
+  it('reads day/month from the column, not from one cell', async () => {
+    const { model } = await readExport([blob('x.csv', 'Id,Subject,Email,Created at\n1,A,a@x.example,03/04/2026 10:00\n2,B,b@x.example,25/04/2026 10:00\n')], { zone: 'UTC' });
+    expect(model.tickets.map((t) => t.createdAt.slice(0, 10))).toEqual(['2026-04-03', '2026-04-25']);
+  });
+
+  it('knows a table of customers from a table of tickets', async () => {
+    const { model } = await readExport([blob('people.csv', 'Name,Email,Company,Phone\nAna Roe,ana@x.example,Lamps,123\n')]);
+    expect(model.tickets).toEqual([]);
+    expect(model.customers).toMatchObject([{ name: 'Ana Roe', email: 'ana@x.example', phone: '123' }]);
+    expect(model.organizations).toMatchObject([{ name: 'Lamps' }]);
+  });
+});
+
+describe('JSON as scripts save it', () => {
+  const ticket = (id: number) => ({ id, subject: `T${id}`, requester_id: 5, submitter_id: 5, status: 'open', description: 'Hi', created_at: '2026-03-02T09:15:00Z', updated_at: '2026-03-02T09:15:00Z' });
+
+  it.each([
+    ['one per line', [1, 2, 3].map((i) => JSON.stringify(ticket(i))).join('\n')],
+    ['a list on one line', JSON.stringify([1, 2, 3].map(ticket))],
+    ['pages one after the other', [[1, 2], [3]].map((ids) => JSON.stringify({ tickets: ids.map(ticket), next_page: null, count: 3 }, null, 2)).join('\n')],
+    ['a single one', JSON.stringify({ ticket: ticket(1) }, null, 2)],
+  ])('%s', async (_, text) => {
+    const { model, problems } = await readExport([blob('t.json', text)]);
+    expect(model.tickets.map((t) => t.externalId)).toEqual(text.includes('T3') ? ['1', '2', '3'] : ['1']);
+    expect(problems.map((p) => p.kind)).toEqual(['unknown_person']);
+  });
+
+  it('comments of the API, which name their ticket only on the page around them', async () => {
+    const { model } = await readExport([
+      blob('comments-1.json', JSON.stringify({ ticket_id: 1, comments: [{ id: 9, author_id: 5, body: 'Hi there', public: true, created_at: '2026-03-02T09:15:00Z' }] })), blob('tickets.json', JSON.stringify({ tickets: [ticket(1)] })),
+    ]);
+    expect(model.messages.map((m) => m.body)).toEqual(['Hi there']);
+  });
+});
+
+describe('mail to text', () => {
+  it('keeps what a person reads and marks what was quoted', () => {
+    const html = '<style>p{}</style><p>Hello&nbsp;Bo,</p><p>see <a href="https://x.example/a?b=1&amp;c=2">the list</a>:</p><ul><li>one<li>two</ul><img src="https://t.example/p.gif" width="1" height="1"><img src="a.png" alt="Lamp">'
+      + '<div class="gmail_quote">On Monday Bo wrote:<blockquote>Old <b>mail</b><br>second line</blockquote></div>';
+    expect(htmlToText(html)).toBe('Hello Bo,\n\nsee the list (https://x.example/a?b=1&c=2):\n\n- one\n- two\n\n[Lamp]\n> On Monday Bo wrote:\n>\n> > Old mail\n> > second line');
+  });
+
+  it('does not stand still on a tag that never ends', () => {
+    const began = Date.now();
+    htmlToText('<a '.repeat(20_000) + '<p '.repeat(20_000) + `<p title="${'x'.repeat(100_000)}`);
+    expect(Date.now() - began).toBeLessThan(2_000);
+  });
+});
+
+it('an archive that lies about its size is not unpacked', async () => {
+  const packed = deflateRawSync(Buffer.alloc(60 * 1024 * 1024, 32), { level: 9 });
+  const { problems } = await readExport([blob('x.gz', Buffer.concat([Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]), Buffer.from(packed)]) as BlobPart)]);
+  expect(problems.length).toBeLessThanOrEqual(1);
+});

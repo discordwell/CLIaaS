@@ -116,7 +116,7 @@ export class TableReader {
 
   row(cells: string[], line: number): void {
     const { table, intake, build } = this;
-    const where = `${table.file} line ${line}`;
+    const where = `${table.file.split('/').pop()} line ${line}`;
     if (cells.length > table.headers.length && cells.slice(table.headers.length).some((c) => c.trim())) {
       build.report.add('broken_line', `${where}, ${cells.length} columns instead of ${table.headers.length}: ${cells.join(' | ')}`);
       return;

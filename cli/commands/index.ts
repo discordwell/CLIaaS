@@ -24,6 +24,7 @@ export const MORE: Record<string, More> = {
   merge: { about: 'put duplicates together (database)', load: async () => (await import('./merge.js')).registerMergeCommands },
   split: { about: 'move messages into a new ticket (database)', load: async () => (await import('./merge.js')).registerMergeCommands },
   duplicates: { about: 'tickets with nearly the same subject', load: async () => (await import('./duplicates.js')).registerDuplicatesCommand },
+  import: { about: 'an export of your old helpdesk, or a spreadsheet', load: async () => (await import('./import.js')).registerImportCommand },
   export: { about: 'tickets as CSV or Markdown', load: async () => (await import('./export.js')).registerExportCommand },
   stats: { about: 'numbers about the queue', load: async () => (await import('./stats.js')).registerStatsCommand },
   kb: { about: 'translations, feedback and gaps of articles', load: async () => (await import('./kb.js')).registerKBCommand },

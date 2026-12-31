@@ -89,7 +89,8 @@ export function htmlToText(html: string): string {
     }
   };
 
-  const token = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[|\]\]>|<!?\/?[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+  // Outside of quotes a tag has no "<": a mail full of them must not cost the square of its length.
+  const token = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[|\]\]>|<!?\/?[a-zA-Z][^\s/<>"']*(?:"[^"]*"|'[^']*'|[^'"<>])*>/g;
   let from = 0;
   const write = (raw: string): void => {
     if (silent || !raw) return;
@@ -140,7 +141,6 @@ export function htmlToText(html: string): string {
   return out.join('\n');
 }
 
-// eslint-disable-next-line no-control-regex
 const UNSTORABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffe\uffff]/g;
 
 /** Text the stores can keep: no control characters, no halves of characters, line ends as \n. */

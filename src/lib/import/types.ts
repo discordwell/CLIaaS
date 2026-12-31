@@ -150,8 +150,8 @@ export interface ReadOptions {
   tables?: Record<string, { kind?: TableKind; columns?: Array<Field | null> }>;
   /** What to make of a status this program does not know. */
   statuses?: Record<string, Status>;
-  /** Person id: is a teammate (true) or a customer (false), against the guess. */
-  team?: Record<string, boolean>;
+  /** Is 03/04 the third of April? Asked only where the dates themselves leave it open. */
+  dayFirst?: boolean;
 }
 
 export interface Progress {
@@ -176,6 +176,8 @@ export interface Choice {
   onlyOpen?: boolean;
   /** ISO date: tickets that moved since then. */
   since?: string;
+  /** Person id: is a teammate (true) or a customer (false), against the guess. */
+  team?: Record<string, boolean>;
 }
 
 /** An import that took place. */
