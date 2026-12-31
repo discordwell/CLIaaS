@@ -2,16 +2,16 @@ import type { Command } from 'commander';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { output } from '../output.js';
-import { GROUPS } from '../mcp/groups.js';
+import { GROUPS, openGroups } from '../mcp/groups.js';
 
 export function registerMcpCommands(program: Command): void {
   const mcp = program.command('mcp').description('The server for Claude Code and other MCP clients (stdio)')
-    .option('--tools <groups>', `Load more tools: ${Object.keys(GROUPS).join(', ')}, or all`)
+    .option('--tools <groups>', `Load more tools: ${openGroups().join(', ')}, or all`)
     .action(async (o: { tools?: string }) => {
       const { startMcpServer } = await import('../mcp/server.js');
       await startMcpServer(o.tools ?? process.env.CLIAAS_TOOLS);
     })
-    .addHelpText('after', `\nGroups:\n${Object.entries(GROUPS).map(([name, g]) => `  ${name.padEnd(12)}${g.about}`).join('\n')}`);
+    .addHelpText('after', `\nGroups:\n${openGroups().map((name) => `  ${name.padEnd(12)}${GROUPS[name].about}`).join('\n')}`);
 
   mcp.command('test').description('Start the server as a client does and list its tools')
     .action(async () => {

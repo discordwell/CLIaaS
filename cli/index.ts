@@ -1,13 +1,23 @@
 #!/usr/bin/env node
 import './env.js';
 import { Command, CommanderError } from 'commander';
-import { MORE, SETUP, loaderOf, registerDaily } from './commands/index.js';
+import { MORE, SETUP, UNFINISHED, commandGroup, registerDaily } from './commands/index.js';
 import { showDesk } from './commands/everyday.js';
 import { outputError, setJsonMode } from './output.js';
 import { bold, dim, hints } from './text.js';
+import { unfinished } from '@/lib/unfinished';
 
 const DAILY = ['inbox', 'next', 'show', 'reply', 'note', 'assign', 'tag', 'solve', 'approve', 'reject', 'watch', 'find', 'articles'];
 const RARE = ['set', 'undo', 'release', 'handover', 'new', 'policy'];
+
+function inLines(names: string[]): string[] {
+  const lines = [''];
+  for (const n of names) {
+    if (`${lines[lines.length - 1]}, ${n}`.length > 74) lines.push('');
+    lines[lines.length - 1] += `${lines[lines.length - 1] ? ', ' : ''}${n}`;
+  }
+  return lines.map((l, i) => dim(`  ${l}${i < lines.length - 1 ? ',' : ''}`));
+}
 
 function help(program: Command): string {
   const about = (names: string[]): string[] => hints(names.map((n) => {
@@ -17,17 +27,13 @@ function help(program: Command): string {
       return a.required ? `<${word}>` : `[${word}]`;
     }).join(' ')}`.trim(), c.description()];
   }));
-  const names: string[] = [''];
-  for (const n of Object.keys(MORE)) {
-    if (`${names[names.length - 1]}, ${n}`.length > 74) names.push('');
-    names[names.length - 1] += `${names[names.length - 1] ? ', ' : ''}${n}`;
-  }
   return [
     `${bold('cliaas')}  ${dim('the support desk in your terminal. Without a command it shows the desk.')}`,
     '', 'Every day', ...about(DAILY),
     '', 'Now and then', ...about(RARE),
     '', 'To begin', ...hints(Object.entries(SETUP).map(([n, m]) => [n, m.about])),
-    '', 'More', ...names.map((l, i) => dim(`  ${l}${i < names.length - 1 ? ',' : ''}`)),
+    '', 'More', ...inLines(Object.keys(MORE)),
+    ...(unfinished() ? ['', 'Not finished', ...inLines(Object.keys(UNFINISHED))] : []),
     '', dim('cliaas COMMAND --help explains one. --json gives every answer as data.'),
   ].join('\n');
 }
@@ -47,9 +53,13 @@ async function main(argv: string[]): Promise<void> {
   for (const c of program.commands) c.showHelpAfterError();
 
   const names = args.filter((a) => !a.startsWith('-'));
-  const load = loaderOf(names[names[0] === 'help' ? 1 : 0] ?? '');
-  if (load) (await load())(program);
+  const name = names[names[0] === 'help' ? 1 : 0] ?? '';
+  const group = commandGroup(name);
+  if (group) (await group.load())(program);
   await program.parseAsync(args, { from: 'user' });
+  if (group?.files && process.env.DATABASE_URL) {
+    console.error(dim(`cliaas ${name} keeps its data in files on this machine and not in Postgres. The web app does not show it.`));
+  }
 }
 
 // `cliaas inbox | head` closes the pipe early, which is no error.

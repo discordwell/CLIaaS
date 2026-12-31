@@ -937,8 +937,7 @@ describe('Plan 5 — WFM', () => {
     it('getSchedules returns all schedules', async () => {
       const { getSchedules } = await import('@/lib/wfm/schedules');
       const schedules = getSchedules();
-      // Default seed data contains 2 schedules
-      expect(schedules.length).toBeGreaterThanOrEqual(2);
+      expect(schedules.length).toBeGreaterThanOrEqual(1); // the one created above, none invented
     });
 
     it('getSchedules filters by userId', async () => {

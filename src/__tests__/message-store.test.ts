@@ -7,9 +7,9 @@ describe('Message Store', () => {
     store = await import('../lib/messages/message-store');
   });
 
-  it('getMessages returns demo messages', async () => {
+  it('getMessages begins empty, with nothing invented', async () => {
     const messages = await store.getMessages();
-    expect(messages.length).toBeGreaterThanOrEqual(1);
+    expect(messages).toEqual([]);
   });
 
   it('createMessage creates a new message', () => {

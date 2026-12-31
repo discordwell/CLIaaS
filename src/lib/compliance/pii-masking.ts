@@ -43,7 +43,8 @@ export async function scanEntity(
 
   // Get the text fields to scan based on entity type
   const fields = await getEntityFields(entityType, entityId, workspaceId);
-  if (!fields) return detections;
+  // "Nothing found" about something that was never looked at would be a false all-clear.
+  if (!fields) throw new Error(db ? `There is no ${entityType} ${entityId}. Nothing was scanned.` : 'Scanning needs a database. Set DATABASE_URL. Nothing was scanned.');
 
   for (const [fieldName, text] of Object.entries(fields)) {
     if (!text) continue;

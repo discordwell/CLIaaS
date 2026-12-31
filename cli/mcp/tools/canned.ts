@@ -18,7 +18,12 @@ import {
   deleteCannedResponse,
   incrementCannedUsage,
 } from '@/lib/canned/canned-store.js';
-import { getMacros, createMacro, type MacroAction } from '@/lib/canned/macro-store.js';
+import { getMacro, getMacros, createMacro, incrementMacroUsage, type MacroAction } from '@/lib/canned/macro-store.js';
+import { getDefaultSignature } from '@/lib/canned/signature-store.js';
+import { unfinished } from '@/lib/unfinished.js';
+import { openHere } from '../../desk.js';
+import { applyMacro } from '../../macro.js';
+import { agentName } from '../desk-tools.js';
 import { resolveMergeVariables, type MergeContext } from '@/lib/canned/merge.js';
 
 export function registerCannedTools(server: McpServer): void {
@@ -237,7 +242,7 @@ export function registerCannedTools(server: McpServer): void {
       name: z.string().describe('Macro name'),
       description: z.string().optional().describe('Description'),
       actions: z.array(z.object({
-        type: z.string().describe('Action type'),
+        type: z.enum(['set_status', 'set_priority', 'add_tag', 'remove_tag', 'assign', 'assign_group', 'add_reply', 'add_note', 'set_custom_field']),
         value: z.string().optional().describe('Action value'),
         field: z.string().optional().describe('Field name (for set_custom_field)'),
       })).describe('Array of actions'),
@@ -263,4 +268,46 @@ export function registerCannedTools(server: McpServer): void {
     },
   );
 
+  // ---- apply_macro ----
+  server.tool(
+    'apply_macro',
+    'Apply a macro to a ticket. Its reply waits for a person when the desk asks for that.',
+    { macroId: z.string().describe('Id from list_macros'), ticket: z.coerce.string().describe('Number') },
+    async ({ macroId, ticket }) => {
+      const macro = getMacro(macroId);
+      if (!macro) return errorResult(`There is no macro ${macroId}. list_macros gives the ids.`);
+      try {
+        const done = await applyMacro(await openHere({ kind: 'agent', name: agentName(server) }), ticket, macro);
+        incrementMacroUsage(macroId);
+        return textResult(`"${macro.name}" on #${ticket}: ${done.join(', ') || 'it was so already'}.`);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  if (!unfinished()) return;
+
+  // ---- get_signature ----
+  server.tool(
+    'get_signature',
+    'Get the active/default signature for an agent',
+    {
+      userId: z.string().optional().describe('User ID (defaults to workspace default)'),
+    },
+    async ({ userId }) => {
+      try {
+        const sig = getDefaultSignature(userId);
+        if (!sig) return textResult({ found: false, message: 'No default signature configured' });
+        return textResult({
+          found: true,
+          signature: {
+            id: sig.id, name: sig.name, bodyText: sig.bodyText, bodyHtml: sig.bodyHtml,
+          },
+        });
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : 'Failed');
+      }
+    },
+  );
 }

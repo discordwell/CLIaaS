@@ -148,97 +148,8 @@ function ensureDefaults(): void {
   if (savedEnrollments.length > 0) enrollments.push(...savedEnrollments);
   if (savedStepEvents.length > 0) stepEvents.push(...savedStepEvents);
 
-  if (savedCampaigns.length > 0) {
-    campaigns.push(...savedCampaigns);
-    recipients.push(...savedRecipients);
-    return;
-  }
-
-  // Fall back to demo defaults
-  const now = new Date();
-  const sentCampaign: Campaign = {
-    id: 'camp-demo-1',
-    name: 'Welcome Series — New Users',
-    channel: 'email',
-    status: 'sent',
-    subject: 'Welcome to CLIaaS! Here is how to get started.',
-    templateBody: 'Hi {{name}}, welcome aboard! We are excited to have you. Here are your first steps...',
-    templateVariables: { name: 'Customer Name' },
-    sentAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-    createdBy: 'demo-user',
-    createdAt: new Date(now.getTime() - 5 * 86400000).toISOString(),
-    updatedAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-  };
-
-  const draftCampaign: Campaign = {
-    id: 'camp-demo-2',
-    name: 'Feature Announcement — Voice Channels',
-    channel: 'email',
-    status: 'draft',
-    subject: 'New: Voice channels are now live!',
-    templateBody: 'Hi {{name}}, we just launched voice channel support. Check it out at {{link}}.',
-    templateVariables: { name: 'Customer Name', link: 'https://cliaas.com/channels' },
-    createdBy: 'demo-user',
-    createdAt: new Date(now.getTime() - 1 * 86400000).toISOString(),
-    updatedAt: new Date(now.getTime() - 1 * 86400000).toISOString(),
-  };
-
-  campaigns.push(sentCampaign, draftCampaign);
-
-  // Demo recipients for the sent campaign
-  const demoRecipients: CampaignRecipient[] = [
-    {
-      id: 'recip-demo-1',
-      campaignId: 'camp-demo-1',
-      customerId: 'cust-1',
-      email: 'alice@example.com',
-      status: 'opened',
-      sentAt: sentCampaign.sentAt,
-      deliveredAt: sentCampaign.sentAt,
-      openedAt: new Date(now.getTime() - 1.5 * 86400000).toISOString(),
-    },
-    {
-      id: 'recip-demo-2',
-      campaignId: 'camp-demo-1',
-      customerId: 'cust-2',
-      email: 'bob@example.com',
-      status: 'clicked',
-      sentAt: sentCampaign.sentAt,
-      deliveredAt: sentCampaign.sentAt,
-      openedAt: new Date(now.getTime() - 1.8 * 86400000).toISOString(),
-      clickedAt: new Date(now.getTime() - 1.7 * 86400000).toISOString(),
-    },
-    {
-      id: 'recip-demo-3',
-      campaignId: 'camp-demo-1',
-      customerId: 'cust-3',
-      email: 'carol@example.com',
-      status: 'delivered',
-      sentAt: sentCampaign.sentAt,
-      deliveredAt: sentCampaign.sentAt,
-    },
-    {
-      id: 'recip-demo-4',
-      campaignId: 'camp-demo-1',
-      customerId: 'cust-4',
-      email: 'dave@example.com',
-      status: 'sent',
-      sentAt: sentCampaign.sentAt,
-    },
-    {
-      id: 'recip-demo-5',
-      campaignId: 'camp-demo-1',
-      customerId: 'cust-5',
-      email: 'eve@example.com',
-      status: 'failed',
-      sentAt: sentCampaign.sentAt,
-      error: 'Mailbox full',
-    },
-  ];
-
-  recipients.push(...demoRecipients);
-  persistCampaigns();
-  persistRecipients();
+  campaigns.push(...savedCampaigns);
+  recipients.push(...savedRecipients);
 }
 
 // ---- Public API ----
@@ -375,40 +286,8 @@ export async function sendCampaign(id: string, workspaceId?: string): Promise<Ca
   if (!campaign) return null;
   if (campaign.status !== 'draft' && campaign.status !== 'scheduled') return null;
 
-  const now = new Date().toISOString();
-
-  // Mark as sending
-  const idx = campaigns.findIndex(c => c.id === id);
-  campaigns[idx] = {
-    ...campaigns[idx],
-    status: 'sending',
-    updatedAt: now,
-  };
-
-  // Create placeholder recipients (in a real system, these would come from the segment query)
-  const demoRecipientEmails = ['user1@example.com', 'user2@example.com', 'user3@example.com'];
-  for (const email of demoRecipientEmails) {
-    recipients.push({
-      id: `recip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      campaignId: id,
-      workspaceId,
-      email,
-      status: 'sent',
-      sentAt: now,
-    });
-  }
-
-  // Mark as sent
-  campaigns[idx] = {
-    ...campaigns[idx],
-    status: 'sent',
-    sentAt: now,
-    updatedAt: now,
-  };
-
-  persistCampaigns();
-  persistRecipients();
-  return campaigns[idx];
+  // Recipients and delivery are not built. A campaign marked as sent would be a lie.
+  throw new Error('Campaigns cannot be sent yet: choosing recipients and delivering to them is not built. Nothing was sent.');
 }
 
 export async function getCampaignAnalytics(id: string, workspaceId?: string): Promise<CampaignAnalytics | null> {

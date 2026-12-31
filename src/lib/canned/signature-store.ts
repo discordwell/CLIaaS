@@ -35,31 +35,6 @@ function ensureDefaults(): void {
     signatures.push(...saved);
     return;
   }
-
-  const now = new Date().toISOString();
-  const defaults: AgentSignature[] = [
-    {
-      id: 'sig-demo-1',
-      name: 'Default',
-      bodyHtml: '<p>Best regards,<br><strong>Support Team</strong><br><em>CLIaaS — Command-Line Native Support</em></p>',
-      bodyText: 'Best regards,\nSupport Team\nCLIaaS — Command-Line Native Support',
-      isDefault: true,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'sig-demo-2',
-      name: 'Formal',
-      bodyHtml: '<p>Kind regards,<br><strong>Customer Support Department</strong><br>CLIaaS Inc.<br><a href="https://cliaas.com">cliaas.com</a></p>',
-      bodyText: 'Kind regards,\nCustomer Support Department\nCLIaaS Inc.\nhttps://cliaas.com',
-      isDefault: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-
-  signatures.push(...defaults);
-  persist();
 }
 
 // ---- Public API ----

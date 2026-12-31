@@ -17,7 +17,8 @@ import {
   type MacroAction,
 } from '../../src/lib/canned/macro-store';
 import { resolveMergeVariables, type MergeContext } from '../../src/lib/canned/merge';
-import { executeMacroActions } from '../../src/lib/canned/macro-executor';
+import { openHere } from '../desk.js';
+import { applyMacro } from '../macro.js';
 
 export function registerCannedCommands(program: Command): void {
   // ---- Canned Responses ----
@@ -250,28 +251,9 @@ export function registerCannedCommands(program: Command): void {
         process.exitCode = 1;
         return;
       }
-      const ticketCtx = {
-        id: opts.ticket,
-        status: 'open',
-        priority: 'normal',
-        assignee: null,
-        tags: [] as string[],
-      };
-      const context: MergeContext = {
-        ticket: { id: opts.ticket },
-        agent: { name: 'CLI User' },
-      };
-      const result = executeMacroActions(m.actions, ticketCtx, context);
+      const done = await applyMacro(await openHere(), opts.ticket, m);
       incrementMacroUsage(macroId);
-
-      console.log(chalk.bold.green(`\nApplied "${m.name}" — ${result.actionsExecuted} action(s)`));
-      if (Object.keys(result.changes).length > 0) {
-        console.log(chalk.dim(`Changes: ${JSON.stringify(result.changes)}`));
-      }
-      if (result.replies.length > 0) console.log(chalk.dim(`Replies: ${result.replies.length}`));
-      if (result.notes.length > 0) console.log(chalk.dim(`Notes: ${result.notes.length}`));
-      if (result.errors.length > 0) console.log(chalk.red(`Errors: ${result.errors.join(', ')}`));
-      console.log('');
+      console.log(`"${m.name}" on #${opts.ticket}: ${done.join(', ') || 'it was so already'}.`);
     });
 
   macro

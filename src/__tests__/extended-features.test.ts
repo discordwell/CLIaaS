@@ -191,19 +191,10 @@ describe('Plan 19 — Campaigns', () => {
       expect(result).toBeNull();
     });
 
-    it('sends a draft campaign', async () => {
+    it('does not mark a campaign as sent that nobody delivers', async () => {
       const camp = createCampaign({ name: 'Send Test', channel: 'email' });
-      const sent = await sendCampaign(camp.id);
-      expect(sent).not.toBeNull();
-      expect(sent!.status).toBe('sent');
-      expect(sent!.sentAt).toBeDefined();
-    });
-
-    it('cannot send an already-sent campaign', async () => {
-      const camp = createCampaign({ name: 'Double Send', channel: 'email' });
-      await sendCampaign(camp.id);
-      const result = await sendCampaign(camp.id);
-      expect(result).toBeNull();
+      await expect(sendCampaign(camp.id)).rejects.toThrow('Nothing was sent');
+      expect((await getCampaign(camp.id))!.status).toBe('draft');
     });
   });
 

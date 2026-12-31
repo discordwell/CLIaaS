@@ -1,14 +1,18 @@
 /** Which commands there are. Only the everyday ones are loaded at start, the rest when somebody asks for one. */
 
 import type { Command } from 'commander';
+import { unfinished } from '@/lib/unfinished';
+import { Unknown } from '../desk.js';
 import { registerApproveCommand } from './approve.js';
 import { registerEverydayCommands } from './everyday.js';
 import { registerWatchCommand } from './watch.js';
 
 type Load = () => Promise<(program: Command) => void>;
 
-interface More {
+export interface More {
   about: string;
+  /** Writes only to the data folder, also when the desk is in Postgres. */
+  files?: true;
   load: Load;
 }
 
@@ -18,6 +22,28 @@ export const SETUP: Record<string, More> = {
   mcp: { about: 'the server Claude Code talks to; "cliaas mcp test" tries it', load: async () => (await import('./mcp.js')).registerMcpCommands },
   config: { about: 'keys, and a desk on a server', load: async () => (await import('./config.js')).registerConfigCommand },
   setup: { about: 'check database, keys and data', load: async () => (await import('./setup.js')).registerSetupCommand },
+};
+
+/** Not finished: hidden, and off without CLIAAS_UNFINISHED=1. */
+export const UNFINISHED: Record<string, More> = {
+  campaigns: { about: 'campaigns; nothing is sent yet', files: true, load: async () => (await import('./campaigns.js')).registerCampaignCommands },
+  chatbot: { about: 'chatbots; no visitor reaches them yet', load: async () => (await import('./chatbot.js')).registerChatbotCommands },
+  tours: { about: 'product tours', files: true, load: async () => (await import('./tours.js')).registerTourCommands },
+  messages: { about: 'in-app messages', files: true, load: async () => (await import('./messages.js')).registerMessageCommands },
+  forums: { about: 'forums', files: true, load: async () => (await import('./forums.js')).registerForumCommands },
+  wfm: { about: 'schedules, time off, forecasts', files: true, load: async () => (await import('./wfm.js')).registerWfmCommands },
+  time: { about: 'time tracking', files: true, load: async () => (await import('./time.js')).registerTimeCommands },
+  qa: { about: 'quality reviews', files: true, load: async () => (await import('./qa.js')).registerQACommands },
+  predict: { about: 'how content customers will be', files: true, load: async () => (await import('./qa.js')).registerQACommands },
+  routing: { about: 'who should get which ticket', files: true, load: async () => (await import('./routing.js')).registerRoutingCommands },
+  views: { about: 'saved views', load: async () => (await import('./views.js')).registerViewCommands },
+  objects: { about: 'custom objects', files: true, load: async () => (await import('./custom-objects.js')).registerCustomObjectCommands },
+  plugins: { about: 'plugins', load: async () => (await import('./plugins.js')).registerPluginCommands },
+  compliance: { about: 'personal data, HIPAA', load: async () => (await import('./compliance.js')).registerComplianceCommands },
+  sandbox: { about: 'copies of a workspace', load: async () => (await import('./sandbox.js')).registerSandboxCommands },
+  voice: { about: 'phone calls', load: async () => (await import('./voice.js')).registerVoiceCommands },
+  notifications: { about: 'notifications', load: async () => (await import('./notifications.js')).registerNotificationCommands },
+  signature: { about: 'e-mail signatures; no reply uses them yet', files: true, load: async () => (await import('./signature.js')).registerSignatureCommands },
 };
 
 export const MORE: Record<string, More> = {
@@ -31,12 +57,20 @@ export const MORE: Record<string, More> = {
   draft: { about: 'a model writes a draft for a ticket (key)', load: async () => (await import('./draft.js')).registerDraftCommand },
   summarize: { about: 'a model sums up the queue (key)', load: async () => (await import('./summarize.js')).registerSummarizeCommand },
   sentiment: { about: 'a model reads the mood of customers (key)', load: async () => (await import('./sentiment.js')).registerSentimentCommand },
-  customers: { about: 'customers and their history', load: async () => (await import('./customers.js')).registerCustomerCommands },
+  customers: {
+    about: 'customers and their history',
+    load: async () => {
+      const { registerCustomerCommands } = await import('./customers.js');
+      if (!unfinished()) return registerCustomerCommands;
+      const { registerQACommands } = await import('./qa.js'); // adds `customers health` and `customers at-risk`
+      return (program) => { registerCustomerCommands(program); registerQACommands(program); };
+    },
+  },
   tags: { about: 'the list of tags', load: async () => (await import('./tags.js')).registerTagCommands },
-  canned: { about: 'canned responses', load: async () => (await import('./canned.js')).registerCannedCommands },
-  macro: { about: 'macros', load: async () => (await import('./canned.js')).registerCannedCommands },
+  canned: { about: 'canned responses', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
+  macro: { about: 'macros', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
   reports: { about: 'reports', load: async () => (await import('./reports.js')).registerReportsCommands },
-  'business-hours': { about: 'business hours and holidays', load: async () => (await import('./business-hours.js')).registerBusinessHoursCommands },
+  'business-hours': { about: 'business hours and holidays', files: true, load: async () => (await import('./business-hours.js')).registerBusinessHoursCommands },
   roles: { about: 'roles and permissions', load: async () => (await import('./roles.js')).registerRoleCommands },
   ai: { about: 'the built-in agent', load: async () => (await import('./ai.js')).registerAICommands },
   'side-conversation': { about: 'talks beside a ticket', load: async () => (await import('./side-conversations.js')).registerSideConversationCommands },
@@ -65,4 +99,10 @@ export function registerDaily(program: Command): void {
   registerWatchCommand(program);
 }
 
-export const loaderOf = (name: string): Load | undefined => (Object.hasOwn(SETUP, name) ? SETUP[name] : Object.hasOwn(MORE, name) ? MORE[name] : undefined)?.load;
+export function commandGroup(name: string): More | undefined {
+  const known = [SETUP, MORE, UNFINISHED].find((some) => Object.hasOwn(some, name));
+  if (known === UNFINISHED && !unfinished()) {
+    throw new Unknown(`cliaas ${name} is not finished and switched off. To look at it all the same: CLIAAS_UNFINISHED=1 cliaas ${name}`);
+  }
+  return known?.[name];
+}

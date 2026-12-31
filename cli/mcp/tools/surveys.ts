@@ -5,7 +5,9 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult } from '../util.js';
+import { randomBytes } from 'crypto';
+import { loadTickets } from '../../data.js';
+import { textResult, errorResult, findTicket } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
@@ -158,4 +160,61 @@ export function registerSurveyTools(server: McpServer): void {
     },
   );
 
+  // ---- survey_send ----
+  server.tool(
+    'survey_send',
+    'Make a survey link for a ticket (requires confirm=true). It is not sent to anybody.',
+    {
+      ticketId: z.string().describe('Ticket ID or external ID'),
+      type: z.enum(['csat', 'nps', 'ces']).describe('Survey type to send'),
+      confirm: z.boolean().optional().describe('Must be true to send'),
+      dir: z.string().optional().describe('Export directory override'),
+    },
+    async ({ ticketId, type, confirm, dir }) => {
+      const guard = scopeGuard('survey_send');
+      if (guard) return guard;
+
+      const tickets = await loadTickets(dir);
+      const ticket = findTicket(tickets, ticketId);
+      if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
+
+      const token = randomBytes(32).toString('hex');
+      const portalUrl = `/portal/survey/${token}#${type}`;
+
+      const result = withConfirmation(confirm, {
+        description: `Send ${type.toUpperCase()} survey for ticket ${ticket.id}`,
+        preview: { ticketId: ticket.id, subject: ticket.subject, surveyType: type, portalUrl },
+        execute: async () => {
+          const now = new Date().toISOString();
+
+          const provider = await getDataProvider(dir);
+          await provider.createSurveyResponse({ ticketId: ticket.id, surveyType: type as SurveyType, token });
+
+          recordMCPAction({
+            tool: 'survey_send', action: 'send',
+            params: { ticketId: ticket.id, surveyType: type },
+            timestamp: now, result: 'success',
+          });
+
+          return {
+            created: true,
+            sent: false,
+            ticketId: ticket.id,
+            surveyType: type,
+            token,
+            portalUrl,
+            message: `Nobody was written to. The customer can answer at ${portalUrl} once they have the link.`,
+            timestamp: now,
+          };
+        },
+      });
+
+      if (result.needsConfirmation) return result.result;
+      try {
+        return textResult(await result.value);
+      } catch (err) {
+        return errorResult(`No survey was made. ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+  );
 }

@@ -50,53 +50,22 @@ function ensT(): void {
 
 function ensS(): void {
   if (sL) return; sL = true;
-  const s = readJsonlFile<AgentSchedule>(SCHEDULES_FILE);
-  if (s.length > 0) { schedules.push(...s); return; }
-  ensT();
-  const t = templates[0]; const now = new Date().toISOString();
-  schedules.push(
-    { id: 'sched-1', userId: 'user-1', userName: 'Alice Chen', templateId: t?.id, effectiveFrom: '2026-01-01', timezone: 'America/New_York', shifts: t?.shifts ?? [], createdAt: now, updatedAt: now },
-    { id: 'sched-2', userId: 'user-2', userName: 'Bob Martinez', templateId: t?.id, effectiveFrom: '2026-01-01', timezone: 'America/New_York', shifts: t?.shifts ?? [], createdAt: now, updatedAt: now },
-  );
-  writeJsonlFile(SCHEDULES_FILE, schedules);
+  schedules.push(...readJsonlFile<AgentSchedule>(SCHEDULES_FILE));
 }
 
 function ensSt(): void {
   if (stL) return; stL = true;
-  const s = readJsonlFile<AgentStatusEntry>(STATUS_FILE);
-  if (s.length > 0) { statusEntries.push(...s); return; }
-  const now = new Date().toISOString();
-  statusEntries.push(
-    { id: 'ast-1', userId: 'user-1', userName: 'Alice Chen', status: 'online', startedAt: now },
-    { id: 'ast-2', userId: 'user-2', userName: 'Bob Martinez', status: 'online', startedAt: now },
-    { id: 'ast-3', userId: 'user-3', userName: 'Charlie Park', status: 'away', reason: 'Lunch break', startedAt: now },
-    { id: 'ast-4', userId: 'user-4', userName: 'Diana Lee', status: 'offline', startedAt: now },
-  );
-  writeJsonlFile(STATUS_FILE, statusEntries);
+  statusEntries.push(...readJsonlFile<AgentStatusEntry>(STATUS_FILE));
 }
 
 function ensTo(): void {
   if (toL) return; toL = true;
-  const s = readJsonlFile<TimeOffRequest>(TIMEOFF_FILE);
-  if (s.length > 0) { timeOffReqs.push(...s); return; }
-  const now = new Date(); const nw = new Date(now.getTime() + 7*86400000); const nwe = new Date(nw.getTime() + 2*86400000);
-  timeOffReqs.push({ id: 'pto-1', userId: 'user-2', userName: 'Bob Martinez', startDate: nw.toISOString().slice(0,10), endDate: nwe.toISOString().slice(0,10), reason: 'Family vacation', status: 'pending', createdAt: now.toISOString() });
-  writeJsonlFile(TIMEOFF_FILE, timeOffReqs);
+  timeOffReqs.push(...readJsonlFile<TimeOffRequest>(TIMEOFF_FILE));
 }
 
 function ensV(): void {
   if (vL) return; vL = true;
-  const s = readJsonlFile<VolumeSnapshot>(VOLUME_FILE);
-  if (s.length > 0) { volSnaps.push(...s); return; }
-  const now = Date.now();
-  for (let d = 6; d >= 0; d--) for (let h = 0; h < 24; h++) {
-    const ts = now - d*86400000 + h*3600000; const dt = new Date(ts);
-    const sh = dt.toISOString().slice(0,11) + String(dt.getUTCHours()).padStart(2,'0') + ':00:00.000Z';
-    const bh = h >= 9 && h < 17; const base = bh ? 12 : 2;
-    const tc = base + Math.floor(Math.random()*8); const tr = Math.max(0, tc - Math.floor(Math.random()*4));
-    volSnaps.push({ id: genId('vs'), snapshotHour: sh, channel: 'all', ticketsCreated: tc, ticketsResolved: tr });
-  }
-  writeJsonlFile(VOLUME_FILE, volSnaps);
+  volSnaps.push(...readJsonlFile<VolumeSnapshot>(VOLUME_FILE));
 }
 
 function ensB(): void {

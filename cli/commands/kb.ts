@@ -1,14 +1,12 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
+import { web } from '../web.js';
 import ora from 'ora';
 import { loadTickets, loadKBArticles } from '../data.js';
 import { getProvider } from '../providers/index.js';
 
-const API_BASE = process.env.CLIAAS_API_URL || 'http://localhost:3000';
-
 async function apiFetch(path: string, init?: RequestInit) {
-  const url = `${API_BASE}${path}`;
-  const res = await fetch(url, {
+  const res = await web(path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });

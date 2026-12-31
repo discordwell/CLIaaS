@@ -21,7 +21,7 @@ To clear the queue: next_ticket, then draft_reply or hand_over, then next_ticket
 const NAMES: Record<string, string> = { 'claude-code': 'Claude Code', 'claude-ai': 'Claude', 'codex-mcp-client': 'Codex', 'cursor-vscode': 'Cursor' };
 
 /** The name people see in the inbox. */
-function agentName(server: McpServer): string {
+export function agentName(server: McpServer): string {
   const client = server.server.getClientVersion();
   return process.env.CLIAAS_AGENT?.trim() || NAMES[client?.name ?? ''] || client?.title
     || client?.name?.split(/[-_\s]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'Agent';

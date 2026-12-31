@@ -127,3 +127,43 @@ describe('the MCP server', () => {
     expect((await agents[(other + 1) % 3].call('release_ticket', { ticket: taken[other][0] })).failed).toBe(true);
   }, 60_000);
 });
+
+describe('what is not finished', () => {
+  const on = { CLIAAS_UNFINISHED: '1' };
+
+  it('stays hidden, and one line says how to look at it', () => {
+    const off = cli(['campaigns', 'list']);
+    expect(off.status).toBe(1);
+    expect(off.stderr.trim().split('\n')).toHaveLength(1);
+    expect(off.stderr).toContain('CLIAAS_UNFINISHED=1 cliaas campaigns');
+    expect(cli(['--help']).stdout).not.toContain('campaigns');
+    expect(cli(['--help'], on).stdout).toContain('campaigns');
+    expect(cli(['mcp', '--tools', 'wfm']).stderr).toContain('CLIAAS_UNFINISHED=1');
+  }, 60_000);
+
+  it('shows nobody invented entries as their own', () => {
+    expect(cli(['campaigns', 'list', '--json'], on).stdout).not.toContain('demo');
+    expect(cli(['qa', 'dashboard', '--json'], on).stdout).toContain('"totalReviews":0');
+    expect(cli(['time', 'report', '--json'], on).stdout).toContain('"totalMinutes":0');
+    expect(cli(['wfm', 'forecast'], on).status).toBe(1);
+  }, 60_000);
+
+  it('does not say it sent, ran or scanned anything', async () => {
+    const { call } = await agent({ ...on, CLIAAS_TOOLS: 'outreach,compliance,bots' });
+    const made = await call('campaign_create', { name: 'Spring', channel: 'email', confirm: true });
+    const sent = await call('campaign_send', { campaignId: JSON.parse(made.text).campaign.id, confirm: true });
+    expect(sent).toEqual({ failed: true, text: expect.stringContaining('Nothing was sent') });
+    expect((await call('pii_scan', { entityType: 'message', entityId: 'm1' })).failed).toBe(true);
+  }, 60_000);
+
+  it('applies a macro to the ticket itself, and an agent\'s reply waits', async () => {
+    const { call } = await agent({ CLIAAS_TOOLS: 'kb' });
+    const macro = JSON.parse((await call('create_macro', {
+      name: 'Close', confirm: true, actions: [{ type: 'set_priority', value: 'low' }, { type: 'add_note', value: 'By macro' }],
+    })).text).id;
+    expect((await call('apply_macro', { macroId: macro, ticket: 1036 })).text).toContain('priority low');
+    const { ticket, messages } = JSON.parse(cli(['show', '1036', '--json']).stdout);
+    expect(ticket.priority).toBe('low');
+    expect(messages.at(-1).body).toBe('By macro');
+  }, 60_000);
+});

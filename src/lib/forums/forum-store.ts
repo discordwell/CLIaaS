@@ -2,7 +2,7 @@
  * Community Forums JSONL store.
  *
  * In-memory arrays backed by JSONL files using the shared jsonl-store helpers.
- * Demo data is seeded on first load when no persisted data exists.
+ * A forum begins with two categories and no threads.
  */
 
 import { readJsonlFile, writeJsonlFile } from '../jsonl-store';
@@ -89,7 +89,7 @@ function ensureDefaults(): void {
     return;
   }
 
-  // Seed demo data
+  // Two categories to begin with. No threads: those come from people.
   const now = new Date();
 
   categories.push(
@@ -108,99 +108,6 @@ function ensureDefaults(): void {
       slug: 'feature-requests',
       position: 1,
       createdAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
-    },
-  );
-
-  threads.push(
-    {
-      id: 'ft-1',
-      categoryId: 'fcat-1',
-      customerId: 'customer-1',
-      title: 'Welcome to the community forums!',
-      body: 'This is the official community forum. Feel free to introduce yourself and share your experience with our platform.',
-      status: 'pinned',
-      isPinned: true,
-      viewCount: 42,
-      replyCount: 2,
-      lastActivityAt: new Date(now.getTime() - 86400000).toISOString(),
-      createdAt: new Date(now.getTime() - 10 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 86400000).toISOString(),
-    },
-    {
-      id: 'ft-2',
-      categoryId: 'fcat-1',
-      customerId: 'customer-2',
-      title: 'Best practices for ticket management?',
-      body: 'I am looking for tips on how to organize and manage tickets efficiently. What workflows do you use?',
-      status: 'open',
-      isPinned: false,
-      viewCount: 18,
-      replyCount: 2,
-      lastActivityAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-      createdAt: new Date(now.getTime() - 5 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-    },
-    {
-      id: 'ft-3',
-      categoryId: 'fcat-2',
-      customerId: 'customer-3',
-      title: 'Request: dark mode for the dashboard',
-      body: 'It would be great to have a dark mode option for the admin dashboard. Anyone else interested?',
-      status: 'open',
-      isPinned: false,
-      viewCount: 31,
-      replyCount: 1,
-      lastActivityAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-      createdAt: new Date(now.getTime() - 7 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-    },
-  );
-
-  replies.push(
-    {
-      id: 'fr-1',
-      threadId: 'ft-1',
-      customerId: 'customer-2',
-      body: 'Thanks for setting this up! Looking forward to engaging with the community.',
-      isBestAnswer: false,
-      createdAt: new Date(now.getTime() - 8 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 8 * 86400000).toISOString(),
-    },
-    {
-      id: 'fr-2',
-      threadId: 'ft-1',
-      customerId: 'customer-3',
-      body: 'Great initiative! Happy to be here.',
-      isBestAnswer: false,
-      createdAt: new Date(now.getTime() - 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 86400000).toISOString(),
-    },
-    {
-      id: 'fr-3',
-      threadId: 'ft-2',
-      customerId: 'customer-1',
-      body: 'We use tags and automation rules to route tickets automatically. Works really well for categorization.',
-      isBestAnswer: true,
-      createdAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-    },
-    {
-      id: 'fr-4',
-      threadId: 'ft-2',
-      customerId: 'customer-3',
-      body: 'SLA policies help too. Set deadlines based on priority and let the system alert you.',
-      isBestAnswer: false,
-      createdAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-    },
-    {
-      id: 'fr-5',
-      threadId: 'ft-3',
-      customerId: 'customer-1',
-      body: 'Definitely interested! Would love a dark mode option.',
-      isBestAnswer: false,
-      createdAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
     },
   );
 }

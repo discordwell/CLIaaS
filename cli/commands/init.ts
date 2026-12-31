@@ -47,7 +47,7 @@ function writeMcpJson(folder: string): string {
     }
   }
   // Only what is set and not a secret: everything else would arrive as the text "${NAME}".
-  const env = Object.fromEntries(['CLIAAS_DATA_DIR', 'CLIAAS_API_URL', 'CLIAAS_AGENT', 'CLIAAS_TOOLS']
+  const env = Object.fromEntries(['CLIAAS_DATA_DIR', 'CLIAAS_API_URL', 'CLIAAS_AGENT', 'CLIAAS_TOOLS', 'CLIAAS_UNFINISHED']
     .flatMap((name) => (process.env[name] ? [[name, name === 'CLIAAS_DATA_DIR' ? resolve(process.env[name]) : process.env[name]]] : [])));
   file.mcpServers = { ...file.mcpServers, cliaas: { ...command(folder), ...(Object.keys(env).length ? { env } : {}) } };
   writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`);

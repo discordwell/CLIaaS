@@ -309,12 +309,6 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
   // ============================================================
 
   describe('Canned Response Store (JSONL mode)', () => {
-    it('getCannedResponses returns default responses', async () => {
-      const { getCannedResponses } = await import('../lib/canned/canned-store');
-      const responses = await getCannedResponses();
-      expect(responses.length).toBeGreaterThanOrEqual(1);
-    });
-
     it('createCannedResponse creates a new response', async () => {
       const { createCannedResponse, getCannedResponse } = await import('../lib/canned/canned-store');
 
@@ -511,10 +505,10 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
   // ============================================================
 
   describe('Tour Store (JSONL mode)', () => {
-    it('getTours returns demo tours', async () => {
+    it('getTours begins empty, with nothing invented', async () => {
       const { getTours } = await import('../lib/tours/tour-store');
       const tours = await getTours();
-      expect(tours.length).toBeGreaterThanOrEqual(1);
+      expect(tours.length).toBe(0);
     });
 
     it('createTour creates a new tour', async () => {
@@ -613,10 +607,10 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
   // ============================================================
 
   describe('Message Store (JSONL mode)', () => {
-    it('getMessages returns demo messages', async () => {
+    it('getMessages begins empty, with nothing invented', async () => {
       const { getMessages } = await import('../lib/messages/message-store');
       const messages = await getMessages();
-      expect(messages.length).toBeGreaterThanOrEqual(1);
+      expect(messages.length).toBe(0);
     });
 
     it('createMessage creates a new message', async () => {

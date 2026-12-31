@@ -10,11 +10,8 @@ describe('Customer 360 Enrichment', () => {
     store = await import('../lib/customers/customer-store');
   });
 
-  it('getCustomerActivities returns demo activities', async () => {
-    const activities = await store.getCustomerActivities('cust-1');
-    expect(activities.length).toBeGreaterThan(0);
-    expect(activities[0]).toHaveProperty('activityType');
-    expect(activities[0]).toHaveProperty('customerId');
+  it('getCustomerActivities knows nothing that did not happen', async () => {
+    expect(await store.getCustomerActivities('cust-1')).toEqual([]);
   });
 
   it('addCustomerActivity creates and returns activity', () => {
@@ -29,10 +26,8 @@ describe('Customer 360 Enrichment', () => {
     expect(activity.activityType).toBe('ticket_created');
   });
 
-  it('getCustomerNotes returns demo notes', async () => {
-    const notes = await store.getCustomerNotes('cust-1');
-    expect(notes.length).toBeGreaterThan(0);
-    expect(notes[0]).toHaveProperty('body');
+  it('getCustomerNotes knows no invented notes', async () => {
+    expect(await store.getCustomerNotes('cust-1')).toEqual([]);
   });
 
   it('addCustomerNote creates note', () => {
@@ -46,11 +41,8 @@ describe('Customer 360 Enrichment', () => {
     expect(note.noteType).toBe('note');
   });
 
-  it('getCustomerSegments returns demo segments', async () => {
-    const segments = await store.getCustomerSegments();
-    expect(segments.length).toBeGreaterThan(0);
-    expect(segments[0]).toHaveProperty('name');
-    expect(segments[0]).toHaveProperty('query');
+  it('getCustomerSegments knows no invented segments', async () => {
+    expect(await store.getCustomerSegments()).toEqual([]);
   });
 
   it('createCustomerSegment creates segment', () => {
@@ -291,11 +283,9 @@ describe('Campaigns', () => {
     campaigns = await import('../lib/campaigns/campaign-store');
   });
 
-  it('getCampaigns returns demo campaigns', async () => {
+  it('getCampaigns begins empty, with nothing invented', async () => {
     const list = await campaigns.getCampaigns();
-    expect(list.length).toBeGreaterThan(0);
-    expect(list[0]).toHaveProperty('name');
-    expect(list[0]).toHaveProperty('status');
+    expect(list).toEqual([]);
   });
 
   it('createCampaign creates draft campaign', () => {
@@ -318,22 +308,19 @@ describe('Campaigns', () => {
     expect(updated!.name).toBe('Updated Name');
   });
 
-  it('sendCampaign transitions status to sent', async () => {
+  it('sendCampaign refuses, because nothing delivers a campaign', async () => {
     const c = campaigns.createCampaign({
       name: 'Send Test',
       channel: 'email',
       subject: 'Test',
       templateBody: 'Body',
     });
-    const sent = await campaigns.sendCampaign(c.id);
-    expect(sent).not.toBeNull();
-    expect(sent!.status).toBe('sent');
-    expect(sent!.sentAt).toBeTruthy();
+    await expect(campaigns.sendCampaign(c.id)).rejects.toThrow('Nothing was sent');
   });
 
   it('getCampaignAnalytics returns breakdown', async () => {
-    const list = await campaigns.getCampaigns();
-    const analytics = await campaigns.getCampaignAnalytics(list[0].id);
+    const { id } = campaigns.createCampaign({ name: 'Numbers', channel: 'email' });
+    const analytics = await campaigns.getCampaignAnalytics(id);
     expect(analytics).toHaveProperty('total');
     expect(analytics).toHaveProperty('sent');
     expect(analytics).toHaveProperty('delivered');
