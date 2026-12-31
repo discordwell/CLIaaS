@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 /**
  * Map CLIaaS status → HelpCrunch numeric status.
@@ -30,25 +30,25 @@ export function createHelpcrunchAdapter(auth: Record<string, string>): Connector
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { helpcrunchUpdateChat } = await import('../../connectors/helpcrunch.js');
+      const { helpcrunchUpdateChat } = await import('../../connectors/helpcrunch');
       const mapped: Record<string, unknown> = {};
       if (updates.status) mapped.status = STATUS_MAP[updates.status] ?? 2;
       await helpcrunchUpdateChat(hcAuth, Number(externalId), mapped);
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { helpcrunchPostMessage } = await import('../../connectors/helpcrunch.js');
+      const { helpcrunchPostMessage } = await import('../../connectors/helpcrunch');
       await helpcrunchPostMessage(hcAuth, Number(externalId), reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
       // HelpCrunch uses the same message endpoint for notes
-      const { helpcrunchPostMessage } = await import('../../connectors/helpcrunch.js');
+      const { helpcrunchPostMessage } = await import('../../connectors/helpcrunch');
       await helpcrunchPostMessage(hcAuth, Number(externalId), note.body);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { helpcrunchCreateChat, helpcrunchSearchCustomers } = await import('../../connectors/helpcrunch.js');
+      const { helpcrunchCreateChat, helpcrunchSearchCustomers } = await import('../../connectors/helpcrunch');
       let customerId: number | undefined;
       if (ticket.requester) {
         const customers = await helpcrunchSearchCustomers(hcAuth, ticket.requester);

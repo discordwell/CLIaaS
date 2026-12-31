@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 export function createZohoDeskAdapter(auth: Record<string, string>): ConnectorWriteAdapter {
   const zdAuth = { orgId: auth.orgId, accessToken: auth.token, apiDomain: auth.domain };
@@ -20,17 +20,17 @@ export function createZohoDeskAdapter(auth: Record<string, string>): ConnectorWr
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { zodeskSendReply } = await import('../../connectors/zoho-desk.js');
+      const { zodeskSendReply } = await import('../../connectors/zoho-desk');
       await zodeskSendReply(zdAuth, externalId, reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { zodeskAddComment } = await import('../../connectors/zoho-desk.js');
+      const { zodeskAddComment } = await import('../../connectors/zoho-desk');
       await zodeskAddComment(zdAuth, externalId, note.body, false);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { zodeskCreateTicket } = await import('../../connectors/zoho-desk.js');
+      const { zodeskCreateTicket } = await import('../../connectors/zoho-desk');
       const result = await zodeskCreateTicket(
         zdAuth,
         ticket.subject,

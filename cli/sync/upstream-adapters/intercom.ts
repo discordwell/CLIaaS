@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 export function createIntercomAdapter(auth: Record<string, string>): ConnectorWriteAdapter {
   const icAuth = { accessToken: auth.token };
@@ -22,18 +22,18 @@ export function createIntercomAdapter(auth: Record<string, string>): ConnectorWr
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
       if (!adminId) throw new Error('INTERCOM_ADMIN_ID env var required for replies');
-      const { intercomReplyToConversation } = await import('../../connectors/intercom.js');
+      const { intercomReplyToConversation } = await import('../../connectors/intercom');
       await intercomReplyToConversation(icAuth, externalId, reply.body, adminId);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
       if (!adminId) throw new Error('INTERCOM_ADMIN_ID env var required for notes');
-      const { intercomAddNote } = await import('../../connectors/intercom.js');
+      const { intercomAddNote } = await import('../../connectors/intercom');
       await intercomAddNote(icAuth, externalId, note.body, adminId);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { intercomCreateConversation } = await import('../../connectors/intercom.js');
+      const { intercomCreateConversation } = await import('../../connectors/intercom');
       // Intercom requires a contact ID — use requester email as a fallback identifier
       const result = await intercomCreateConversation(
         icAuth,

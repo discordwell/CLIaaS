@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 export function createHelpscoutAdapter(auth: Record<string, string>): ConnectorWriteAdapter {
   const hsAuth = { appId: auth.appId, appSecret: auth.appSecret };
@@ -21,18 +21,18 @@ export function createHelpscoutAdapter(auth: Record<string, string>): ConnectorW
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { helpscoutReply } = await import('../../connectors/helpscout.js');
+      const { helpscoutReply } = await import('../../connectors/helpscout');
       await helpscoutReply(hsAuth, Number(externalId), reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { helpscoutAddNote } = await import('../../connectors/helpscout.js');
+      const { helpscoutAddNote } = await import('../../connectors/helpscout');
       await helpscoutAddNote(hsAuth, Number(externalId), note.body);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
       if (!mailboxId) throw new Error('HELPSCOUT_MAILBOX_ID env var required for ticket creation');
-      const { helpscoutCreateConversation } = await import('../../connectors/helpscout.js');
+      const { helpscoutCreateConversation } = await import('../../connectors/helpscout');
       const result = await helpscoutCreateConversation(
         hsAuth,
         mailboxId,

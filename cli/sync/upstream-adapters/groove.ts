@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 /** Map CLIaaS status → Groove state. */
 const STATUS_MAP: Record<string, string> = {
@@ -25,7 +25,7 @@ export function createGrooveAdapter(auth: Record<string, string>): ConnectorWrit
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { grooveUpdateTicket } = await import('../../connectors/groove.js');
+      const { grooveUpdateTicket } = await import('../../connectors/groove');
       const mapped: Record<string, unknown> = {};
       if (updates.status) mapped.state = STATUS_MAP[updates.status] ?? updates.status;
       if (updates.assignee) mapped.assignee = updates.assignee;
@@ -34,17 +34,17 @@ export function createGrooveAdapter(auth: Record<string, string>): ConnectorWrit
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { groovePostMessage } = await import('../../connectors/groove.js');
+      const { groovePostMessage } = await import('../../connectors/groove');
       await groovePostMessage(gAuth, Number(externalId), reply.body, false);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { groovePostMessage } = await import('../../connectors/groove.js');
+      const { groovePostMessage } = await import('../../connectors/groove');
       await groovePostMessage(gAuth, Number(externalId), note.body, true);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { grooveCreateTicket } = await import('../../connectors/groove.js');
+      const { grooveCreateTicket } = await import('../../connectors/groove');
       const result = await grooveCreateTicket(
         gAuth,
         ticket.requester ?? 'noreply@cliaas.com',

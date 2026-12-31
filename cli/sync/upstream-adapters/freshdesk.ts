@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 /** Map CLIaaS status → Freshdesk numeric status codes. */
 const STATUS_MAP: Record<string, number> = {
@@ -32,7 +32,7 @@ export function createFreshdeskAdapter(auth: Record<string, string>): ConnectorW
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { freshdeskUpdateTicket } = await import('../../connectors/freshdesk.js');
+      const { freshdeskUpdateTicket } = await import('../../connectors/freshdesk');
       const mapped: Record<string, unknown> = {};
       // Only send fields that map to a Freshdesk code. Freshdesk's default
       // statuses are 2/3/4/5 with no "on hold"; coercing an unmapped status to
@@ -49,17 +49,17 @@ export function createFreshdeskAdapter(auth: Record<string, string>): ConnectorW
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { freshdeskReply } = await import('../../connectors/freshdesk.js');
+      const { freshdeskReply } = await import('../../connectors/freshdesk');
       await freshdeskReply(fdAuth, Number(externalId), reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { freshdeskAddNote } = await import('../../connectors/freshdesk.js');
+      const { freshdeskAddNote } = await import('../../connectors/freshdesk');
       await freshdeskAddNote(fdAuth, Number(externalId), note.body);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { freshdeskCreateTicket } = await import('../../connectors/freshdesk.js');
+      const { freshdeskCreateTicket } = await import('../../connectors/freshdesk');
       const result = await freshdeskCreateTicket(
         fdAuth,
         ticket.subject,

@@ -5,18 +5,18 @@
  * or null for unknown connector names.
  */
 
-import type { ConnectorWriteAdapter } from '../upstream-adapter.js';
+import type { ConnectorWriteAdapter } from '../upstream-adapter';
 
-import { createZendeskAdapter } from './zendesk.js';
-import { createFreshdeskAdapter } from './freshdesk.js';
-import { createGrooveAdapter } from './groove.js';
-import { createHelpcrunchAdapter } from './helpcrunch.js';
-import { createIntercomAdapter } from './intercom.js';
-import { createHelpscoutAdapter } from './helpscout.js';
-import { createZohoDeskAdapter } from './zoho-desk.js';
-import { createHubspotAdapter } from './hubspot.js';
-import { createKayakoAdapter } from './kayako.js';
-import { createKayakoClassicAdapter } from './kayako-classic.js';
+import { createZendeskAdapter } from './zendesk';
+import { createFreshdeskAdapter } from './freshdesk';
+import { createGrooveAdapter } from './groove';
+import { createHelpcrunchAdapter } from './helpcrunch';
+import { createIntercomAdapter } from './intercom';
+import { createHelpscoutAdapter } from './helpscout';
+import { createZohoDeskAdapter } from './zoho-desk';
+import { createHubspotAdapter } from './hubspot';
+import { createKayakoAdapter } from './kayako';
+import { createKayakoClassicAdapter } from './kayako-classic';
 
 /**
  * Get an upstream write adapter for the given connector.

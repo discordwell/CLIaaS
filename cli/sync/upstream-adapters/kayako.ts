@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 export function createKayakoAdapter(auth: Record<string, string>): ConnectorWriteAdapter {
   const kyAuth = { domain: auth.domain, email: auth.email, password: auth.password };
@@ -16,7 +16,7 @@ export function createKayakoAdapter(auth: Record<string, string>): ConnectorWrit
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { kayakoUpdateCase } = await import('../../connectors/kayako.js');
+      const { kayakoUpdateCase } = await import('../../connectors/kayako');
       const mapped: Record<string, unknown> = {};
       if (updates.status) mapped.status = updates.status;
       if (updates.priority) mapped.priority = updates.priority;
@@ -25,17 +25,17 @@ export function createKayakoAdapter(auth: Record<string, string>): ConnectorWrit
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { kayakoPostReply } = await import('../../connectors/kayako.js');
+      const { kayakoPostReply } = await import('../../connectors/kayako');
       await kayakoPostReply(kyAuth, Number(externalId), reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { kayakoPostNote } = await import('../../connectors/kayako.js');
+      const { kayakoPostNote } = await import('../../connectors/kayako');
       await kayakoPostNote(kyAuth, Number(externalId), note.body);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { kayakoCreateCase } = await import('../../connectors/kayako.js');
+      const { kayakoCreateCase } = await import('../../connectors/kayako');
       const result = await kayakoCreateCase(kyAuth, ticket.subject, ticket.description, {
         priority: ticket.priority,
         tags: ticket.tags,

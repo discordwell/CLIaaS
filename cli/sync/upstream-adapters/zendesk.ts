@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 /** Map CLIaaS normalized status → Zendesk API status. */
 const STATUS_MAP: Record<string, string> = {
@@ -33,7 +33,7 @@ export function createZendeskAdapter(auth: Record<string, string>): ConnectorWri
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { zendeskUpdateTicket } = await import('../../connectors/zendesk.js');
+      const { zendeskUpdateTicket } = await import('../../connectors/zendesk');
       const mapped: Record<string, unknown> = {};
       if (updates.status) mapped.status = STATUS_MAP[updates.status] ?? updates.status;
       if (updates.priority) mapped.priority = PRIORITY_MAP[updates.priority] ?? updates.priority;
@@ -46,17 +46,17 @@ export function createZendeskAdapter(auth: Record<string, string>): ConnectorWri
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { zendeskPostComment } = await import('../../connectors/zendesk.js');
+      const { zendeskPostComment } = await import('../../connectors/zendesk');
       await zendeskPostComment({ subdomain, email, token }, Number(externalId), reply.body, true);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { zendeskPostComment } = await import('../../connectors/zendesk.js');
+      const { zendeskPostComment } = await import('../../connectors/zendesk');
       await zendeskPostComment({ subdomain, email, token }, Number(externalId), note.body, false);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { zendeskCreateTicket } = await import('../../connectors/zendesk.js');
+      const { zendeskCreateTicket } = await import('../../connectors/zendesk');
       const result = await zendeskCreateTicket(
         { subdomain, email, token },
         ticket.subject,

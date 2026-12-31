@@ -11,8 +11,8 @@
  */
 
 import { eq, and, lt } from 'drizzle-orm';
-import { resolveConnectorAuth } from './auth.js';
-import { getUpstreamAdapter } from './upstream-adapters/index.js';
+import { resolveConnectorAuth } from './auth';
+import { getUpstreamAdapter } from './upstream-adapters/index';
 
 // ---- Types ----
 

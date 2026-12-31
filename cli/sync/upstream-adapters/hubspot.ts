@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 export function createHubspotAdapter(auth: Record<string, string>): ConnectorWriteAdapter {
   const hbAuth = { accessToken: auth.token };
@@ -16,7 +16,7 @@ export function createHubspotAdapter(auth: Record<string, string>): ConnectorWri
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { hubspotUpdateTicket } = await import('../../connectors/hubspot.js');
+      const { hubspotUpdateTicket } = await import('../../connectors/hubspot');
       const mapped: { status?: string; priority?: string; assignee?: string } = {};
       if (updates.status) mapped.status = updates.status;
       if (updates.priority) mapped.priority = updates.priority;
@@ -25,17 +25,17 @@ export function createHubspotAdapter(auth: Record<string, string>): ConnectorWri
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { hubspotPostReply } = await import('../../connectors/hubspot.js');
+      const { hubspotPostReply } = await import('../../connectors/hubspot');
       await hubspotPostReply(hbAuth, externalId, reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { hubspotCreateNote } = await import('../../connectors/hubspot.js');
+      const { hubspotCreateNote } = await import('../../connectors/hubspot');
       await hubspotCreateNote(hbAuth, externalId, note.body);
     },
 
     async createTicket(ticket: UpstreamTicketCreate): Promise<UpstreamCreateResult> {
-      const { hubspotCreateTicket } = await import('../../connectors/hubspot.js');
+      const { hubspotCreateTicket } = await import('../../connectors/hubspot');
       const result = await hubspotCreateTicket(
         hbAuth,
         ticket.subject,

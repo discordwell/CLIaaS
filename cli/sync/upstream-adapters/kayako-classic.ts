@@ -5,7 +5,7 @@ import type {
   UpstreamReply,
   UpstreamNote,
   UpstreamCreateResult,
-} from '../upstream-adapter.js';
+} from '../upstream-adapter';
 
 /** Map CLIaaS normalized status → Kayako Classic numeric status ID (defaults). */
 const STATUS_MAP: Record<string, number> = {
@@ -33,7 +33,7 @@ export function createKayakoClassicAdapter(auth: Record<string, string>): Connec
     supportsReply: true,
 
     async updateTicket(externalId: string, updates: UpstreamTicketUpdate): Promise<void> {
-      const { kayakoClassicUpdateTicket } = await import('../../connectors/kayako-classic.js');
+      const { kayakoClassicUpdateTicket } = await import('../../connectors/kayako-classic');
       const mapped: { statusid?: number; priorityid?: number } = {};
       if (updates.status) mapped.statusid = STATUS_MAP[updates.status] ?? 1;
       if (updates.priority) mapped.priorityid = PRIORITY_MAP[updates.priority] ?? 1;
@@ -41,12 +41,12 @@ export function createKayakoClassicAdapter(auth: Record<string, string>): Connec
     },
 
     async postReply(externalId: string, reply: UpstreamReply): Promise<void> {
-      const { kayakoClassicPostReply } = await import('../../connectors/kayako-classic.js');
+      const { kayakoClassicPostReply } = await import('../../connectors/kayako-classic');
       await kayakoClassicPostReply(kycAuth, Number(externalId), reply.body);
     },
 
     async postNote(externalId: string, note: UpstreamNote): Promise<void> {
-      const { kayakoClassicPostNote } = await import('../../connectors/kayako-classic.js');
+      const { kayakoClassicPostNote } = await import('../../connectors/kayako-classic');
       await kayakoClassicPostNote(kycAuth, Number(externalId), note.body);
     },
 
@@ -55,7 +55,7 @@ export function createKayakoClassicAdapter(auth: Record<string, string>): Connec
       if (!deptId) {
         throw new Error('Kayako Classic createTicket requires KAYAKO_CLASSIC_DEPARTMENT_ID env var');
       }
-      const { kayakoClassicCreateTicket } = await import('../../connectors/kayako-classic.js');
+      const { kayakoClassicCreateTicket } = await import('../../connectors/kayako-classic');
       const result = await kayakoClassicCreateTicket(kycAuth, ticket.subject, ticket.description, {
         departmentid: Number(deptId),
       });

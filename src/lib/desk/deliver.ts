@@ -14,10 +14,10 @@ export interface Way {
 
 async function helpdesk(ticket: DeskRow) {
   if (!ticket.source) return null;
-  const { resolveConnectorAuth } = await import('@cli/sync/auth.js');
+  const { resolveConnectorAuth } = await import('@cli/sync/auth');
   const auth = resolveConnectorAuth(ticket.source);
   if (!auth) return null;
-  const { getUpstreamAdapter } = await import('@cli/sync/upstream-adapters/index.js');
+  const { getUpstreamAdapter } = await import('@cli/sync/upstream-adapters/index');
   return getUpstreamAdapter(ticket.source, auth);
 }
 
@@ -79,7 +79,7 @@ async function upstream(
   const desk = await helpdesk(ticket);
   if (!desk) return;
   if (way.workspaceId) {
-    const { enqueueUpstream } = await import('@cli/sync/upstream.js');
+    const { enqueueUpstream } = await import('@cli/sync/upstream');
     await enqueueUpstream({ connector: ticket.source!, operation, ticketId: ticket.id, externalId: ticket.number, payload, workspaceId: way.workspaceId });
   } else {
     await direct(desk);
