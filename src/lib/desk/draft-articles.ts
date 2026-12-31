@@ -165,14 +165,16 @@ interface Match { passage: Passage; hits: Concept[]; score: number; covered: num
 function search(question: string, language: string, passages: Passage[]): Match[] {
   const inHowMany = new Map<string, number>();
   for (const p of passages) for (const s of p.own) inHowMany.set(s, (inHowMany.get(s) ?? 0) + 1);
-  const rare = (s: string) => Math.log(1 + passages.length / (1 + (inHowMany.get(s) ?? 0)));
+  // In a small help center a word is no less telling than in a big one.
+  const size = Math.max(passages.length, 100);
+  const rare = (s: string) => Math.log(1 + size / (1 + (inHowMany.get(s) ?? 0)));
   // How long something takes is seldom what it is about.
   const heavy = (c: Concept) => (TIMES.some((t) => c.stems.has(t)) ? 0.4 : 1);
   const known = (c: Concept) => [...c.stems].filter((s) => inHowMany.has(s));
   const weight = (c: Concept) => {
     const k = known(c);
     // A word that no article has says that the articles are about something else. In German it may only be missing in the list above.
-    return k.length ? heavy(c) * Math.max(...k.map(rare)) : (language === 'en' ? 0.8 : 0.4) * Math.log(1 + passages.length);
+    return k.length ? heavy(c) * Math.max(...k.map(rare)) : (language === 'en' ? 0.8 : 0.4) * Math.log(1 + size);
   };
   const concepts = conceptsOf(question, language);
   const total = concepts.reduce((sum, c) => sum + weight(c), 0);
@@ -335,7 +337,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
   if (!enough) {
     return {
       kind: 'handoff',
-      why: `None of the ${articles.length} articles answers this.${best && best.hits.length > 1 ? ` The nearest is "${best.passage.article.title}", and it is about something else.` : ''} I have not answered.`,
+      why: `${articles.length === 1 ? 'The only article does not answer this.' : `None of the ${articles.length} articles answers this.`}${best && best.hits.length > 1 ? ` The nearest is "${best.passage.article.title}", but too little of the question is in it.` : ''} I have not answered.`,
     };
   }
 
@@ -355,7 +357,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
     kind: 'propose',
     body: `${say.hi(name === 'You' || name === 'Unknown' ? '' : name)}\n\n${foreign ? say.other : ''}${said}\n\n${say.close(article.title)}`,
     reasons: [
-      `"${article.title}" fits best of ${articles.length} articles.`,
+      `"${article.title}" fits best${articles.length > 1 ? ` of ${articles.length} articles` : ''}.`,
       `Words in common: ${hits.slice(0, 6).map((h) => h.said).join(', ')}.`,
       ...(foreign ? ['The customer writes German, the article is in English. I cannot translate it.'] : []),
     ],
