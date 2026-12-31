@@ -82,14 +82,9 @@ function isPublic(pathname: string): boolean {
   return isUnder(pathname, PUBLIC_PATHS);
 }
 
+/** Files of `public/`. Nothing else may pass on its looks: /customers/jane@shop.com ends like a file, too. */
 function isStaticAsset(pathname: string): boolean {
-  return (
-    pathname.startsWith('/_next') ||
-    pathname.startsWith('/ra/') ||
-    pathname.startsWith('/favicon') ||
-    // Files of `public`. Not just anything with a dot: a customer's page is /customers/bo@shop.com.
-    (!pathname.startsWith('/api/') && /\.(svg|png|jpe?g|gif|ico|webp|js|css|map|json|txt|xml|woff2?|mp4|webm|vtt|webmanifest)$/i.test(pathname))
-  );
+  return isUnder(pathname, ['/_next', '/ra', '/icons']) || /^\/[^/]+\.[a-z0-9]{2,5}$/i.test(pathname);
 }
 
 function applySecurityHeaders(response: NextResponse): void {
@@ -203,6 +198,9 @@ export async function middleware(request: NextRequest) {
       return rateLimitResponse;
     }
   }
+
+  // On somebody's own machine the program begins with the work, not with its advertisement
+  if (pathname === '/' && process.env.CLIAAS_MODE === 'local') return NextResponse.redirect(new URL('/tickets', request.url));
 
   // Allow public routes (with cleaned headers)
   if (isPublic(pathname)) {

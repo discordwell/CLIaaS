@@ -93,12 +93,11 @@ export function parseInboundEmail(body: Record<string, unknown>): ParsedEmail {
 
 /**
  * Extract a ticket ID from email references/in-reply-to headers.
- * `sendTicketReply` puts <ticket-{id}@domain> into the references of what we send,
- * and every mail program sends the references back.
+ * Our mails carry ticket-{id}@domain, older ones ticket-{id}-{timestamp}@domain.
  */
 export function extractTicketId(inReplyTo?: string, references?: string): string | null {
   const combined = `${inReplyTo || ''} ${references || ''}`;
-  const match = combined.match(/<ticket-([\w-]+?)(?:-\d{10,})?@/);
+  const match = combined.match(/ticket-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[\w-]+?)(?:-\d{10,})?@/i);
   return match ? match[1] : null;
 }
 

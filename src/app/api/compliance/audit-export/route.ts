@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   if ('error' in auth) return auth.error;
 
   try {
-    const report = await generateAuditReport();
+    const report = await generateAuditReport(auth.user.name ?? auth.user.email, auth.user.workspaceId);
     return NextResponse.json(report);
   } catch (err) {
     return NextResponse.json(

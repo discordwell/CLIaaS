@@ -17,6 +17,13 @@ async function databaseStore(workspaceId: string) {
   return new DbStore(db, workspaceId);
 }
 
+/** For work that nobody clicked: the program itself opens the desk of a workspace. */
+export async function openWorkspace(workspaceId?: string): Promise<Desk> {
+  const me: Actor = { kind: 'system', name: 'CLIaaS' };
+  if (!workspaceId || !process.env.DATABASE_URL) return new Desk(openLocalStore(), { me, sample: false, announce: true });
+  return new Desk(await databaseStore(workspaceId), { me, sample: false, workspaceId, announce: true });
+}
+
 /** For the CLI and the MCP server. */
 export async function openDesk(options: { dir?: string; me?: Actor } = {}): Promise<Desk> {
   if (options.dir || !process.env.DATABASE_URL) {

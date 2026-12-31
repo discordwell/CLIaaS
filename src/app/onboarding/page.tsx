@@ -3,69 +3,50 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+const CHOICE = "group flex w-full items-baseline gap-4 border-b border-zinc-300 py-5 text-left hover:border-zinc-950 disabled:opacity-50";
+
+/** Straight after signing up: how does the desk begin? */
 export default function OnboardingPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSeed() {
+  async function sampleTickets() {
     setError("");
     setLoading(true);
-
     try {
-      const res = await fetch("/api/onboarding/seed", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to load sample data");
-        return;
-      }
-      router.push("/dashboard");
+      const answer = await fetch("/api/onboarding/seed", { method: "POST" });
+      if (answer.ok) return router.push("/tickets");
+      setError(((await answer.json()) as { error?: string }).error ?? "The sample tickets could not be loaded.");
     } catch {
-      setError("Network error. Please try again.");
-    } finally {
-      setLoading(false);
+      setError("No connection. Please try again.");
     }
-  }
-
-  function handleSkip() {
-    router.push("/dashboard");
+    setLoading(false);
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl items-center px-6 py-10">
-      <section className="w-full border-2 border-zinc-950 bg-white p-8">
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-          Get Started
-        </p>
-        <h1 className="mt-3 text-3xl font-bold">Load sample data?</h1>
-        <p className="mt-3 text-sm text-zinc-600">
-          We can populate your workspace with sample tickets, customers, and
-          knowledge base articles so you can explore CLIaaS right away.
-        </p>
-
-        {error && (
-          <div className="mt-4 border-2 border-red-500 bg-red-50 px-4 py-3 font-mono text-xs text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="mt-6 flex gap-3">
-          <button
-            onClick={handleSeed}
-            disabled={loading}
-            className="flex-1 border-2 border-zinc-950 bg-zinc-950 px-4 py-3 font-mono text-xs font-bold uppercase text-white transition hover:bg-zinc-800 disabled:opacity-50"
-          >
-            {loading ? "Loading data..." : "Yes, load sample data"}
-          </button>
-          <button
-            onClick={handleSkip}
-            disabled={loading}
-            className="flex-1 border-2 border-zinc-300 px-4 py-3 font-mono text-xs font-bold uppercase text-zinc-600 transition hover:border-zinc-950 disabled:opacity-50"
-          >
-            Skip
-          </button>
+    <div className="min-h-screen bg-white text-zinc-950">
+      <main className="mx-auto w-full max-w-xl px-6 py-16 sm:py-24">
+        <h1 className="text-4xl font-bold leading-tight tracking-tight">How do you want to start?</h1>
+        <div className="mt-8 border-t border-zinc-950">
+          <Choice name="Import my tickets" about="An export of your helpdesk, or a CSV file" onClick={() => router.push("/import")} disabled={loading} />
+          <Choice name={loading ? "Loading the sample tickets" : "With sample tickets"} about="To look around first" onClick={sampleTickets} disabled={loading} />
+          <Choice name="Empty" about="You write the first ticket" onClick={() => router.push("/tickets")} disabled={loading} />
         </div>
-      </section>
-    </main>
+        {error && <p role="alert" className="mt-5 text-red-600">{error}</p>}
+      </main>
+    </div>
+  );
+}
+
+function Choice({ name, about, onClick, disabled }: { name: string; about: string; onClick: () => void; disabled: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={CHOICE}>
+      <span className="min-w-0">
+        <span className="block text-xl font-medium">{name}</span>
+        <span className="block text-zinc-600">{about}</span>
+      </span>
+      <span aria-hidden className="ml-auto text-xl text-zinc-400 group-hover:text-zinc-950">→</span>
+    </button>
   );
 }

@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import type { Role } from '@/lib/api-auth';
 import { trackToken, consumeToken } from '@/lib/auth/mfa-token-store';
+import { SAMPLE_COOKIE } from '@/lib/desk/sample-id';
 
 let _jwtSecret: Uint8Array | null = null;
 
@@ -78,6 +79,7 @@ export async function setSessionCookie(token: string) {
     path: '/',
   };
   cookieStore.set(COOKIE_NAME, token, { ...cookieOpts, httpOnly: true });
+  cookieStore.delete(SAMPLE_COOKIE);
   // Non-httpOnly indicator so client JS can detect login state
   cookieStore.set(INDICATOR_COOKIE, '1', { ...cookieOpts, httpOnly: false });
 }
@@ -86,6 +88,7 @@ export async function clearSessionCookie() {
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
   cookieStore.delete(INDICATOR_COOKIE);
+  cookieStore.delete(SAMPLE_COOKIE);
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * MCP write tools: ticket_update, ticket_reply, ticket_note, ticket_create,
- * rule_create, rule_toggle, ai_resolve.
+ * rule_create, rule_toggle.
  * All use the confirmation pattern and scope controls.
  */
 
@@ -539,71 +539,6 @@ export function registerActionTools(server: McpServer): void {
           } catch (err) {
             return { error: err instanceof Error ? err.message : 'Failed to apply macro' };
           }
-        },
-      });
-
-      if (result.needsConfirmation) return result.result;
-      return textResult(await result.value);
-    },
-  );
-
-  // ---- ai_resolve ----
-  server.tool(
-    'ai_resolve',
-    'Trigger AI resolution for a ticket (requires confirm=true)',
-    {
-      ticketId: z.string().describe('Ticket ID or external ID'),
-      confirm: z.boolean().optional().describe('Must be true to trigger AI resolution'),
-      dir: z.string().optional().describe('Export directory override'),
-    },
-    async ({ ticketId, confirm, dir }) => {
-      const guard = scopeGuard('ai_resolve');
-      if (guard) return guard;
-
-      const tickets = await safeLoadTickets(dir);
-      const ticket = findTicket(tickets, ticketId);
-      if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
-
-      const result = withConfirmation(confirm, {
-        description: `Trigger AI resolution for ticket ${ticket.id}`,
-        preview: { ticketId: ticket.id, subject: ticket.subject, status: ticket.status },
-        execute: async () => {
-          const now = new Date().toISOString();
-
-          // Load messages and KB articles
-          const { getDataProvider } = await import('@/lib/data-provider/index.js');
-          const provider = await getDataProvider(dir);
-          const messages = await provider.loadMessages(ticket.id);
-          let kbArticles: Awaited<ReturnType<typeof provider.loadKBArticles>> = [];
-          try { kbArticles = await provider.loadKBArticles(); } catch { /* no KB */ }
-
-          // Load AI config
-          const { getAgentConfig } = await import('@/lib/ai/store.js');
-          const config = await getAgentConfig('default');
-
-          // Run the pipeline
-          const { resolveTicket } = await import('@/lib/ai/resolution-pipeline.js');
-          const outcome = await resolveTicket(ticket, messages, kbArticles, {
-            configOverride: config,
-            workspaceId: 'default',
-          });
-
-          recordMCPAction({
-            tool: 'ai_resolve', action: 'trigger',
-            params: { ticketId: ticket.id },
-            timestamp: now, result: 'success',
-          });
-
-          return {
-            triggered: true,
-            ticketId: ticket.id,
-            action: outcome.action,
-            resolutionId: outcome.resolutionId,
-            confidence: outcome.result.confidence,
-            suggestedReply: outcome.result.suggestedReply?.slice(0, 200),
-            reasoning: outcome.result.reasoning,
-            timestamp: now,
-          };
         },
       });
 

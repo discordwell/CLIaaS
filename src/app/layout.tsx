@@ -16,9 +16,17 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+const DESCRIPTION = "Your team and agents such as Claude Code answer customers in one inbox. The agent writes, a person approves. Open source, try it without an account.";
+
 export const metadata: Metadata = {
-  title: { default: "CLIaaS", template: "%s · CLIaaS" },
-  description: "A helpdesk in which people and software agents answer customers together.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "https://cliaas.com"),
+  title: { default: "CLIaaS: the helpdesk for people and agents", template: "%s | CLIaaS" },
+  description: DESCRIPTION,
+  openGraph: {
+    type: "website", siteName: "CLIaaS", title: "CLIaaS: the helpdesk for people and agents", description: DESCRIPTION,
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "The inbox of CLIaaS: an agent's draft waits for a person" }],
+  },
+  twitter: { card: "summary_large_image" },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

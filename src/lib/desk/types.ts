@@ -179,10 +179,11 @@ export type Action =
   | { type: 'reply'; body: string; edits?: Edits; seen?: string; confidence?: number; reasons?: string[]; sources?: Source[]; doubt?: string }
   | { type: 'note'; body: string }
   | ({ type: 'set'; why?: string } & Edits)
-  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits }
+  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits; seen?: string }
   | { type: 'approve'; proposalId?: string; body?: string; edits?: Edits }
   | { type: 'reject'; proposalId?: string; why?: string }
-  | { type: 'claim'; minutes?: number }
+  /** `alone`: refused also when the same agent has it already, in another run. */
+  | { type: 'claim'; minutes?: number; alone?: boolean }
   | { type: 'release' }
   | { type: 'handoff'; why: string }
   | { type: 'undo'; eventId?: string };
