@@ -41,11 +41,11 @@ export interface FileDesk {
 export class DeskFull extends Error {}
 
 interface RawTicket {
-  id: string; externalId?: string; subject?: string; status?: string; priority?: string;
+  id: string; externalId?: string; number?: string; subject?: string; status?: string; priority?: string;
   assignee?: string | null; requester?: string; tags?: string[]; source?: string | null; channel?: string;
   createdAt?: string; updatedAt?: string; mergedIntoTicketId?: string;
 }
-interface RawMessage { id: string; ticketId: string; author?: string; body?: string; type?: string; createdAt?: string; approvedBy?: string }
+interface RawMessage { id: string; ticketId: string; author?: string; body?: string; type?: string; createdAt?: string; approvedBy?: string; attachments?: DeskMessage['attachments'] }
 interface RawPerson { id: string; externalId?: string; name?: string; email?: string; orgId?: string; plan?: string }
 interface RawOrg { id: string; externalId?: string; name?: string }
 interface RawArticle { id: string; title?: string; body?: string; categoryPath?: string[]; status?: string; visibility?: Article['visibility']; updatedAt?: string }
@@ -92,12 +92,13 @@ export function localDesk(dir?: string): FileDesk {
       return [];
     }
   };
-  base.push(...subfolders(join(home, 'imports')));
+  // The newest import first: it knows best what became of a ticket. Their names begin with the date.
+  base.push(...subfolders(join(home, 'imports')).sort().reverse());
   if (!dir) base.push('./exports', ...subfolders('./exports'));
   return { base: base.filter((p) => existsSync(join(p, 'tickets.jsonl')) || existsSync(join(p, 'house-rules.md'))), log: join(home, 'desk.jsonl') };
 }
 
-function withLock<T>(target: string, run: () => T): T {
+export function withLock<T>(target: string, run: () => T): T {
   const lock = `${target}.lock`;
   mkdirSync(dirname(target), { recursive: true });
   const giveUp = Date.now() + 5_000;
@@ -142,6 +143,7 @@ export class FileStore implements DeskStore {
   private refusedChanges = new Set<string>();
   private epoch = '';
   requesters: Requester[] = [];
+  private knownRequesters = new Set<string>();
 
   constructor(private readonly locate: () => FileDesk) {}
 
@@ -165,6 +167,7 @@ export class FileStore implements DeskStore {
     this.kb.clear();
     this.ruleBook.clear();
     this.requesters = [];
+    this.knownRequesters.clear();
     this.currentPolicy = DEFAULT_POLICY;
     this.feed = [];
     this.logOffset = 0;
@@ -176,7 +179,9 @@ export class FileStore implements DeskStore {
     if (desk.seedLog) for (const line of readLines<LogLine>(desk.seedLog, desk.shiftMs)) this.apply(line);
   }
 
+  /** What an earlier folder brought already is skipped, whole tickets with their messages. */
   private loadFolder(dir: string, shiftMs: number): void {
+    const mine = new Set<string>();
     const orgs = new Map<string, string>();
     for (const o of readLines<RawOrg>(join(dir, 'organizations.jsonl'))) {
       if (!o.name) continue;
@@ -198,9 +203,11 @@ export class FileStore implements DeskStore {
         ...(c.plan ? { plan: c.plan } : {}),
       };
       for (const key of [c.id, c.externalId, c.email]) if (key) customers.set(key, requester);
-      this.requesters.push(requester);
+      if (!this.knownRequesters.has(c.id)) this.requesters.push(requester);
+      this.knownRequesters.add(c.id);
     }
     for (const a of readLines<RawArticle>(join(dir, 'kb_articles.jsonl'))) {
+      if (this.kb.has(a.id)) continue;
       this.kb.set(a.id, {
         id: a.id, title: a.title ?? '', body: a.body ?? '', category: a.categoryPath?.join(' / ') ?? '',
         visibility: a.visibility ?? (a.status === 'draft' ? 'draft' : 'public'), ...(a.updatedAt ? { updatedAt: a.updatedAt } : {}),
@@ -214,6 +221,7 @@ export class FileStore implements DeskStore {
     const requesterOf = new Map<string, string>();
     for (const t of readLines<RawTicket>(join(dir, 'tickets.jsonl'), shiftMs)) {
       if (!t.id || this.tickets.has(t.id) || t.mergedIntoTicketId) continue;
+      mine.add(t.id);
       const createdAt = t.createdAt ?? new Date(0).toISOString();
       const ref = t.requester ?? '';
       requesterOf.set(t.id, ref);
@@ -225,7 +233,7 @@ export class FileStore implements DeskStore {
       if (assignee && !known) this.team.set(assignee.id ?? assignee.name, assignee);
       const requester = customers.get(ref) ?? { name: ref || 'Unknown', ...(ref.includes('@') ? { email: ref } : {}) };
       const row: DeskRow = {
-        id: t.id, number: t.externalId || t.id, subject: t.subject || '(no subject)',
+        id: t.id, number: t.number || t.externalId || t.id, ...(t.number && t.externalId ? { externalId: t.externalId } : {}), subject: t.subject || '(no subject)',
         status: (t.status as Status) ?? 'open', priority: (t.priority as Priority) ?? 'normal',
         assignee, requester, tags: t.tags ?? [], source: t.source ?? null, channel: t.channel ?? 'email',
         createdAt, updatedAt: t.updatedAt ?? createdAt,
@@ -235,7 +243,7 @@ export class FileStore implements DeskStore {
     }
 
     for (const m of readLines<RawMessage>(join(dir, 'messages.jsonl'), shiftMs)) {
-      const state = this.tickets.get(m.ticketId);
+      const state = mine.has(m.ticketId) ? this.tickets.get(m.ticketId) : undefined;
       if (!state) continue;
       const author = m.author ?? '';
       const from: Actor =
@@ -250,9 +258,10 @@ export class FileStore implements DeskStore {
         id: m.id, ticketId: m.ticketId, at: m.createdAt ?? state.row.createdAt, from,
         kind: m.type === 'note' || m.type === 'system' ? m.type : 'reply', body: m.body ?? '',
         ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
+        ...(m.attachments?.length ? { attachments: m.attachments } : {}),
       });
     }
-    for (const state of this.tickets.values()) state.messages.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    for (const id of mine) this.tickets.get(id)!.messages.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }
 
   private add(state: TicketState): void {

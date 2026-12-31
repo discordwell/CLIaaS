@@ -90,6 +90,8 @@ export interface DeskMessage {
   body: string;
   /** Set when an agent wrote it and a person released it. */
   approvedBy?: string;
+  /** Files of an imported message. They stay where they were: this is the link. */
+  attachments?: Array<{ name: string; url?: string; size?: number; type?: string }>;
 }
 
 export type EventType =
@@ -121,6 +123,8 @@ export interface DeskEvent {
 export interface DeskRow {
   id: string;
   number: string;
+  /** What the helpdesk it came from calls it, where that is not the number (Help Scout). */
+  externalId?: string;
   subject: string;
   status: Status;
   priority: Priority;

@@ -34,6 +34,10 @@ export const providerEnum = pgEnum('provider', [
   'helpscout',
   'zoho-desk',
   'hubspot',
+  // Only ever imported from files.
+  'gorgias',
+  'front',
+  'file',
 ]);
 
 export const ticketStatusEnum = pgEnum('ticket_status', [
@@ -456,6 +460,7 @@ export const attachments = pgTable(
   },
   table => ({
     attachmentsWorkspaceIdx: index('attachments_workspace_idx').on(table.workspaceId),
+    attachmentsMessageIdx: index('attachments_message_idx').on(table.messageId),
   }),
 );
 
@@ -791,6 +796,8 @@ export const externalObjects = pgTable(
     externalId: text('external_id').notNull(),
     internalId: uuid('internal_id').notNull(),
     checksum: text('checksum'),
+    /** The import that brought it, so that it can be taken out again. */
+    importJobId: uuid('import_job_id'),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
   },
   table => ({
@@ -800,6 +807,7 @@ export const externalObjects = pgTable(
       table.externalId,
     ),
     externalObjectsWorkspaceIdx: index('external_objects_workspace_idx').on(table.workspaceId),
+    externalObjectsImportIdx: index('external_objects_import_idx').on(table.importJobId),
   }),
 );
 
@@ -832,6 +840,11 @@ export const importJobs = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
     error: text('error'),
+    name: text('name'),
+    /** What it brought and what was wrong: ImportRecord in lib/import/types. */
+    report: jsonb('report'),
+    /** Rows it changed, as they were before. */
+    undo: jsonb('undo'),
   },
   table => ({
     importJobsWorkspaceIdx: index('import_jobs_workspace_idx').on(table.workspaceId),
