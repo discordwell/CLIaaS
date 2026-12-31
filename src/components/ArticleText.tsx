@@ -3,10 +3,11 @@ import { toMarkdown } from "@/lib/article-text";
 
 const safe = (href: string): boolean => /^(https?:|mailto:|tel:|\/(?!\/)|#)/i.test(href.trim());
 
-/** Bold, code and links; everything else stays the text it is. */
+/** Bold, italic, code and links; everything else stays the text it is. */
 function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/g).map((part, i) => {
+  return text.split(/(\*\*[^*\n]+\*\*|\*[^\s*][^*\n]*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/g).map((part, i) => {
     if (part.startsWith("**") && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (/^\*[^*]+\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
     if (part.startsWith("`") && part.length > 2) return <code key={i}>{part.slice(1, -1)}</code>;
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
     if (link) return safe(link[2]) ? <a key={i} href={link[2]} rel="noreferrer nofollow">{link[1]}</a> : link[1];

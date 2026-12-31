@@ -110,8 +110,9 @@ export default function Menu({ me }: { me: Me | null }) {
           {!news.length && <p>Nothing waits for you. When an agent hands a ticket over, or a teammate gives you one or names you in a note, it is here.</p>}
           {news.map((n) => (
             <Link key={n.id} href={`/tickets/${encodeURIComponent(n.number)}`} className={n.at > seen ? "new-one" : undefined}>
-              <span className={n.agent ? "text-agent" : undefined}>{n.who}</span> {{ handoff: "hands over", assign: "gave you", mention: "names you in" }[n.what]} {n.subject}
-              <small>{n.why ? `${n.why} ` : ""}{ago(n.at)}</small>
+              <time>{ago(n.at)}</time>
+              <span className={n.agent ? "text-agent" : undefined}>{n.who}</span> {{ handoff: "hands over", assign: "gave you", mention: "names you in" }[n.what]} <b className="font-medium text-ink">{n.subject}</b>
+              {n.why && <small>{n.why}</small>}
             </Link>
           ))}
         </div>

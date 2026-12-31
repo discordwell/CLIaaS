@@ -11,7 +11,7 @@ import { isUnder } from "./shell/entries";
 import "./shell/shell.css";
 
 /** Pages without the menu: what customers and visitors see, and the way in. */
-const NO_NAV_PREFIXES = ["/portal", "/try", "/sign-in", "/sign-up", "/onboarding", "/offline"];
+const NO_NAV_PREFIXES = ["/portal", "/try", "/sign-in", "/sign-up", "/onboarding", "/offline", "/help", "/chat/embed"];
 const NO_NAV_EXACT = ["/"];
 /** For everybody: with the menu for those who are signed in, otherwise with the public one. */
 const PUBLIC_NAV_PREFIXES = ["/docs"];

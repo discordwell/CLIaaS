@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { unfinishedAt, unfinishedOn } from '@/lib/features/unfinished';
 
 export const dynamic = 'force-dynamic';
 
@@ -614,8 +613,5 @@ export async function GET() {
     ],
   };
 
-  // Only what answers here.
-  const paths = Object.fromEntries(Object.entries(spec.paths).filter(([path]) => unfinishedOn() || !unfinishedAt(path)));
-  const used = new Set(Object.values(paths).flatMap((methods) => Object.values(methods as Record<string, { tags?: string[] }>).flatMap((m) => m.tags ?? [])));
-  return NextResponse.json({ ...spec, paths, tags: spec.tags.filter((t) => used.has(t.name)) });
+  return NextResponse.json(spec);
 }

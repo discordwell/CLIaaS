@@ -114,26 +114,22 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
-  // Parts that nobody can really use yet: in the code, but switched off (lib/features/unfinished.ts)
-  if (!unfinishedOn()) {
-    const part = unfinishedAt(pathname);
-    if (part) {
-      const response = pathname.startsWith('/api/')
-        ? NextResponse.json({ error: `${part.name}: not finished and switched off here. CLIAAS_UNFINISHED=1 switches it on.` }, { status: 404 })
-        : NextResponse.redirect(new URL(part.instead ?? '/settings', request.url));
-      applySecurityHeaders(response);
-      return response;
-    }
-  } else {
-    // Subdomain-based help center routing: help.cliaas.com → /help/[brandSlug]
-    const host = request.headers.get('host') ?? '';
-    const baseDomain = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? 'cliaas.com').replace(/^www\./, '');
-    if (host !== baseDomain && host !== `www.${baseDomain}` && host.endsWith(`.${baseDomain}`)
-      && !pathname.startsWith('/help/') && !pathname.startsWith('/api/')) {
-      const url = request.nextUrl.clone();
-      url.pathname = `/help/${host.replace(`.${baseDomain}`, '')}${pathname}`;
-      return NextResponse.rewrite(url, { headers: requestHeaders });
-    }
+  // Subdomain-based help center routing: help.cliaas.com → /help/[brandSlug]
+  const host = request.headers.get('host') ?? '';
+  const baseDomain = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? 'cliaas.com').replace(/^www\./, '');
+  if (host !== baseDomain && host !== `www.${baseDomain}` && host.endsWith(`.${baseDomain}`)
+    && !pathname.startsWith('/help/') && !pathname.startsWith('/api/')) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/help/${host.replace(`.${baseDomain}`, '')}${pathname}`;
+    return NextResponse.rewrite(url, { headers: requestHeaders });
+  }
+
+  // Pages of parts that nobody can really use yet: in the code, but switched off (lib/features/unfinished.ts)
+  const part = unfinishedOn() ? undefined : unfinishedAt(pathname);
+  if (part) {
+    const response = NextResponse.redirect(new URL(part.instead ?? '/settings', request.url));
+    applySecurityHeaders(response);
+    return response;
   }
 
   // Generate/propagate request correlation ID

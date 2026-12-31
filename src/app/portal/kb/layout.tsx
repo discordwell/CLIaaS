@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { unfinishedOn } from "@/lib/features/unfinished";
+import { getBrandById } from "@/lib/brands";
 import Branded from "./_branded";
 
-/** Brands are not finished: colours and logo of a brand only where that part is switched on. */
+/** With the colours and the logo of the main brand, where somebody has set one up. */
 export default function PortalArticlesLayout({ children }: { children: ReactNode }) {
-  return unfinishedOn() ? <Branded>{children}</Branded> : <>{children}</>;
+  return getBrandById("brand-main") ? <Branded>{children}</Branded> : <>{children}</>;
 }
