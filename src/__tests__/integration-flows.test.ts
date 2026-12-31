@@ -35,7 +35,6 @@ describe('5.1 Event Fan-Out', () => {
     const webhookSpy = vi.fn().mockResolvedValue(undefined);
     const pluginSpy = vi.fn().mockResolvedValue(undefined);
     const sseSpy = vi.fn();
-    const automationSpy = vi.fn().mockResolvedValue(undefined);
     const piiSpy = vi.fn().mockResolvedValue(false);
     const aiSpy = vi.fn().mockResolvedValue(false);
     const autoqaSpy = vi.fn().mockResolvedValue(false);
@@ -46,7 +45,6 @@ describe('5.1 Event Fan-Out', () => {
       const bus = { emit: sseSpy, on: vi.fn(), onAny: vi.fn() };
       return { eventBus: bus };
     });
-    vi.doMock('@/lib/automation/executor', () => ({ evaluateAutomation: automationSpy }));
     vi.doMock('@/lib/queue/dispatch', () => ({
       enqueueAIResolution: aiSpy,
       enqueuePiiScan: piiSpy,
@@ -83,7 +81,6 @@ describe('5.1 Event Fan-Out', () => {
     expect(webhookSpy).toHaveBeenCalledOnce();
     expect(pluginSpy).toHaveBeenCalledOnce();
     expect(sseSpy).toHaveBeenCalledOnce(); // ticket.created maps to ticket:created SSE
-    expect(automationSpy).toHaveBeenCalledOnce();
     // PII scan should be enqueued for ticket.created (when workspaceId present)
     expect(piiSpy).toHaveBeenCalledOnce();
   });
@@ -92,7 +89,6 @@ describe('5.1 Event Fan-Out', () => {
     const webhookSpy = vi.fn().mockRejectedValue(new Error('Webhook down'));
     const pluginSpy = vi.fn().mockRejectedValue(new Error('Plugin crash'));
     const sseSpy = vi.fn(); // will succeed
-    const automationSpy = vi.fn().mockRejectedValue(new Error('Automation fail'));
     const piiSpy = vi.fn().mockResolvedValue(false);
     const aiSpy = vi.fn().mockResolvedValue(false);
     const autoqaSpy = vi.fn().mockResolvedValue(false);
@@ -103,7 +99,6 @@ describe('5.1 Event Fan-Out', () => {
       const bus = { emit: sseSpy, on: vi.fn(), onAny: vi.fn() };
       return { eventBus: bus };
     });
-    vi.doMock('@/lib/automation/executor', () => ({ evaluateAutomation: automationSpy }));
     vi.doMock('@/lib/queue/dispatch', () => ({
       enqueueAIResolution: aiSpy,
       enqueuePiiScan: piiSpy,

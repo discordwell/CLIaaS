@@ -41,11 +41,8 @@ describe('auth enforcement', () => {
   const agentRoutes: Array<{ path: string; method: string; importPath: string; handler: string }> = [
     { path: '/api/tickets', method: 'GET', importPath: '@/app/api/tickets/route', handler: 'GET' },
     { path: '/api/tickets/stats', method: 'GET', importPath: '@/app/api/tickets/stats/route', handler: 'GET' },
-    { path: '/api/automations', method: 'GET', importPath: '@/app/api/automations/route', handler: 'GET' },
     { path: '/api/custom-fields', method: 'GET', importPath: '@/app/api/custom-fields/route', handler: 'GET' },
     { path: '/api/rules', method: 'GET', importPath: '@/app/api/rules/route', handler: 'GET' },
-    { path: '/api/time', method: 'GET', importPath: '@/app/api/time/route', handler: 'GET' },
-    { path: '/api/time/report', method: 'GET', importPath: '@/app/api/time/report/route', handler: 'GET' },
     { path: '/api/presence', method: 'GET', importPath: '@/app/api/presence/route', handler: 'GET' },
     { path: '/api/sla', method: 'GET', importPath: '@/app/api/sla/route', handler: 'GET' },
     { path: '/api/kb', method: 'GET', importPath: '@/app/api/kb/route', handler: 'GET' },

@@ -512,13 +512,12 @@ describe('Comprehensive API Feature Tests', () => {
         expect(res.status).toBe(400);
       });
 
-      it('returns 500 for create in demo mode (no DB)', async () => {
-        const { POST } = await import('@/app/api/kb/route');
-        const res = await POST(
-          jsonReq('/api/kb', { title: 'Test Article', body: 'Article content here' }),
-        );
-        // createKBArticle requires DB — 500 in demo mode is expected
-        expect(res.status).toBe(500);
+      it('writes an article without a database, and it can be read', async () => {
+        const { POST, GET } = await import('@/app/api/kb/route');
+        const res = await POST(jsonReq('/api/kb', { title: 'Test Article', body: 'Article content here' }));
+        expect(res.status).toBe(201);
+        const { articles } = await (await GET(getReq('/api/kb'))).json();
+        expect(articles.find((a: { title: string }) => a.title === 'Test Article')?.body).toBe('Article content here');
       });
     });
 

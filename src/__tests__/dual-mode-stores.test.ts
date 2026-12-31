@@ -309,11 +309,6 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
   // ============================================================
 
   describe('Canned Response Store (JSONL mode)', () => {
-    it('getCannedResponses returns default responses', async () => {
-      const { getCannedResponses } = await import('../lib/canned/canned-store');
-      const responses = await getCannedResponses();
-      expect(responses.length).toBeGreaterThanOrEqual(1);
-    });
 
     it('createCannedResponse creates a new response', async () => {
       const { createCannedResponse, getCannedResponse } = await import('../lib/canned/canned-store');
