@@ -52,7 +52,18 @@ async function dropped(items: DataTransferItemList): Promise<Source[]> {
   return found.filter((f) => !/(^|\/)(\.DS_Store|Thumbs\.db)$/.test(f.name));
 }
 
-export default function Import({ sample }: { sample: boolean }) {
+/** Out of the sample desk; its cookie would otherwise come along. */
+function Leave({ to, children }: { to: string; children: string }) {
+  return (
+    <form method="post" action="/try/leave" className="contents">
+      <input type="hidden" name="to" value={to} />
+      <button type="submit" className="bg-zinc-950 px-5 py-2.5 font-bold text-white hover:bg-zinc-700">{children}</button>
+    </form>
+  );
+}
+
+/** `sample`: somebody at the sample desk, with or without a desk of their own. They can see what would come in. */
+export default function Import({ sample }: { sample: 'home' | 'visitor' | null }) {
   const [step, setStep] = useState<Step>({ at: 'start' });
   const [summary, setSummary] = useState<Summary | null>(null);
   const [chosen, setChosen] = useState<Chosen | null>(null);
@@ -203,9 +214,10 @@ export default function Import({ sample }: { sample: boolean }) {
                   </>
                 )}
                 {sample ? (
-                  <p className="text-sm sm:ml-auto">
-                    This is the sample desk. To work on these tickets, <Link href="/sign-up" className="bg-zinc-950 px-4 py-2 font-bold text-white">Sign up</Link> <a href="https://github.com/discordwell/CLIaaS" className="ml-2 underline underline-offset-4">or run it yourself</a>
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:ml-auto">
+                    <span>This is the sample desk.</span>
+                    {sample === 'home' ? <Leave to="/import">Import into my own</Leave> : <><Leave to="/sign-up">Sign up to import</Leave><a href="https://github.com/discordwell/CLIaaS" className="underline underline-offset-4">or run it yourself</a></>}
+                  </div>
                 ) : (
                   <button
                     type="button" disabled={busy || !chosen || something === 0} onClick={() => ask({ type: 'send', choice })}

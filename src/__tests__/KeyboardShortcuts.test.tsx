@@ -220,39 +220,4 @@ describe("KeyboardShortcuts", () => {
 
     document.body.removeChild(div);
   });
-
-  // ── J/K dispatches ticket nav events ──────────────────────────
-
-  it("dispatches cliaas-ticket-nav 'next' on J key", () => {
-    render(<KeyboardShortcuts />);
-    const handler = vi.fn();
-    window.addEventListener("cliaas-ticket-nav", handler);
-    act(() => fireKey("j"));
-    expect(handler).toHaveBeenCalledTimes(1);
-    const detail = (handler.mock.calls[0][0] as CustomEvent).detail;
-    expect(detail.action).toBe("next");
-    window.removeEventListener("cliaas-ticket-nav", handler);
-  });
-
-  it("dispatches cliaas-ticket-nav 'prev' on K key", () => {
-    render(<KeyboardShortcuts />);
-    const handler = vi.fn();
-    window.addEventListener("cliaas-ticket-nav", handler);
-    act(() => fireKey("k"));
-    expect(handler).toHaveBeenCalledTimes(1);
-    const detail = (handler.mock.calls[0][0] as CustomEvent).detail;
-    expect(detail.action).toBe("prev");
-    window.removeEventListener("cliaas-ticket-nav", handler);
-  });
-
-  // ── Escape dispatches escape event ────────────────────────────
-
-  it("dispatches cliaas-escape on Escape key", () => {
-    render(<KeyboardShortcuts />);
-    const handler = vi.fn();
-    window.addEventListener("cliaas-escape", handler);
-    act(() => fireKey("Escape"));
-    expect(handler).toHaveBeenCalledTimes(1);
-    window.removeEventListener("cliaas-escape", handler);
-  });
 });

@@ -1,8 +1,5 @@
 import Link from 'next/link';
-import { getAgentConfig } from '@/lib/ai/store';
-import { getAgentStats } from '@/lib/ai/agent';
-import { getROIMetrics } from '@/lib/ai/roi-tracker';
-import { getPendingApprovals } from '@/lib/ai/approval-queue';
+import { getAgentConfig, getResolutionStats, listResolutions } from '@/lib/ai/store';
 import {
   getCircuitBreakerStatusAsync,
   getAuditTrailAsync,
@@ -19,27 +16,21 @@ export const dynamic = 'force-dynamic';
 async function loadDashboardData() {
   const workspaceId = 'demo-workspace';
   const config = await getAgentConfig(workspaceId);
-  const agentStats = getAgentStats();
-  const roi = getROIMetrics();
-  const pendingApprovals = await getPendingApprovals();
+  const stats = await getResolutionStats(workspaceId);
+  const { records: recent } = await listResolutions({ workspaceId, limit: 10 });
   const circuitBreaker = await getCircuitBreakerStatusAsync(workspaceId);
   const { entries: auditEntries } = await getAuditTrailAsync({ workspaceId, limit: 5 });
   const channelPolicies = await getChannelPoliciesAsync(workspaceId);
 
   const activeChannels = channelPolicies.filter(p => p.enabled).length;
 
-  // CSAT impact: difference between AI-resolved avg and baseline (simulated)
-  const csatDelta = roi.aiResolved > 0 ? +2.4 : 0;
-
   return {
     config,
-    agentStats,
-    roi,
-    pendingApprovals,
+    stats,
+    recent,
     circuitBreaker,
     auditEntries,
     activeChannels,
-    csatDelta,
   };
 }
 
@@ -179,25 +170,18 @@ const ACTION_COLORS: Record<string, string> = {
 export default async function AIOverviewPage() {
   const {
     config,
-    agentStats,
-    roi,
-    pendingApprovals,
+    stats,
+    recent,
     circuitBreaker,
     auditEntries,
     activeChannels,
-    csatDelta,
   } = await loadDashboardData();
 
   const statCards = [
     {
       label: 'Resolution Rate',
-      value: `${roi.resolutionRate}%`,
-      detail: `${roi.aiResolved} of ${roi.totalResolutions} tickets`,
-    },
-    {
-      label: 'CSAT Impact',
-      value: csatDelta > 0 ? `+${csatDelta}` : `${csatDelta}`,
-      detail: csatDelta !== 0 ? 'vs. human-only baseline' : 'No data yet',
+      value: `${stats.resolutionRate}%`,
+      detail: `${stats.aiResolved} of ${stats.totalResolutions} drafts`,
     },
     {
       label: 'Active Channels',
@@ -205,9 +189,9 @@ export default async function AIOverviewPage() {
       detail: `${config.channels.length} configured`,
     },
     {
-      label: 'Tickets Processed',
-      value: `${agentStats.totalRuns}`,
-      detail: 'today',
+      label: 'Drafts',
+      value: `${stats.totalResolutions}`,
+      detail: 'in total',
     },
   ];
 
@@ -236,12 +220,12 @@ export default async function AIOverviewPage() {
           </div>
           <div className="flex flex-col items-end gap-3">
             <StatusBadge enabled={config.enabled} mode={config.mode} />
-            {pendingApprovals.length > 0 && (
+            {stats.pending > 0 && (
               <Link
-                href="/dashboard/ai/setup"
+                href="/tickets"
                 className="border-2 border-line bg-amber-400 px-4 py-1.5 font-mono text-xs font-bold uppercase text-black transition-colors hover:bg-amber-300"
               >
-                {pendingApprovals.length} Pending Review
+                {stats.pending} Pending Review
               </Link>
             )}
           </div>
@@ -273,7 +257,7 @@ export default async function AIOverviewPage() {
           <span className="font-mono text-xs text-muted">Last 10 actions</span>
         </div>
         <div className="mt-6">
-          {agentStats.recentResults.length === 0 ? (
+          {recent.length === 0 ? (
             <p className="py-8 text-center font-mono text-sm text-muted">
               No AI activity recorded yet. Configure the AI agent to get started.
             </p>
@@ -297,12 +281,8 @@ export default async function AIOverviewPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {agentStats.recentResults.slice(0, 10).map((r, i) => {
-                    const status = r.escalated
-                      ? 'escalated'
-                      : r.resolved
-                        ? 'auto_resolved'
-                        : 'pending';
+                  {recent.map((r, i) => {
+                    const { status } = r;
                     return (
                       <tr key={`${r.ticketId}-${i}`} className="border-b border-line/50 last:border-b-0">
                         <td className="py-3 pr-4 font-bold">#{r.ticketId}</td>
@@ -417,27 +397,27 @@ export default async function AIOverviewPage() {
 
       {/* ---- ROI SUMMARY FOOTER ---- */}
       <section className="mt-8 border-2 border-line bg-panel p-8">
-        <h2 className="text-2xl font-bold">ROI Summary</h2>
+        <h2 className="text-2xl font-bold">Drafts</h2>
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="text-center">
             <p className="font-mono text-2xl font-bold text-emerald-600">
-              {roi.estimatedTimeSavedMinutes}m
+              {stats.aiResolved}
             </p>
             <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
-              Time Saved
+              Sent
             </p>
           </div>
           <div className="text-center">
             <p className="font-mono text-2xl font-bold">
-              ${(roi.avgCostPerResolution).toFixed(2)}
+              {stats.rejected}
             </p>
             <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
-              Avg Cost / Resolution
+              Rejected
             </p>
           </div>
           <div className="text-center">
             <p className="font-mono text-2xl font-bold">
-              {Math.round(agentStats.avgConfidence * 100)}%
+              {Math.round(stats.avgConfidence * 100)}%
             </p>
             <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
               Avg Confidence
@@ -445,7 +425,7 @@ export default async function AIOverviewPage() {
           </div>
           <div className="text-center">
             <p className="font-mono text-2xl font-bold text-amber-600">
-              {agentStats.escalated}
+              {stats.escalated}
             </p>
             <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
               Escalations

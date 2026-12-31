@@ -135,7 +135,6 @@ describe('MCP Server', () => {
         // Verify key tools from each module are present
         const expectedSubset = [
           'agent_availability',
-          'ai_resolve',
           'business_hours_list',
           'campaign_create',
           'chatbot_list',

@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { loadTickets, loadMessages } from '@/lib/data';
 import { getPortalEmail } from '@/lib/portal/get-portal-email';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
+import { openWorkspace } from '@/lib/desk/open';
 
 export const dynamic = 'force-dynamic';
 
@@ -260,31 +261,8 @@ export async function POST(
           );
         }
 
-        // Find conversation
-        const conversations = await db
-          .select({ id: schema.conversations.id })
-          .from(schema.conversations)
-          .where(eq(schema.conversations.ticketId, id))
-          .limit(1);
-
-        if (conversations.length === 0) {
-          return NextResponse.json(
-            { error: 'No conversation found for this ticket' },
-            { status: 404 }
-          );
-        }
-
-        // Add message
-        const [newMessage] = await db
-          .insert(schema.messages)
-          .values({
-            conversationId: conversations[0].id,
-            authorType: 'customer' as const,
-            authorId: customerId,
-            body: message.trim(),
-            visibility: 'public' as const,
-          })
-          .returning();
+        const desk = await openWorkspace(ticketRows[0].workspaceId);
+        const newMessage = (await desk.receive(id, message))!.messages.at(-1)!;
 
         // Record replied event
         const ticketData = ticketRows[0];
@@ -296,14 +274,8 @@ export async function POST(
           actorLabel: email,
         });
 
-        // Reopen ticket if it was solved/closed
         const oldStatus = ticketData.status;
         if (oldStatus === 'solved' || oldStatus === 'closed') {
-          await db
-            .update(schema.tickets)
-            .set({ status: 'open' as const, updatedAt: new Date() })
-            .where(eq(schema.tickets.id, id));
-
           await db.insert(schema.ticketEvents).values({
             ticketId: id,
             workspaceId: ticketData.workspaceId,
@@ -313,33 +285,25 @@ export async function POST(
             actorType: 'customer' as const,
             actorLabel: email,
           });
-        } else {
-          await db
-            .update(schema.tickets)
-            .set({ updatedAt: new Date() })
-            .where(eq(schema.tickets.id, id));
         }
 
         return NextResponse.json({
           message: {
             id: newMessage.id,
             body: newMessage.body,
-            createdAt: newMessage.createdAt.toISOString(),
+            createdAt: newMessage.at,
           },
         });
-      } catch {
-        // DB unavailable, fall through
+      } catch (err) {
+        return NextResponse.json({ error: safeErrorMessage(err, 'Failed to add reply') }, { status: 500 });
       }
     }
 
-    // Demo mode
-    return NextResponse.json({
-      message: {
-        id: `reply-${Date.now()}`,
-        body: message.trim(),
-        createdAt: new Date().toISOString(),
-      },
-    });
+    const desk = await openWorkspace();
+    const requester = (await desk.thread(id))?.ticket.requester.email;
+    if (requester?.toLowerCase() !== email.toLowerCase()) return NextResponse.json({ error: 'Ticket not found' }, { status: 404 });
+    const { id: messageId, body, at } = (await desk.receive(id, message))!.messages.at(-1)!;
+    return NextResponse.json({ message: { id: messageId, body, createdAt: at } });
   } catch (err) {
     return NextResponse.json(
       { error: safeErrorMessage(err, 'Failed to add reply') },

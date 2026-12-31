@@ -17,15 +17,6 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 });
 
-// IntersectionObserver stub (HeroDemo video autoplay)
-class MockIntersectionObserver {
-  observe = vi.fn();
-  unobserve = vi.fn();
-  disconnect = vi.fn();
-  constructor() {}
-}
-globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
-
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
     <a href={href} {...props}>{children}</a>
@@ -36,60 +27,50 @@ import Home from '../page';
 import NotFound from '../not-found';
 
 describe('Home page', () => {
-  it('renders without crashing', () => {
-    const { container } = render(<Home />);
+  it('renders without crashing', async () => {
+    const { container } = render(await Home());
     expect(container.querySelector('main')).toBeInTheDocument();
   });
 
-  it('renders the hero headline', () => {
-    render(<Home />);
+  it('renders the hero headline', async () => {
+    render(await Home());
     expect(screen.getByText('AI lives in the command line')).toBeInTheDocument();
     expect(screen.getByText('Now, so does your helpdesk')).toBeInTheDocument();
   });
 
-  it('renders the Start Pro Hosted CTA link', () => {
-    render(<Home />);
+  it('renders the Start Pro Hosted CTA link', async () => {
+    render(await Home());
     const signupLinks = screen.getAllByText('Start Pro Hosted');
     expect(signupLinks[0].closest('a')).toHaveAttribute('href', '/sign-up');
   });
 
-  it('renders the Sign In link', () => {
-    render(<Home />);
-    const signinLink = screen.getAllByText('Sign In')[0];
+  it('renders the Sign In link', async () => {
+    render(await Home());
+    const signinLink = screen.getAllByText('Sign in')[0];
     expect(signinLink.closest('a')).toHaveAttribute('href', '/sign-in');
   });
 
-  it('renders pricing section with three tiers', () => {
-    render(<Home />);
+  it('renders pricing section with three tiers', async () => {
+    render(await Home());
     expect(screen.getAllByText('BYOC').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Pro Hosted')).toBeInTheDocument();
     expect(screen.getByText('Enterprise')).toBeInTheDocument();
   });
 
-  it('shows Ides of March promo', () => {
-    render(<Home />);
+  it('shows Ides of March promo', async () => {
+    render(await Home());
     const matches = screen.getAllByText(/Ides of March/);
     expect(matches.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders the terminal demo section', () => {
-    render(<Home />);
-    expect(screen.getByText('CLI')).toBeInTheDocument();
-  });
-
-  it('renders the MCP server section', () => {
-    render(<Home />);
-    expect(screen.getByText(/Your helpdesk is now an AI tool/)).toBeInTheDocument();
-  });
-
-  it('renders connector names', () => {
-    render(<Home />);
+  it('renders connector names', async () => {
+    render(await Home());
     expect(screen.getByText('Zendesk')).toBeInTheDocument();
     expect(screen.getByText('Intercom')).toBeInTheDocument();
   });
 
-  it('shows $59/mo for Pro Hosted with $79 strikethrough', () => {
-    render(<Home />);
+  it('shows $59/mo for Pro Hosted with $79 strikethrough', async () => {
+    render(await Home());
     expect(screen.getByText('$79')).toBeInTheDocument();
     expect(screen.getByText('$59')).toBeInTheDocument();
   });

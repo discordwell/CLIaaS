@@ -1,439 +1,169 @@
 import Link from "next/link";
-import FitText from "@/components/FitText";
 import PublicNav from "@/components/PublicNav";
-import HeroDemo from "@/components/HeroDemo";
+import DeskPreview from "@/components/sample/DeskPreview";
+import TryButton from "@/components/sample/TryButton";
+import { showcase } from "@/lib/desk/showcase";
 
-/**
- * Detect BYOC mode: CLIAAS_MODE=local means self-hosted instance.
- * In BYOC mode we show a simplified dashboard hub instead of marketing.
- */
-function isByocMode(): boolean {
-  const mode = process.env.CLIAAS_MODE;
-  return mode === 'local';
-}
+const CONNECTORS = ["Zendesk", "Intercom", "Freshdesk", "Help Scout", "HubSpot", "Zoho Desk"];
 
-/* ── Connector logos (names only — no images needed for brutalist aesthetic) ── */
-
-const CONNECTORS = [
-  "Zendesk",
-  "Intercom",
-  "Freshdesk",
-  "HelpScout",
-  "HubSpot",
-  "Zoho Desk",
+const PLANS: Array<{ name: string; price: React.ReactNode; note: React.ReactNode; points: string[]; href: string; action: string; main?: boolean; code?: boolean }> = [
+  {
+    name: "BYOC", price: "Self-Hosted", note: <p className="mt-1 font-medium text-zinc-600">Free Forever*</p>,
+    points: ["Your infra, your data", "Unrestricted CLI & Web GUI", "Unlimited tickets & agents", "Bring your own AI models"],
+    href: "/docs#install", action: "npm install -g cliaas", code: true,
+  },
+  {
+    name: "Pro Hosted", price: <><span className="text-lg text-zinc-500 line-through">$79</span> <span>$59</span><span className="text-base font-normal text-zinc-600">/mo</span></>,
+    note: <p className="mt-1 font-medium text-green-700">Early adopter lifetime discount</p>,
+    points: ["Everything in BYOC", "10,000 tickets/mo", "Unlimited AI queries", "Full fancy GUI", "We manage your infra", "Priority support"],
+    href: "/sign-up", action: "Start Pro Hosted", main: true,
+  },
+  {
+    name: "Enterprise", price: "Custom", note: <p className="mt-1 text-zinc-600">For teams with &gt;10k tickets/mo</p>,
+    points: ["Everything in Pro Hosted", "Unlimited everything", "SSO / SAML / SCIM", "Dedicated support", "Custom SLA guarantees", "On-prem deploy integration"],
+    href: "mailto:hello@cliaas.com", action: "Let's Talk",
+  },
 ];
 
-/* ── BYOC Home (self-hosted instances) ─────────────────────────────────────── */
+const HEADLINE = "text-[2.4rem] font-bold leading-[1.04] tracking-tight sm:whitespace-nowrap sm:text-[min(5rem,6.6cqw)]";
+const H2 = "text-3xl font-bold leading-tight tracking-tight sm:text-4xl";
+const LEAD = "mt-4 max-w-xl text-lg leading-relaxed text-zinc-600";
 
-function ByocHome() {
+export default async function Home() {
+  const data = await showcase();
+  const handedOver = data.run.filter((r) => r.handedOver).length;
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col justify-center px-6 py-12 text-foreground sm:px-10">
-      <header className="border-2 border-line bg-panel p-8 sm:p-12">
-        <p className="font-mono text-sm font-bold uppercase tracking-widest text-foreground">
-          BYOC INSTANCE
-        </p>
-        <h1 className="mt-4 text-3xl font-bold leading-none sm:text-5xl">
-          CLIaaS
-        </h1>
-        <p className="mt-4 text-base font-medium text-muted">
-          Self-hosted helpdesk management. CLI-first, Web-second.
-        </p>
-      </header>
-
-      <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Link
-          href="/dashboard"
-          className="border-2 border-line bg-panel p-6 transition-colors hover:bg-accent-soft"
-        >
-          <h2 className="font-mono text-sm font-bold uppercase">Dashboard</h2>
-          <p className="mt-2 text-sm text-muted">
-            View ticket queue, metrics, and team activity.
-          </p>
-        </Link>
-        <Link
-          href="/tickets"
-          className="border-2 border-line bg-panel p-6 transition-colors hover:bg-accent-soft"
-        >
-          <h2 className="font-mono text-sm font-bold uppercase">Tickets</h2>
-          <p className="mt-2 text-sm text-muted">
-            Browse, search, and manage support tickets.
-          </p>
-        </Link>
-        <Link
-          href="/analytics"
-          className="border-2 border-line bg-panel p-6 transition-colors hover:bg-accent-soft"
-        >
-          <h2 className="font-mono text-sm font-bold uppercase">Analytics</h2>
-          <p className="mt-2 text-sm text-muted">
-            Volume trends, response times, and CSAT metrics.
-          </p>
-        </Link>
-        <Link
-          href="/ai"
-          className="border-2 border-line bg-panel p-6 transition-colors hover:bg-accent-soft"
-        >
-          <h2 className="font-mono text-sm font-bold uppercase">AI Tools</h2>
-          <p className="mt-2 text-sm text-muted">
-            Triage, draft replies, sentiment, and more.
-          </p>
-        </Link>
-        <Link
-          href="/kb"
-          className="border-2 border-line bg-panel p-6 transition-colors hover:bg-accent-soft"
-        >
-          <h2 className="font-mono text-sm font-bold uppercase">Knowledge Base</h2>
-          <p className="mt-2 text-sm text-muted">
-            Articles, categories, and search.
-          </p>
-        </Link>
-        <Link
-          href="/setup"
-          className="border-2 border-line bg-panel p-6 transition-colors hover:bg-accent-soft"
-        >
-          <h2 className="font-mono text-sm font-bold uppercase">Setup</h2>
-          <p className="mt-2 text-sm text-muted">
-            Configure database, LLM provider, and connectors.
-          </p>
-        </Link>
-      </section>
-
-      <section className="mt-8 border-2 border-line bg-zinc-950 p-6 text-zinc-100 sm:p-8">
-        <div className="mb-4 flex items-center justify-between border-b-2 border-zinc-800 pb-4">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-zinc-400">
-            Quick Commands
-          </p>
-        </div>
-        <pre className="overflow-x-auto font-mono text-sm leading-relaxed text-zinc-300">
-          <span className="text-emerald-400">$ cliaas triage --limit 5</span>
-          {"\n"}
-          <span className="text-emerald-400">$ cliaas queue stats</span>
-          {"\n"}
-          <span className="text-emerald-400">$ cliaas sync status</span>
-          {"\n"}
-          <span className="text-emerald-400">$ cliaas draft reply --ticket &lt;id&gt;</span>
-        </pre>
-      </section>
-    </main>
-  );
-}
-
-/* ── Marketing Home (public landing page) ──────────────────────────────────── */
-
-function MarketingHome() {
-  return (
-    <>
+    <div className="bg-white text-zinc-950">
       <PublicNav />
+      <main className="mx-auto w-full max-w-6xl px-5 pb-20 pt-10 sm:px-10 sm:pt-12">
 
-    <main className="mx-auto w-full max-w-6xl px-6 py-16 text-foreground sm:px-10 sm:py-24">
-
-      {/* ── Hero ── */}
-      <header className="border-2 border-line bg-panel p-8 sm:p-14">
-        <FitText
-          lines={["AI lives in the command line", "Now, so does your helpdesk"]}
-          maxSize={96}
-          minSize={16}
-          className="mt-2"
-          lineClassNames={["text-muted", "text-foreground"]}
-        />
-        <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
-          Import &amp; export tickets from Zendesk, Intercom, Freshdesk and more.
-          Our tooling and data is designed, ground-up, for full AI interoperability.
-          So answer a couple of tickets yourself, then tell OpenClaw to handle the rest.
-        </p>
-        {/* human-requested: crossed-out Ides of March, extended to Parilia with Caesar overlay */}
-        <div className="mt-6 flex items-center gap-4">
-          <p className="font-mono text-xs text-emerald-600 font-bold uppercase">
-            Sign up by <span className="line-through text-muted">the Ides of March</span>{" "}
-            the Birthday of Rome (April 21) and get Claudeus Maximus ∞. Free, Forever.
-          </p>
-          <img
-            src="/caesar-brutus.png"
-            alt="Cartoon Julius Caesar saying Not today, Brutus!"
-            className="hidden sm:block w-32 shrink-0 -my-8"
-          />
-        </div>
-      </header>
-
-      {/* ── Terminal Demo (animated video / static fallback) ── */}
-      <HeroDemo />
-
-      {/* ── Three interfaces ── */}
-      <section className="mt-8 grid gap-4 sm:grid-cols-3">
-        <div className="border-2 border-line bg-panel p-6 sm:p-8">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">01</p>
-          <h2 className="mt-3 text-xl font-bold">CLI</h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            Triage, draft, search, and manage your queue without leaving the
-            terminal. Pipe output. Script workflows. No browser required.
-          </p>
-        </div>
-        <div className="border-2 border-line bg-panel p-6 sm:p-8">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">02</p>
-          <h2 className="mt-3 text-xl font-bold">MCP Server</h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            60 tools that plug into Claude Code, Cursor, Windsurf, or any MCP
-            client. Your helpdesk becomes a tool your AI assistant can use.
-          </p>
-        </div>
-        <div className="border-2 border-line bg-panel p-6 sm:p-8">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">03</p>
-          <h2 className="mt-3 text-xl font-bold">Web Dashboard</h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            Full GUI when you need it. Tickets, analytics, KB, AI tools,
-            automation rules, SLA tracking, and billing.
-          </p>
-        </div>
-      </section>
-
-      {/* ── Capabilities ── */}
-      <section className="mt-8 border-2 border-line bg-panel p-8 sm:p-10">
-        <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">
-          Capabilities
-        </p>
-        <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            ["AI Triage", "Auto-classify priority, category, and assignee with your LLM."],
-            ["Draft Replies", "Generate context-aware responses using ticket history and KB articles."],
-            ["Sentiment Analysis", "Detect frustrated customers before they churn."],
-            ["Queue Management", "Stats, SLA tracking, shift summaries from the command line."],
-            ["Knowledge Base", "Search, suggest articles, and RAG-powered answers."],
-            ["Duplicate Detection", "Catch duplicate tickets before agents waste time on them."],
-            ["Connector Sync", "Continuous sync from 10+ platforms. Not a one-time import."],
-            ["Automation Rules", "Triggers, macros, and automations. Build once, run forever."],
-            ["Compliance", "GDPR data retention, audit logs, and evidence export."],
-          ].map(([title, desc]) => (
-            <div key={title}>
-              <h3 className="font-mono text-sm font-bold">{title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted">{desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Connectors ── */}
-      <section className="mt-8 border-2 border-line bg-panel p-8 sm:p-10">
-        <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">
-          Import from
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          {CONNECTORS.map((name) => (
-            <span
-              key={name}
-              className="border-2 border-line px-4 py-2 font-mono text-sm font-bold"
-            >
-              {name}
-            </span>
-          ))}
-          <span className="border-2 border-zinc-300 px-4 py-2 font-mono text-sm text-muted">
-            + 4 more
-          </span>
-        </div>
-        <p className="mt-4 text-sm text-muted">
-          Continuous sync, not a one-time export. Cursor-based incremental
-          updates keep your local data fresh.
-        </p>
-      </section>
-
-      {/* ── MCP Highlight ── */}
-      <section className="mt-8 border-2 border-line bg-zinc-950 p-8 text-zinc-100 sm:p-10">
-        <p className="font-mono text-xs font-bold uppercase tracking-widest text-zinc-500">
-          MCP Server — 60 Tools
-        </p>
-        <h2 className="mt-4 text-2xl font-bold text-white sm:text-3xl">
-          Your helpdesk is now an AI tool.
-        </h2>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400">
-          CLIaaS ships an MCP server that exposes your entire support queue to
-          any AI assistant. Ask Claude to triage your inbox. Let Cursor draft
-          replies while you code. The same 60 tools work across every tier and
-          deployment mode.
-        </p>
-        <div className="mt-6 grid gap-3 font-mono text-xs sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            "tickets_list", "tickets_show", "tickets_search",
-            "triage_ticket", "triage_batch", "draft_reply",
-            "sentiment_analyze", "detect_duplicates", "summarize_queue",
-            "kb_search", "kb_suggest", "rag_ask",
-            "queue_stats", "sla_report", "sync_pull",
-          ].map((tool) => (
-            <span key={tool} className="text-emerald-400">{tool}</span>
-          ))}
-          <span className="text-zinc-600">+ 45 more</span>
-        </div>
-      </section>
-
-      {/* ── Pricing ── */}
-      <section className="mt-8" id="pricing">
-        <div className="border-2 border-line bg-panel p-8 sm:p-10">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">
-            Pricing
-          </p>
-          <p className="mt-3 text-sm text-muted">
-            Self-hosted or cloud-hosted. Pick the plan that fits your team.
-          </p>
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          {/* BYOC */}
-          <div className="flex flex-col border-2 border-line bg-panel p-6">
-            <div className="flex items-center justify-between">
-              <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">
-                BYOC
+        {/* ── What it is ── */}
+        <header className="@container">
+          <h1>
+            <span className={`block text-zinc-500 ${HEADLINE}`}>AI lives in the command line</span>
+            <span className={`block ${HEADLINE}`}>Now, so does your helpdesk</span>
+          </h1>
+          <div className="mt-6 gap-10 lg:flex lg:items-end lg:justify-between">
+            <div>
+              <p className="max-w-xl text-lg leading-relaxed text-zinc-600">
+                Your team and agents such as Claude Code answer customers in one inbox. The agent writes, a person approves.
               </p>
-              <span className="text-2xl font-bold text-emerald-500">∞</span>
+              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <TryButton />
+                <span className="text-zinc-600">No account, no installation</span>
+              </div>
             </div>
-            <p className="mt-4 text-3xl font-bold uppercase text-foreground">
-              Self-Hosted
-            </p>
-            <p className="mt-1 text-lg font-bold text-muted">
-              Free Forever<span className="text-sm font-normal">*</span>
-            </p>
-            <ul className="mt-6 flex-1 space-y-3 text-sm font-medium text-muted">
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-muted"></span> Your infra, your data</li>
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-muted"></span> Unrestricted CLI & Web GUI</li>
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-muted"></span> Unlimited tickets & agents</li>
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-muted"></span> Bring your own AI models</li>
-            </ul>
-            <Link
-              href="/docs#install"
-              className="mt-8 block border-2 border-line bg-foreground py-3 text-center font-mono text-xs font-bold uppercase text-background transition-opacity hover:opacity-80"
-            >
-              npm install -g cliaas
-            </Link>
+            {/* human-requested: crossed-out Ides of March, extended to Parilia with Caesar overlay */}
+            <div className="mt-8 flex max-w-md items-center gap-4 lg:mt-0">
+              <p className="font-mono text-xs text-emerald-600 font-bold uppercase">
+                Sign up by <span className="line-through text-muted">the Ides of March</span>{" "}
+                the Birthday of Rome (April 21) and get Claudeus Maximus ∞. Free, Forever.
+              </p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/caesar-brutus.webp" alt="Cartoon Julius Caesar saying Not today, Brutus!" width={128} height={99} className="hidden shrink-0 sm:block" />
+            </div>
           </div>
+        </header>
 
-          {/* Pro Hosted */}
-          <div className="flex flex-col border-2 border-foreground bg-panel p-6 ring-1 ring-foreground">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-foreground">
-              Pro Hosted
-            </p>
-            <p className="mt-3 text-3xl font-bold">
-              <span className="text-lg line-through text-muted">$79</span>{" "}
-              <span>$59</span><span className="text-base font-normal text-muted">/mo</span>
-            </p>
-            <p className="mt-1 font-mono text-xs text-emerald-600 font-bold">
-              Early adopter lifetime discount
-            </p>
-            <ul className="mt-6 flex-1 space-y-2 text-sm text-muted">
-              <li className="pl-[18px]">Everything in BYOC</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> 10,000 tickets/mo</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> Unlimited AI queries</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> Full fancy GUI</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> We manage your infra</li>
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> Priority support</li>
-            </ul>
-            <Link
-              href="/sign-up"
-              className="mt-8 block border-2 border-line bg-foreground py-3 text-center font-mono text-xs font-bold uppercase text-background transition-opacity hover:opacity-80"
-            >
-              Start Pro Hosted
-            </Link>
-          </div>
+        {/* ── The inbox ── */}
+        <section className="mt-10">
+          <DeskPreview data={data} />
+          <p className="mt-3 text-sm text-zinc-600">Press anything in it. It happens on a sample desk of your own.</p>
+        </section>
 
-          {/* Enterprise */}
-          <div className="flex flex-col border-2 border-line bg-panel p-6">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">
-              Enterprise
-            </p>
-            <p className="mt-3 text-3xl font-bold">
-              Custom
-            </p>
-            <p className="mt-1 font-mono text-xs text-muted">
-              For teams with &gt;10k tickets/mo
-            </p>
-            <ul className="mt-6 flex-1 space-y-2 text-sm text-muted">
-              <li className="pl-[18px]">Everything in Pro Hosted</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> Unlimited everything</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> SSO / SAML / SCIM</li>
-              <li className="flex items-start gap-3 text-foreground font-medium"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> Dedicated support</li>
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> Custom SLA guarantees</li>
-              <li className="flex items-start gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-current"></span> On-prem deploy integration</li>
-            </ul>
-            <a
-              href="mailto:hello@cliaas.com"
-              className="mt-8 block border-2 border-line bg-foreground py-3 text-center font-mono text-xs font-bold uppercase text-background transition-opacity hover:opacity-80"
-            >
-              Let&apos;s Talk
-            </a>
-          </div>
-        </div>
-
-        <p className="mt-4 text-xs text-muted">
-          * Must sign up, install, and migrate or process at least 10 tickets by
-          April 21, 2026, 11:59 PM PST (Parilia — Birthday of Rome)
-        </p>
-      </section>
-
-      {/* ── Open Source CTA ── */}
-      <section className="mt-8 border-2 border-line bg-panel p-8 sm:p-10">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+        {/* ── Claude Code clears a queue ── */}
+        <section className="mt-24 gap-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div>
-            <h2 className="text-2xl font-bold">Open source. Ship it yourself.</h2>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-              CLIaaS is MIT-licensed. One command to install, one command to set up.
-              Point it at your Postgres, add your LLM key, and you have a fully
-              functional helpdesk in under five minutes. No vendor lock-in.
+            <h2 className={H2}>Claude Code clears the queue</h2>
+            <p className={LEAD}>
+              It takes a ticket, reads everything about it, leaves a draft with its reasons and takes the next one. You see in the inbox what it is working on.
+            </p>
+            <p className={LEAD}>
+              Where a person has to decide, it stops and says why: money, legal matters, lost data.
+            </p>
+            <pre className="mt-6 overflow-x-auto bg-black px-4 py-3 font-mono text-sm text-zinc-100">cliaas mcp install</pre>
+          </div>
+          <div className="mt-8 lg:mt-1">
+            <ul className="border-t border-zinc-950">
+              {data.run.slice(1, 6).map((r) => (
+                <li key={r.number} className="border-b border-zinc-300 py-3">
+                  <p className="flex items-baseline gap-3">
+                    <span className="min-w-0 truncate font-medium">{r.subject}</span>
+                    <span className={`ml-auto shrink-0 font-mono text-xs ${r.handedOver ? "text-amber-700" : "text-[#2f4bff]"}`}>{r.handedOver ? "handed over" : "draft"}</span>
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-sm leading-relaxed text-zinc-600">{r.why}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-sm text-zinc-600">On the sample desk: {data.run.length} tickets, {data.run.length - handedOver} drafts, {handedOver} handed over.</p>
+          </div>
+        </section>
+
+        {/* ── Import ── */}
+        <section className="mt-24 gap-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <h2 className={H2}>Bring your tickets</h2>
+          <div>
+            <p className={`${LEAD} lg:mt-1`}>
+              Drop in an export of your helpdesk or a CSV file. You see what will come in before anything is written.
+            </p>
+            <p className={LEAD}>
+              Or keep the helpdesk you have and connect it. Tickets come in, answers go back.
+            </p>
+            <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-lg font-medium">
+              {CONNECTORS.map((name) => <li key={name}>{name}</li>)}
+            </ul>
+          </div>
+        </section>
+
+        {/* ── Pricing ── */}
+        <section className="mt-24 scroll-mt-20" id="pricing">
+          <h2 className={H2}>Pricing</h2>
+          <p className={LEAD}>Self-hosted or cloud-hosted. Pick the plan that fits your team.</p>
+          <div className="mt-8 grid gap-10 lg:grid-cols-3">
+            {PLANS.map((plan) => (
+              <div key={plan.name} className="flex flex-col border-t-2 border-zinc-950 pt-4">
+                <h3 className="font-medium">{plan.name}</h3>
+                <p className="mt-3 text-3xl font-bold tracking-tight">{plan.price}</p>
+                {plan.note}
+                <ul className="mb-6 mt-5 space-y-1.5">
+                  {plan.points.map((point) => <li key={point}>{point}</li>)}
+                </ul>
+                <a href={plan.href} className={`mt-auto block border border-zinc-950 py-3 text-center font-medium ${plan.main ? "bg-zinc-950 text-white hover:bg-zinc-700" : "hover:bg-zinc-100"} ${plan.code ? "font-mono text-sm" : ""}`}>{plan.action}</a>
+              </div>
+            ))}
+          </div>
+          <p className="mt-5 text-xs text-zinc-600">
+            * Must sign up, install, and migrate or process at least 10 tickets by
+            April 21, 2026, 11:59 PM PST (Parilia — Birthday of Rome)
+          </p>
+        </section>
+
+        {/* ── Self-hosting ── */}
+        <section className="mt-24 gap-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <h2 className={H2}>Open source. Ship it yourself.</h2>
+          <div>
+            <p className={`${LEAD} lg:mt-1`}>
+              MIT-licensed. Runs on plain files or on your Postgres, with your model key or without one.
             </p>
             {/* human-requested: npm install command block */}
-            <pre className="mt-4 border-2 border-line bg-zinc-950 px-4 py-3 font-mono text-sm text-emerald-400">
+            <pre className="mt-6 overflow-x-auto bg-black px-4 py-3 font-mono text-sm text-emerald-400">
               npm install -g cliaas && cliaas init
             </pre>
+            <p className="mt-5 flex gap-6 text-lg font-medium">
+              <a href="https://github.com/discordwell/CLIaaS" className="underline underline-offset-4">GitHub</a>
+              <a href="https://www.npmjs.com/package/cliaas" className="underline underline-offset-4">npm</a>
+            </p>
           </div>
-          <div className="flex shrink-0 flex-col gap-3">
-            <a
-              href="https://www.npmjs.com/package/cliaas"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="border-2 border-line bg-foreground px-8 py-3 text-center font-mono text-sm font-bold uppercase text-background transition-opacity hover:opacity-80"
-            >
-              npm
-            </a>
-            <a
-              href="https://github.com/discordwell/CLIaaS"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="border-2 border-line px-8 py-3 text-center font-mono text-sm font-bold uppercase text-foreground transition-colors hover:bg-accent-soft"
-            >
-              GitHub
-            </a>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ── Footer ── */}
-      <footer className="mt-16 flex flex-col items-center gap-4 pb-12 text-center">
-        <p className="font-mono text-xs font-bold uppercase tracking-widest text-muted">
-          CLIaaS
-        </p>
-        <div className="flex gap-6 font-mono text-xs text-muted">
-          <a
-            href="https://github.com/discordwell/CLIaaS"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="transition-colors hover:text-foreground"
-          >
-            GitHub
-          </a>
-          <Link href="/docs" className="transition-colors hover:text-foreground">
-            Docs
-          </Link>
-          <Link href="/sign-in" className="transition-colors hover:text-foreground">
-            Sign In
-          </Link>
-          <a
-            href="mailto:hello@cliaas.com"
-            className="transition-colors hover:text-foreground"
-          >
-            Contact
-          </a>
-        </div>
-      </footer>
-    </main>
-    </>
+        <footer className="mt-24 flex flex-wrap items-baseline gap-x-6 gap-y-3 border-t border-zinc-950 pt-5">
+          <b className="mr-auto">CLIaaS</b>
+          <Link href="/try" className="hover:underline">Try it</Link>
+          <Link href="/docs" className="hover:underline">Docs</Link>
+          <Link href="/sign-in" className="hover:underline">Sign in</Link>
+          <a href="mailto:hello@cliaas.com" className="hover:underline">Contact</a>
+        </footer>
+      </main>
+    </div>
   );
-}
-
-export default function Home() {
-  const byoc = isByocMode();
-  return byoc ? <ByocHome /> : <MarketingHome />;
 }

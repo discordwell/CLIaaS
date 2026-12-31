@@ -6,11 +6,10 @@ import Sidebar from "./Sidebar";
 import PublicNav from "./PublicNav";
 import CommandPalette from "./CommandPalette";
 import KeyboardShortcuts from "./KeyboardShortcuts";
-import TicketDrawerProvider from "./TicketDrawerProvider";
 import { DensityProvider } from "./DensityProvider";
 
 /** Routes that render NO nav at all (they have their own or need none). */
-const NO_NAV_PREFIXES = ["/portal", "/sign-in", "/sign-up", "/chat/embed", "/demo-recording"];
+const NO_NAV_PREFIXES = ["/portal", "/try", "/onboarding", "/sign-in", "/sign-up", "/chat/embed"];
 const NO_NAV_EXACT = ["/"];
 
 /** Public pages — show PublicNav when logged out, sidebar when logged in. */
@@ -52,16 +51,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Authenticated layout: sidebar + content in a flex row
   return (
     <DensityProvider>
-      <TicketDrawerProvider>
-        <div className="flex h-screen overflow-hidden">
-          <Sidebar />
-          <CommandPalette />
-          <KeyboardShortcuts />
-          <main className="flex-1 overflow-y-auto">
-            {children}
-          </main>
-        </div>
-      </TicketDrawerProvider>
+      <div className="flex h-screen overflow-hidden">
+        <Sidebar />
+        <CommandPalette />
+        <KeyboardShortcuts />
+        <main className="flex-1 overflow-y-auto">
+          {children}
+        </main>
+      </div>
     </DensityProvider>
   );
 }

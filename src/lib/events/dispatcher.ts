@@ -266,7 +266,7 @@ export function dispatch(
       }
     }),
 
-    // 7. AI resolution queue (only for eligible events, with quota check; skip internal notes)
+    // 7. An agent drafts an answer (queued when there is a queue; quota check; not for internal notes)
     Promise.resolve().then(async () => {
       // What we wrote ourselves needs no answer from the AI.
       const ours = data.authorType !== undefined && data.authorType !== 'customer';
@@ -281,14 +281,14 @@ export function dispatch(
           }
           void incrementUsage(data.tenantId as string, 'ai_call').catch(() => {});
         }
-        void enqueueAIResolution({
-          ticketId: data.ticketId as string,
-          event,
-          data,
-          requestedAt: timestamp,
-        }).catch((err) => {
-          logger.error({ channel: 'ai-resolution', event, error: err instanceof Error ? err.message : 'Unknown' }, 'AI resolution enqueue failed');
-        });
+        try {
+          if (await enqueueAIResolution({ ticketId: data.ticketId as string, event, data, requestedAt: timestamp })) return;
+          const { draftForNews } = await import('../desk/draft');
+          const done = await draftForNews(data.ticketId as string, data.workspaceId as string | undefined);
+          if (done && !done.ok) logger.warn({ channel: 'ai-resolution', event, error: done.error }, 'No draft');
+        } catch (err) {
+          logger.error({ channel: 'ai-resolution', event, error: err instanceof Error ? err.message : 'Unknown' }, 'AI resolution failed');
+        }
       }
     }),
 

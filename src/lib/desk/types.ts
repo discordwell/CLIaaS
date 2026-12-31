@@ -181,10 +181,11 @@ export type Action =
   | { type: 'reply'; body: string; edits?: Edits; seen?: string; confidence?: number; reasons?: string[]; sources?: Source[]; doubt?: string }
   | { type: 'note'; body: string }
   | ({ type: 'set'; why?: string } & Edits)
-  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits }
+  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits; seen?: string }
   | { type: 'approve'; proposalId?: string; body?: string; edits?: Edits }
   | { type: 'reject'; proposalId?: string; why?: string }
-  | { type: 'claim'; minutes?: number }
+  /** `alone`: refused also when the same agent has it already, in another run. */
+  | { type: 'claim'; minutes?: number; alone?: boolean }
   | { type: 'release' }
   | { type: 'handoff'; why: string }
   | { type: 'undo'; eventId?: string };
@@ -234,6 +235,9 @@ export interface Article {
   category: string;
 }
 
+/** Category of the articles that tell the team, people and agents, how to answer. Not for customers, never a source. */
+export const HOUSE_RULES = 'House rules';
+
 /** May agents send by themselves? */
 export interface Policy {
   mode: 'propose' | 'send';
@@ -245,6 +249,8 @@ export interface Changes {
   /** Give it back on the next call. */
   cursor: string;
   rows: DeskRow[];
+  /** Tickets that are no longer there: merged into another one. */
+  gone?: string[];
   /** The whole list changed (an import ran): load it again. */
   reset?: boolean;
 }
