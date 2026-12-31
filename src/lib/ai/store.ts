@@ -381,7 +381,7 @@ export async function getResolutionStats(workspaceId?: string, dateRange?: { fro
       }
 
       const total = Number(stats?.total ?? 0);
-      const aiResolved = (byStatus['auto_resolved'] ?? 0) + (byStatus['approved'] ?? 0);
+      const aiResolved = (byStatus['auto_resolved'] ?? 0) + (byStatus['approved'] ?? 0) + (byStatus['edited'] ?? 0);
 
       return {
         totalResolutions: total,
@@ -408,7 +408,7 @@ export async function getResolutionStats(workspaceId?: string, dateRange?: { fro
   if (dateRange?.to) records = records.filter(r => r.createdAt <= dateRange.to);
 
   const total = records.length;
-  const aiResolved = records.filter(r => r.status === 'auto_resolved' || r.status === 'approved').length;
+  const aiResolved = records.filter(r => r.status === 'auto_resolved' || r.status === 'approved' || r.status === 'edited').length;
   const avgConf = total > 0 ? records.reduce((sum, r) => sum + r.confidence, 0) / total : 0;
 
   return {

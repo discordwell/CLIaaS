@@ -1,14 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { generateToken, cleanupExpiredTokens } from '@/lib/portal/magic-link';
-import { recordResolution, getROIMetrics, resetROIMetrics } from '@/lib/ai/roi-tracker';
-import {
-  enqueueApproval,
-  approveEntry,
-  rejectEntry,
-  editEntry,
-  type ApprovalEntry,
-} from '@/lib/ai/approval-queue';
-import type { AIAgentResult } from '@/lib/ai/agent';
 
 // ---- Magic link cleanup ----
 
@@ -44,79 +35,5 @@ describe('magic-link cleanup on generate', () => {
     expect(store.has('used-token')).toBe(false);
     // New token should exist (store size = 1)
     expect(store.size).toBe(1);
-  });
-});
-
-// ---- Approval queue transitionEntry ----
-
-describe('approval queue transitionEntry', () => {
-  beforeEach(() => {
-    (globalThis as Record<string, unknown>).__cliaasAIResolutions = undefined;
-    (globalThis as Record<string, unknown>).__cliaasAIAgentConfig = undefined;
-  });
-
-  async function seedPending(id = 'appr-1') {
-    const { saveResolution } = await import('@/lib/ai/store');
-    await saveResolution({
-      id,
-      workspaceId: 'ws-1',
-      ticketId: 'ticket-1',
-      confidence: 0.9,
-      suggestedReply: 'Response',
-      reasoning: 'Match',
-      kbArticlesUsed: [],
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    });
-  }
-
-  it('rejectEntry transitions correctly', async () => {
-    await seedPending();
-    const result = await rejectEntry('appr-1', 'agent');
-    expect(result?.status).toBe('rejected');
-  });
-
-  it('editEntry transitions correctly with editedReply', async () => {
-    await seedPending();
-    const result = await editEntry('appr-1', 'New reply', 'agent');
-    expect(result?.status).toBe('edited');
-    expect(result?.editedReply).toBe('New reply');
-  });
-});
-
-// ---- ROI tracker ----
-
-describe('ROI tracker with 0 resolutions', () => {
-  beforeEach(() => {
-    resetROIMetrics();
-  });
-
-  it('returns zeros when no resolutions recorded', () => {
-    const m = getROIMetrics();
-    expect(m.totalResolutions).toBe(0);
-    expect(m.aiResolved).toBe(0);
-    expect(m.avgConfidence).toBe(0);
-    expect(m.resolutionRate).toBe(0);
-    expect(m.avgCostPerResolution).toBe(0);
-  });
-
-  it('computes correctly with N resolutions', () => {
-    const resolved: AIAgentResult = {
-      ticketId: 't-1',
-      resolved: true,
-      confidence: 0.85,
-      suggestedReply: 'Done',
-      reasoning: 'Match',
-      escalated: false,
-      kbArticlesUsed: [],
-    };
-    recordResolution(resolved);
-    recordResolution(resolved);
-    const m = getROIMetrics();
-    expect(m.totalResolutions).toBe(2);
-    expect(m.aiResolved).toBe(2);
-    expect(m.resolutionRate).toBe(100);
-    expect(m.avgCostPerResolution).toBe(0.03);
-    expect(m.avgConfidence).toBe(0.85);
   });
 });

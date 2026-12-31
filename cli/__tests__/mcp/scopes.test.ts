@@ -17,14 +17,14 @@ describe('MCP scopes', () => {
     delete process.env.MCP_ENABLED_TOOLS;
     expect(isToolEnabled('ticket_update')).toBe(true);
     expect(isToolEnabled('ticket_reply')).toBe(true);
-    expect(isToolEnabled('ai_resolve')).toBe(true);
+    expect(isToolEnabled('rule_toggle')).toBe(true);
   });
 
   it('restricts tools via MCP_ENABLED_TOOLS env var', () => {
     process.env.MCP_ENABLED_TOOLS = 'ticket_update,ticket_reply';
     expect(isToolEnabled('ticket_update')).toBe(true);
     expect(isToolEnabled('ticket_reply')).toBe(true);
-    expect(isToolEnabled('ai_resolve')).toBe(false);
+    expect(isToolEnabled('rule_toggle')).toBe(false);
     expect(isToolEnabled('rule_create')).toBe(false);
   });
 
