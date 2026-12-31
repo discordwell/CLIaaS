@@ -1,7 +1,7 @@
 /** Which tickets a view shows, in which groups and order, and what a search finds. No React, no network. */
 
-import { byUrgency, dueFor, needsReply } from '@/lib/desk/due';
-import { PRIORITIES, STATUSES, type Actor, type DeskRow } from '@/lib/desk/types';
+import { byUrgency, dueFor, needsReply, type Due } from '@/lib/desk/due';
+import { PRIORITIES, STATUSES, type Actor, type DeskRow, type Policy } from '@/lib/desk/types';
 import { isMe } from './words';
 
 export const VIEWS = [
@@ -39,6 +39,13 @@ export function inView(id: ViewId, t: DeskRow, me: Actor): boolean {
   }
 }
 
+let replyWithin: Policy['replyWithin'];
+
+/** The page shows one desk. Its reply times come with the tickets, and `late` means the same here as in the reports. */
+export const keepReplyTimes = (times: Policy['replyWithin']): void => { replyWithin = times; };
+
+export const dueHere = (t: DeskRow, now: number): Due | null => dueFor(t, now, replyWithin);
+
 export interface Group { name: string; tone?: 'late'; rows: DeskRow[] }
 
 export const newest = (a: DeskRow, b: DeskRow): number => (a.lastAt > b.lastAt ? -1 : a.lastAt < b.lastAt ? 1 : 0);
@@ -55,7 +62,7 @@ export function groupsOf(id: ViewId, all: readonly DeskRow[], me: Actor, now: nu
   const rows = all.filter((t) => inView(id, t, me));
   switch (id) {
     case 'reply':
-      return split(rows, ['Late', 'Due within the hour', 'Later'], (t) => ({ late: 0, soon: 1, later: 2 })[dueFor(t, now)!.state])
+      return split(rows, ['Late', 'Due within the hour', 'Later'], (t) => ({ late: 0, soon: 1, later: 2 })[dueHere(t, now)!.state])
         .map((g) => (g.name === 'Late' ? { ...g, tone: 'late' as const } : g));
     case 'approval':
       return split(rows, ['Drafts', 'Handed over'], (t) => (t.proposal ? 0 : 1));
@@ -93,7 +100,7 @@ function haystack(t: DeskRow): string {
 type Test = (t: DeskRow) => boolean;
 
 const IS: Record<string, (me: Actor, now: number) => Test> = {
-  late: (_, now) => (t) => dueFor(t, now)?.state === 'late',
+  late: (_, now) => (t) => dueHere(t, now)?.state === 'late',
   mine: (me) => (t) => isMe(t.assignee, me),
   unassigned: () => (t) => t.assignee === null,
   waiting: () => waiting,

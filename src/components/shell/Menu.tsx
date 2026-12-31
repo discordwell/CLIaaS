@@ -107,10 +107,10 @@ export default function Menu({ me }: { me: Me | null }) {
       {pop === "news" && (
         <div className="pop" ref={popRef} role="dialog" aria-label="News">
           <h2>News</h2>
-          {!news.length && <p>Nothing waits for you. When an agent hands a ticket over or a teammate gives you one, it is here.</p>}
+          {!news.length && <p>Nothing waits for you. When an agent hands a ticket over, or a teammate gives you one or names you in a note, it is here.</p>}
           {news.map((n) => (
             <Link key={n.id} href={`/tickets/${encodeURIComponent(n.number)}`} className={n.at > seen ? "new-one" : undefined}>
-              <span className={n.agent ? "text-agent" : undefined}>{n.who}</span> {n.what === "handoff" ? "hands over" : "gave you"} {n.subject}
+              <span className={n.agent ? "text-agent" : undefined}>{n.who}</span> {{ handoff: "hands over", assign: "gave you", mention: "names you in" }[n.what]} {n.subject}
               <small>{n.why ? `${n.why} ` : ""}{ago(n.at)}</small>
             </Link>
           ))}

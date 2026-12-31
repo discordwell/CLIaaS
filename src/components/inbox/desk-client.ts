@@ -6,7 +6,7 @@
 
 import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Policy } from '@/lib/desk/types';
 import { Memory, type TextKind } from './memory';
-import { newest } from './views';
+import { keepReplyTimes, newest } from './views';
 
 export interface Step { ref: string; action: Action }
 type Failure = { ok: false; code: 'not_found' | 'invalid' | 'conflict' | 'offline' | 'signed_out'; error: string; newer?: unknown[] };
@@ -175,6 +175,7 @@ export class DeskClient {
       this.sample = body.sample;
       this.people = body.people;
       this.policy = body.policy;
+      keepReplyTimes(body.policy.replyWithin);
       this.cursor = body.cursor;
       this.memory ??= new Memory(body.sample ? `sample-${body.rows[0]?.createdAt ?? ''}` : body.me.id ?? 'local');
       for (const t of this.threads.values()) t.stale = true;
