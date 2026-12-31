@@ -16,16 +16,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const { workspaceId, tenantId } = auth.user;
-  if (!tenantId) {
-    return NextResponse.json(
-      { error: 'No tenant associated with this account' },
-      { status: 400 }
-    );
-  }
-
   try {
-    await seedWorkspaceWithSampleData({ tenantId, workspaceId });
+    await seedWorkspaceWithSampleData({ workspaceId: auth.user.workspaceId });
     return NextResponse.json({ ok: true, message: 'Sample data loaded successfully' });
   } catch (err) {
     const message = safeErrorMessage(err, 'Failed to seed data');

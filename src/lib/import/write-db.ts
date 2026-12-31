@@ -463,6 +463,10 @@ export function databaseImporter(db: AppDb, workspaceId: string): Importer {
 
         await tx.execute(sql`analyze gone`);
         const of = (type: Kind) => sql`(select id from gone where object_type = ${type} and checksum is distinct from ${LINKED})`;
+        // With a ticket goes everything on it, also what was here before the import counted as work (the history of the sample company).
+        await tx.execute(sql`insert into gone (object_type, id) select 'message', m.id from messages m join conversations c on c.id = m.conversation_id where c.ticket_id in ${of('ticket')} and not exists (select 1 from gone g where g.id = m.id)`);
+        await tx.execute(sql`insert into gone (object_type, id) select distinct 'tag', g.id from ticket_tags tt join tags g on g.id = tt.tag_id where tt.ticket_id in ${of('ticket')} and g.created_at >= ${mine.at} and not exists (select 1 from gone x where x.id = g.id)`);
+        await tx.execute(sql`delete from ai_resolutions where ticket_id in (select id::text from ${of('ticket')} t)`);
         await tx.execute(sql`delete from attachments where message_id in ${of('message')}`);
         await tx.execute(sql`delete from messages where id in ${of('message')}`);
         await tx.execute(sql`delete from conversations where ticket_id in ${of('ticket')}`);

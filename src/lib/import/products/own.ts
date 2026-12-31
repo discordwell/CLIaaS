@@ -28,6 +28,9 @@ const prefixOf = (r: Rec): string => {
   return external && id.endsWith(`-${external}`) ? id.slice(0, -external.length - 1).replace(/-(user|agent|admin|org|kb|msg)$/, '') : 'cliaas';
 };
 
+/** The id this ticket gets in the model. */
+export const ownTicketId = (r: Rec): string => `${prefixOf(r)}-${ref(r.externalId) ?? ref(r.id)}`;
+
 export function settleOwn(own: OwnRecords, build: Builder, provider?: string): void {
   const intakes = new Map<string, Intake>();
   const into = (r: Rec): Intake => {

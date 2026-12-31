@@ -89,7 +89,8 @@ export function htmlToText(html: string): string {
     }
   };
 
-  const token = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[|\]\]>|<!?\/?[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+  // Outside of quotes a tag has no "<": a mail full of them must not cost the square of its length.
+  const token = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[|\]\]>|<!?\/?[a-zA-Z][^\s/<>"']*(?:"[^"]*"|'[^']*'|[^'"<>])*>/g;
   let from = 0;
   const write = (raw: string): void => {
     if (silent || !raw) return;
