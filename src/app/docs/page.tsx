@@ -60,7 +60,7 @@ const cliSections: Array<{ title: string; about: string; lines: Array<[command: 
       ['cliaas reply 1024 "It is under Company details."', "without a text your editor opens"],
       ["cliaas approve", "draft after draft, one key each"],
       ['cliaas reject 1028 "The price is wrong"', "the agent reads why"],
-      ["cliaas assign 1010 joost", ""],
+      ["cliaas assign 1010 priya", ""],
       ["cliaas tag 1042 billing", ""],
       ["cliaas solve 1027", ""],
       ["cliaas undo 1027", "takes back your last change"],

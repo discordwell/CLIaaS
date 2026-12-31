@@ -75,7 +75,7 @@ Every day:
 cliaas inbox                          # what needs somebody
 cliaas show 1023                      # one ticket, whole conversation
 cliaas reply 1024 "It is under Company details."
-cliaas assign 1010 joost
+cliaas assign 1010 priya
 cliaas tag 1042 billing
 cliaas solve 1027
 cliaas watch                          # live: who does what

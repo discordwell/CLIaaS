@@ -12,7 +12,10 @@ const RARE = ['set', 'undo', 'release', 'handover', 'new', 'policy'];
 function help(program: Command): string {
   const about = (names: string[]): string[] => hints(names.map((n) => {
     const c = program.commands.find((x) => x.name() === n)!;
-    return [`${n} ${c.registeredArguments.map((a) => (a.required ? a.name() : `[${a.name()}]`) + (a.variadic ? '...' : '')).join(' ')}`.trim(), c.description()];
+    return [`${n} ${c.registeredArguments.map((a) => {
+      const word = `${a.name()}${a.variadic ? '...' : ''}`;
+      return a.required ? `<${word}>` : `[${word}]`;
+    }).join(' ')}`.trim(), c.description()];
   }));
   const names: string[] = [''];
   for (const n of Object.keys(MORE)) {

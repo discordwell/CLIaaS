@@ -59,7 +59,10 @@ export function wrap(text: string, indent = '  '): string {
 
 export const nameOf = (a: Actor): string => (a.kind === 'agent' ? agentColor(clean(a.name)) : clean(a.name));
 
-const priority = (t: DeskRow): string => (t.priority === 'urgent' ? late('urgent') : t.priority === 'high' ? late('high  ') : t.priority === 'low' ? dim('low   ') : '      ');
+const priority = (t: DeskRow, to = 0): string => {
+  const text = pad(t.priority === 'normal' ? '' : t.priority, to);
+  return t.priority === 'low' ? dim(text) : late(text);
+};
 
 /** Number, priority, how long, subject, customer. `extra` stands behind, coloured by the caller. */
 export function rowLines(rows: DeskRow[], extra?: (t: DeskRow) => string): string[] {
@@ -68,7 +71,7 @@ export function rowLines(rows: DeskRow[], extra?: (t: DeskRow) => string): strin
   const room = width() === Infinity ? Math.max(...rows.map((t) => cells(clean(t.subject))), 0) : Math.max(width() - fixed - 19, 14);
   return rows.map((t) => {
     const customer = clean(t.requester.name);
-    return `  ${bold(pad(`#${t.number}`, numbers))}  ${priority(t)}  ${dim(pad(since(t.lastAt), 9))}${pad(cut(clean(t.subject), room), room)}  ${cut(customer, width() === Infinity ? 99 : 16)}${extra ? `\n${' '.repeat(fixed)}${extra(t)}` : ''}`;
+    return `  ${bold(pad(`#${t.number}`, numbers))}  ${priority(t, 6)}  ${dim(pad(since(t.lastAt), 9))}${pad(cut(clean(t.subject), room), room)}  ${cut(customer, width() === Infinity ? 99 : 16)}${extra ? `\n${' '.repeat(fixed)}${extra(t)}` : ''}`;
   });
 }
 
@@ -104,6 +107,8 @@ export function draftLines(p: Proposal): string {
   ].join('\n');
 }
 
+export const onIt = (t: DeskRow): string => (t.claim!.actor.name === 'You' ? 'You are on it' : `${nameOf(t.claim!.actor)} is on it`);
+
 export function threadLines(thread: DeskThread): string {
   const { ticket: t, others } = thread;
   const draft = thread.proposals.find((p) => p.state === 'waiting');
@@ -114,9 +119,9 @@ export function threadLines(thread: DeskThread): string {
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   return [
     `${bold(`#${t.number} ${clean(t.subject)}`)}`,
-    [t.status === 'open' ? go('open') : statusWord(t.status), t.priority === 'normal' ? '' : priority(t).trim(), t.assignee ? `belongs to ${clean(t.assignee.name)}` : 'belongs to nobody', ...t.tags.map(clean)].filter(Boolean).join(dim(', ')),
+    [t.status === 'open' ? go('open') : statusWord(t.status), t.priority === 'normal' ? '' : priority(t), t.assignee ? `belongs to ${clean(t.assignee.name)}` : 'belongs to nobody', ...t.tags.map(clean)].filter(Boolean).join(dim(', ')),
     `${clean(t.requester.name)}${t.requester.email && t.requester.email !== t.requester.name ? dim(` <${clean(t.requester.email)}>`) : ''}${[t.requester.company, t.requester.plan].filter(Boolean).map((x) => dim(`, ${clean(x!)}`)).join('')}`,
-    ...(t.claim ? [`${nameOf(t.claim.actor)} is working on it`] : []),
+    ...(t.claim ? [onIt(t)] : []),
     '',
     story.map((x) => x.text).join('\n\n'),
     ...(t.handoff ? ['', waiting(wrap(`Handed over by ${t.handoff.actor.name}: ${t.handoff.why}`, ''))] : []),

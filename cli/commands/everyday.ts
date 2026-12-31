@@ -2,7 +2,7 @@
 
 import type { Command } from 'commander';
 import { spawnSync } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { fstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { PRIORITIES, STATUSES } from '@/lib/desk';
@@ -11,7 +11,7 @@ import {
   Unknown, changeText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient,
 } from '../desk.js';
 import { output } from '../output.js';
-import { bold, clean, dim, go, hints, late, nameOf, rowLines, threadLines, waiting, wrap } from '../text.js';
+import { bold, clean, dim, go, hints, late, nameOf, onIt, rowLines, threadLines, waiting, wrap } from '../text.js';
 
 const print = (lines: Array<string | false | undefined>) => console.log(lines.filter((l) => typeof l === 'string').join('\n'));
 const list = (value: string, before: string[] = []) => [...before, ...value.split(',').map((t) => t.trim()).filter(Boolean)];
@@ -43,8 +43,9 @@ async function written(words: string[], thread: DeskThread | null): Promise<stri
   const given = words.join(' ').trim();
   if (given && given !== '-') return given;
   if (!process.stdin.isTTY) {
+    // An agent's shell leaves a socket open here that never ends. Only "-" waits for that one.
     let piped = '';
-    for await (const chunk of process.stdin) piped += chunk;
+    if (given === '-' || !fstatSync(0).isSocket()) for await (const chunk of process.stdin) piped += chunk;
     if (piped.trim()) return piped.trim();
     throw new Unknown('There is no text. Write it behind the ticket number, or send it through a pipe.');
   }
@@ -157,14 +158,13 @@ export function registerEverydayCommands(program: Command): void {
       output({ needReply: v.toAnswer.slice(0, limit), drafts: v.drafts.slice(0, limit), handedOver: v.handedOver.slice(0, limit) }, () => {
         const part = (title: string, some: DeskRow[], extra?: (t: DeskRow) => string) =>
           (some.length ? [`${title} ${dim(String(some.length))}`, ...rowLines(some.slice(0, limit), extra), some.length > limit && dim(`  ${some.length - limit} more: --limit ${some.length}`), ''] : []);
-        const hand = (t: DeskRow) => (t.claim ? [`${nameOf(t.claim.actor)} is on it`] : []).join('');
         if (!v.toAnswer.length && !v.drafts.length && !v.handedOver.length) {
           print([o.all === undefined && rows.length ? 'Nothing waits for you. cliaas inbox --all lists every ticket.' : 'No ticket fits.']);
           return;
         }
         print([
           ...part('Need a reply', v.toAnswer.filter((t) => !t.claim)),
-          ...part('Somebody is on it', v.toAnswer.filter((t) => t.claim), hand),
+          ...part('Somebody is on it', v.toAnswer.filter((t) => t.claim), onIt),
           ...part('Drafts to approve', v.drafts, (t) => `${nameOf(t.proposal!.actor)}${dim(`, ${Math.round(t.proposal!.confidence * 100)} % sure`)}`),
           ...part('Handed over', v.handedOver),
         ].slice(0, -1));
@@ -276,7 +276,7 @@ export function registerEverydayCommands(program: Command): void {
       if (!found.length) process.exitCode = 1;
     });
 
-  program.command('policy [mode] [confidence]').description('may agents send by themselves? propose, or send 0.9')
+  program.command('policy [mode] [confidence]').description('may agents send? propose, or send 0.9')
     .action(async (mode: string | undefined, confidence: string | undefined) => {
       const desk = await openHere();
       if (mode) {
