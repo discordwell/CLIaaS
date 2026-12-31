@@ -177,7 +177,8 @@ export class DeskClient {
       this.policy = body.policy;
       keepReplyTimes(body.policy.replyWithin);
       this.cursor = body.cursor;
-      this.memory ??= new Memory(body.sample ? `sample-${body.rows[0]?.createdAt ?? ''}` : body.me.id ?? 'local');
+      // Every sample desk begins at a moment of its own; its oldest ticket tells them apart.
+      this.memory ??= new Memory(body.sample ? `sample-${body.rows.reduce((first, r) => (r.createdAt < first ? r.createdAt : first), '9')}` : body.me.id ?? 'local');
       for (const t of this.threads.values()) t.stale = true;
       this.state = 'ready';
       this.touch();

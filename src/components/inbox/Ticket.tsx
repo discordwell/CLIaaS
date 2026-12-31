@@ -7,7 +7,7 @@ import { Composer } from "./Composer";
 import { Log, Reasons } from "./Log";
 import { Notice } from "./Notice";
 import { ANSWER_MYSELF, draftOf, type InboxModel } from "./model";
-import { dueHere, viewName, VIEWS } from "./views";
+import { dueHere, isQueue, viewName, VIEWS } from "./views";
 import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, spanWords, STATUS_WORD, ticksOf, time } from "./words";
 
 export default function Ticket({ m }: { m: InboxModel }) {
@@ -25,7 +25,7 @@ function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
     <header className="th">
       <div className="back">
         <button onClick={() => m.back()}>Back</button>
-        {m.view !== "all" && m.view !== "solved" && !m.query && <span className="m">{count(togo)} to go</span>}
+        {isQueue(m.view) && !m.query && <span className="m">{count(togo)} to go</span>}
         <button className="cu" onClick={() => m.toggleSide()}>{row.requester.name}</button>
       </div>
       <h1 title={row.subject}>{row.subject}</h1>
@@ -228,7 +228,7 @@ function Several({ m }: { m: InboxModel }) {
             <article key={id} className="one">
               <div className="e"><time>#{row.number}</time><div><h3>{row.requester.name} <small>{row.subject}</small></h3><Body text={asked?.body ?? row.snippet} /></div></div>
               {thread && draft && <Draft m={m} thread={thread} draft={draft} row={row} />}
-              {draft && ticksOf(draft.edits).length > 0 && <div className="then prop fixed">{ticksOf(draft.edits).map((t) => <span key={t.key}>{t.label}</span>)}</div>}
+              {draft && ticksOf(draft.edits).length > 0 && <div className="then prop given">{ticksOf(draft.edits).map((t) => <span key={t.key}>{t.label}</span>)}</div>}
             </article>
           );
         })}
