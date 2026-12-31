@@ -194,13 +194,13 @@ export function registerSyncTools(server: McpServer): void {
       try {
         const { syncPull } = await import('../../sync/hybrid.js');
         const result = await syncPull();
+        if (result.errors.length) return errorResult(`Pull failed after ${result.ticketsPulled} tickets: ${result.errors.join('; ')}`);
 
         return textResult({
           message: 'Pull complete',
           ticketsPulled: result.ticketsPulled,
           articlesPulled: result.articlesPulled,
           conflicts: result.conflicts,
-          errors: result.errors.length > 0 ? result.errors : undefined,
         });
       } catch (err) {
         return errorResult(`Pull failed: ${err instanceof Error ? err.message : err}`);

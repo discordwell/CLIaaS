@@ -1827,7 +1827,7 @@ describe('Comprehensive API Feature Tests', () => {
       it('JSON-stringifies object data', async () => {
         const { textResult } = await import('@cli/mcp/util');
         const result = textResult({ count: 5 });
-        expect(result.content[0].text).toContain('"count": 5');
+        expect(JSON.parse(result.content[0].text)).toEqual({ count: 5 });
       });
     });
 

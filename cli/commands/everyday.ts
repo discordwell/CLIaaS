@@ -38,14 +38,28 @@ export function edit(text: string, below = ''): string | null {
   }
 }
 
+/** An agent's shell leaves a socket open here that never says anything: that one gets a moment, a real pipe all the time it needs. */
+async function readStdin(asked: boolean): Promise<string> {
+  const { stdin } = process;
+  const quiet = !asked && fstatSync(0).isSocket() ? setTimeout(() => stdin.destroy(), 1_500) : undefined;
+  let text = '';
+  try {
+    for await (const chunk of stdin) {
+      clearTimeout(quiet);
+      text += chunk;
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err;
+  }
+  return text;
+}
+
 /** The words after the ticket, else what comes through the pipe, else the editor. */
 async function written(words: string[], thread: DeskThread | null): Promise<string> {
   const given = words.join(' ').trim();
   if (given && given !== '-') return given;
   if (!process.stdin.isTTY) {
-    // An agent's shell leaves a socket open here that never ends. Only "-" waits for that one.
-    let piped = '';
-    if (given === '-' || !fstatSync(0).isSocket()) for await (const chunk of process.stdin) piped += chunk;
+    const piped = await readStdin(given === '-');
     if (piped.trim()) return piped.trim();
     throw new Unknown('There is no text. Write it behind the ticket number, or send it through a pipe.');
   }
