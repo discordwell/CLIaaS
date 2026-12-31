@@ -6,7 +6,7 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { answerFromArticles, nearestArticles } from './draft-articles';
+import { answerFromArticles, nearestArticles, onlyThanks } from './draft-articles';
 import type { Desk } from './desk';
 import { byUrgency, needsReply } from './due';
 import { sampleFolder } from './sample';
@@ -131,7 +131,7 @@ async function answerOne(desk: Desk, ref: string, { onItsOwn = false, wait = fal
     // A second look when the customer writes while the agent thinks.
     for (let look = 1; ; look++) {
       const began = Date.now();
-      const answer = await drafter.answer(thread, await desk.articles());
+      const answer: Answer = onlyThanks(thread) ? { kind: 'done', why: 'The customer only says thanks.' } : await drafter.answer(thread, await desk.articles());
       if (desk.sample) await sleep(SEEN_MS - (Date.now() - began));
       if (answer.kind === 'handoff') return await act({ type: 'handoff', why: answer.why });
       if (answer.kind === 'done') {

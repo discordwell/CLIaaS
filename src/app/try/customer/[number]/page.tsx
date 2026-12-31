@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "What the customer sees" };
 
 const signed = (from: Actor): string =>
-  from.kind === "agent" ? `${from.name}, software agent at Spokeday` : from.name === "You" ? "You, for Spokeday" : `${from.name}, Spokeday`;
+  from.kind === "agent" ? (/agent$/i.test(from.name) ? `${from.name} at Spokeday` : `${from.name}, software agent at Spokeday`) : from.name === "You" ? "You, for Spokeday" : `${from.name}, Spokeday`;
 
 /** Mails are plain text; only bold print is shown as such. */
 const Text = ({ body }: { body: string }) => body.split(/\n{2,}/).map((paragraph, i) => (

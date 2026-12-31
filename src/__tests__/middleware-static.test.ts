@@ -11,7 +11,7 @@ afterEach(() => {
 
 const visit = (path: string, cookie = '') => middleware(new NextRequest(`https://cliaas.com${path}`, { headers: { host: 'cliaas.com', cookie } }));
 
-// An address that ends like a file name was taken for a file of public/: anybody could open a customer by mail address, without signing in.
+// An address that ends like a file name was taken for a file of public/, and the page behind it was rendered for anybody, without a session.
 it('asks for a session on a page whose address looks like a file', async () => {
   for (const path of ['/customers/jane@shop.com', '/tickets/1001.json', '/kb/x.html']) {
     expect((await visit(path)).headers.get('location'), path).toContain('/sign-in');

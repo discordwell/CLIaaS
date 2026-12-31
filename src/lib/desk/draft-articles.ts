@@ -165,14 +165,16 @@ interface Match { passage: Passage; hits: Concept[]; score: number; covered: num
 function search(question: string, language: string, passages: Passage[]): Match[] {
   const inHowMany = new Map<string, number>();
   for (const p of passages) for (const s of p.own) inHowMany.set(s, (inHowMany.get(s) ?? 0) + 1);
-  const rare = (s: string) => Math.log(1 + passages.length / (1 + (inHowMany.get(s) ?? 0)));
+  // In a small help center a word is no less telling than in a big one.
+  const size = Math.max(passages.length, 100);
+  const rare = (s: string) => Math.log(1 + size / (1 + (inHowMany.get(s) ?? 0)));
   // How long something takes is seldom what it is about.
   const heavy = (c: Concept) => (TIMES.some((t) => c.stems.has(t)) ? 0.4 : 1);
   const known = (c: Concept) => [...c.stems].filter((s) => inHowMany.has(s));
   const weight = (c: Concept) => {
     const k = known(c);
     // A word that no article has says that the articles are about something else. In German it may only be missing in the list above.
-    return k.length ? heavy(c) * Math.max(...k.map(rare)) : (language === 'en' ? 0.8 : 0.4) * Math.log(1 + passages.length);
+    return k.length ? heavy(c) * Math.max(...k.map(rare)) : (language === 'en' ? 0.8 : 0.4) * Math.log(1 + size);
   };
   const concepts = conceptsOf(question, language);
   const total = concepts.reduce((sum, c) => sum + weight(c), 0);
@@ -248,7 +250,7 @@ function notMine(text: string, passages: Passage[]): string | null {
   return null;
 }
 
-const THANKS = /^(ok(ay)?|great|perfect|super|cool|yes|ja|nice|wonderful|prima|alles klar|got it|that('s| is| has)? ?(it|worked?|did it|helped|fixed it)|it works( now)?|works( now)?|das war'?s|hat geklappt|funktioniert( jetzt)?|((many|vielen|lieben|herzlichen) )?(thanks?( you)?|thx|danke)( (so|very) much| a lot| again| sch(ö|oe)n)?|[\s.,!:)-]|for (your|the) (quick |fast )?(help|answer|reply)|f(ü|ue)r die (schnelle )?(hilfe|antwort))+$/i;
+const THANKS = /^(ok(ay)?|great|perfect|super|cool|yes|ja|nice|wonderful|prima|alles klar|got it|that('s| is| has)? ?(it|worked?|did it|helped|fixed it)|it works( now)?|works( now)?|das war'?s|hat geklappt|funktioniert( jetzt)?|((many|vielen|lieben|herzlichen) )?(thanks?( you)?|thx|danke?)( (so|very) much| a lot| again| sch(ö|oe)n)?|[\s.,!:)-]|for (your|the) (quick |fast )?(help|answer|reply)|f(ü|ue)r die (schnelle )?(hilfe|antwort))+$/i;
 
 // ---- the answer ----
 
@@ -305,10 +307,15 @@ export function nearestArticles(thread: DeskThread, articles: Article[], most: n
   return [...rules, ...new Set([...ranked, ...articles].filter((a) => !rules.includes(a)))].slice(0, most + rules.length);
 }
 
+/** The customer answered us, and all it says is thanks. */
+export function onlyThanks(thread: DeskThread): boolean {
+  const { text, first } = openQuestion(thread);
+  return !first && text.length < 200 && THANKS.test(text.trim());
+}
+
 export function answerFromArticles(thread: DeskThread, everything: Article[]): Answer {
   const articles = everything.filter((a) => a.category !== HOUSE_RULES);
   const { text, first, before } = openQuestion(thread);
-  if (!first && text.length < 200 && THANKS.test(text.trim())) return { kind: 'done', why: 'The customer only says thanks.' };
 
   const passages = articles.flatMap(passagesOf);
   const refused = notMine(text, passages);
@@ -323,16 +330,19 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
   if (language !== 'en' && language !== 'de') return { kind: 'handoff', why: 'The customer does not write in English or German. I only know these two.' };
 
   // The question may stand in one sentence of a long mail: each is tried, together with the subject.
-  const parts = [text, ...sentences(text).map((s) => (first ? `${thread.ticket.subject}. ${s}` : s))];
+  const { subject } = thread.ticket;
+  const parts = [text, ...sentences(first ? text.slice(subject.length + 2) : text).map((s) => (first ? `${subject}. ${s}` : s))];
   const best = parts.flatMap((part) => search(part, language, passages).slice(0, 1)).sort((a, b) => b.score * b.covered - a.score * a.covered)[0];
   // One word is enough only when it is nearly the whole question, and an article is named after it or nowhere else has it.
   const word = best?.hits.length === 1 && best.covered > 0.7 ? [...best.hits[0].stems] : [];
   const named = word.some((s) => best.passage.inHeading.has(s) || best.passage.inTitle.has(s) || (best.passage.own.has(s) && passages.filter((p) => p.own.has(s)).length === 1));
-  const enough = named || (best?.hits.length >= 2 && best.covered >= 0.45 && best.score >= 3.4);
+  // Where much of the question is left over, at least the heading has to be about it.
+  const headed = best?.hits.some((c) => [...c.stems].some((s) => best.passage.inHeading.has(s) || best.passage.inTitle.has(s)));
+  const enough = named || (best?.hits.length >= 2 && best.score >= 3.4 && best.covered >= (headed ? 0.45 : 0.65));
   if (!enough) {
     return {
       kind: 'handoff',
-      why: `None of the ${articles.length} articles answers this.${best && best.hits.length > 1 ? ` The nearest is "${best.passage.article.title}", and it is about something else.` : ''} I have not answered.`,
+      why: `${articles.length === 1 ? 'The only article does not answer this.' : `None of the ${articles.length} articles answers this.`}${best && best.hits.length > 1 ? ` The nearest is "${best.passage.article.title}", but too little of the question is in it.` : ''} I have not answered.`,
     };
   }
 
@@ -352,7 +362,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
     kind: 'propose',
     body: `${say.hi(name === 'You' || name === 'Unknown' ? '' : name)}\n\n${foreign ? say.other : ''}${said}\n\n${say.close(article.title)}`,
     reasons: [
-      `"${article.title}" fits best of ${articles.length} articles.`,
+      `"${article.title}" fits best${articles.length > 1 ? ` of ${articles.length} articles` : ''}.`,
       `Words in common: ${hits.slice(0, 6).map((h) => h.said).join(', ')}.`,
       ...(foreign ? ['The customer writes German, the article is in English. I cannot translate it.'] : []),
     ],
