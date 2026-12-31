@@ -122,6 +122,7 @@ function Message({ m, message, sent, why, asked }: { m: InboxModel; message: Des
           {sent && (sent.reasons.length > 0 || sent.sources.length > 0) && <button className="more" aria-expanded={why} onClick={() => m.unfold(`why-${message.id}`)}>why</button>}
         </h3>
         <Body text={message.body} />
+        {message.attachments?.map((a, i) => <p key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer nofollow">{a.name}</a> : a.name}</p>)}
         {why && sent && <Reasons m={m} draft={sent} />}
       </div>
     </div>
