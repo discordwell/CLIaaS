@@ -33,7 +33,9 @@ export function Watch({ ticketId, since, read }: { ticketId: string; since: stri
       const { rows, reset } = JSON.parse(event.data as string) as { rows: Array<{ id: string }>; reset?: boolean };
       if (reset || rows.some((r) => r.id === ticketId)) router.refresh();
     };
-    return () => source.close();
+    // In case no agent came: then the page offers to call one.
+    const later = setTimeout(() => router.refresh(), 6_000);
+    return () => { source.close(); clearTimeout(later); };
   }, [ticketId, router]);
   return null;
 }

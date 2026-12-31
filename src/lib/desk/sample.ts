@@ -28,9 +28,10 @@ export function sampleFolder(): string {
 
 const visitors = (): string => join(dataDir(), 'sample');
 
-export function newSampleId(): string {
-  const root = visitors();
-  mkdirSync(root, { recursive: true });
+export const newSampleId = (): string => Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString('base64url');
+
+/** Each new desk takes the old ones away, so that there are never too many, however they came to be. */
+function tidy(root: string): void {
   const old = readdirSync(root).filter((f) => f.endsWith('.jsonl'))
     .map((f) => ({ path: join(root, f), at: statSync(join(root, f)).mtimeMs }))
     .sort((a, b) => b.at - a.at);
@@ -38,7 +39,6 @@ export function newSampleId(): string {
   old.forEach((f, i) => {
     if (f.at < limit || i >= KEEP_DESKS) rmSync(f.path, { force: true });
   });
-  return Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString('base64url');
 }
 
 /** Opens the visitor's desk; an unknown or expired one starts afresh. */
@@ -56,6 +56,7 @@ export function sampleSince(id: string): string {
 function sinceOf(log: string): string {
   if (!existsSync(log)) {
     mkdirSync(dirname(log), { recursive: true });
+    tidy(dirname(log));
     appendFileSync(log, `${JSON.stringify({ sampleSince: new Date().toISOString() })}\n`);
   }
   return (JSON.parse(readFileSync(log, 'utf-8').split('\n', 1)[0]) as { sampleSince: string }).sampleSince;

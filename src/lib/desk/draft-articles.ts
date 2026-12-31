@@ -160,7 +160,14 @@ const TIMES = ['minute', 'hour', 'week', 'month', 'year', 'morning', 'evening'].
 /** The customer wants to do something, so the steps belong into the answer. */
 const HOW = /\b(how|where|can (i|we|you)|wie|wo|kann (ich|man)|k(ö|oe)nnen wir)\b/i;
 
-interface Match { passage: Passage; hits: Concept[]; score: number; covered: number }
+interface Match {
+  passage: Passage;
+  hits: Concept[];
+  score: number;
+  covered: number;
+  /** Without the title, which all passages of an article share. */
+  itself: number;
+}
 
 function search(question: string, language: string, passages: Passage[]): Match[] {
   const inHowMany = new Map<string, number>();
@@ -183,6 +190,7 @@ function search(question: string, language: string, passages: Passage[]): Match[
     const hits: Concept[] = [];
     let score = 0;
     let covered = 0;
+    let itself = 0;
     for (const c of concepts) {
       const place = Math.max(...[...c.stems].map((s) =>
         (passage.own.has(s) ? 1 : 0.6) * Number(passage.own.has(s) || passage.inHeading.has(s) || passage.inTitle.has(s))
@@ -191,8 +199,9 @@ function search(question: string, language: string, passages: Passage[]): Match[
       hits.push(c);
       covered += weight(c) / total;
       score += place * weight(c);
+      if ([...c.stems].some((s) => passage.own.has(s) || passage.inHeading.has(s))) itself += weight(c);
     }
-    return { passage, hits, covered, score: HOW.test(question) && /\b(open|press)\b/i.test(passage.text) ? 1.15 * score : score };
+    return { passage, hits, covered, itself, score: HOW.test(question) && /\b(open|press)\b/i.test(passage.text) ? 1.15 * score : score };
   }).filter((m) => m.hits.length).sort((a, b) => b.score - a.score || a.passage.text.length - b.passage.text.length);
 }
 
@@ -268,7 +277,8 @@ const SAY: Record<Language, { hi: (name: string) => string; other: string; close
 };
 
 /** The passage, what else in the article fits nearly as well, and the steps they belong to. */
-function tell(passage: Passage, matches: Match[], best: number, how: boolean): string {
+function tell(passage: Passage, matches: Match[], how: boolean): string {
+  const enough = 0.8 * (matches.find((m) => m.passage.text === passage.text)?.itself ?? Infinity);
   const rest = passagesOf(passage.article);
   const chosen = new Set<string>([passage.text]);
   let length = passage.text.length;
@@ -277,7 +287,7 @@ function tell(passage: Passage, matches: Match[], best: number, how: boolean): s
     chosen.add(p.text);
     length += p.text.length;
   };
-  for (const near of [passage, ...matches.filter((m) => m.score >= 0.65 * best).map((m) => m.passage)]) {
+  for (const near of [passage, ...matches.filter((m) => m.itself >= enough).map((m) => m.passage)]) {
     if (near !== passage) add(near);
     const steps = rest.findIndex((p) => p.kind === 'steps' && p.heading === near.heading);
     if (steps < 0) continue;
@@ -346,9 +356,9 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
     };
   }
 
-  const { passage, hits, score, covered } = best;
+  const { passage, hits, covered } = best;
   const { article } = passage;
-  const said = tell(passage, search(text, language, passages.filter((p) => p.article === article)), score, HOW.test(text));
+  const said = tell(passage, search(text, language, passages.filter((p) => p.article === article)), HOW.test(text));
   const quote = quoteFor(passage.text, hits);
 
   if (before.some((m) => m.body.includes(quote) || m.body.includes(article.title))) {

@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { checkRateLimit } from '@/lib/security/rate-limiter';
 import { SAMPLE_COOKIE, isSampleId, newSampleId } from '@/lib/desk/sample';
 import { firstDraft, sampleDesk } from '@/lib/desk/visit';
 
 export const dynamic = 'force-dynamic';
 
 const KEEP_SECONDS = 48 * 3_600;
+const NEW_DESKS = { windowMs: 3_600_000, maxRequests: 200 };
 
 /**
  * Opens the visitor's desk, or a fresh one with `again`. Only a click gets here: a crawler or a prefetch does not post.
@@ -16,6 +18,10 @@ export async function POST(request: NextRequest) {
   const again = form?.has('again');
   const known = request.cookies.get(SAMPLE_COOKIE)?.value;
   const returning = !again && isSampleId(known);
+  if (!returning) {
+    const from = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    if (!checkRateLimit(`try:${from}`, NEW_DESKS).allowed) return new NextResponse('Too many new sample desks from here. Please try again later.', { status: 429 });
+  }
   const id = returning ? known : newSampleId();
   const desk = sampleDesk(id);
   const asked = (name: string) => String(form?.get(name) ?? '').match(/^\d{1,6}$/)?.[0];
