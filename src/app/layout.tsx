@@ -4,6 +4,7 @@ import "./globals.css";
 import EasterEggProvider from "@/EasterEgg/EasterEggProvider";
 import AppShell from "@/components/AppShell";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
+import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import { RESTORE_FOLD } from "@/components/shell/fold";
 
 const spaceGrotesk = Space_Grotesk({
@@ -56,6 +57,7 @@ export default function RootLayout({
           <AppShell>{children}</AppShell>
         </EasterEggProvider>
         <ServiceWorkerRegistration />
+        <PWAInstallPrompt />
       </body>
     </html>
   );
