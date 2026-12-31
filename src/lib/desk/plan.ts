@@ -1,0 +1,239 @@
+/**
+ * The rules of the desk, without any storage: given a ticket as it is now and
+ * what somebody wants to do, say which `Change` follows.
+ */
+
+import {
+  PRIORITIES, STATUSES,
+  type Action, type ActResult, type Actor, type Change, type DeskEvent, type DeskMessage,
+  type DeskThread, type Edits, type Policy, type Proposal,
+} from './types';
+
+const CLAIM_MINUTES = 10;
+const MAX_BODY = 60_000;
+
+export const newId = (): string => crypto.randomUUID();
+
+const refuse = (code: 'invalid' | 'conflict', error: string, newer?: DeskMessage[]): ActResult =>
+  ({ ok: false, code, error, ...(newer ? { newer } : {}) });
+
+export function samePerson(a: Actor | null | undefined, b: Actor | null | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  if (a.kind !== b.kind) return false;
+  return a.id && b.id ? a.id === b.id : a.name === b.name;
+}
+
+/** A claim that has run out is no claim. */
+export function liveClaim<T extends { until: string } | null>(claim: T, now: Date): T | null {
+  return claim && new Date(claim.until) > now ? claim : null;
+}
+
+/** Turn wished edits into a patch and the history lines for what really changes. */
+function applyEdits(
+  thread: DeskThread, edits: Edits | undefined, event: (e: Omit<DeskEvent, 'id' | 'ticketId' | 'at' | 'actor'>) => DeskEvent, why?: string,
+): { patch: NonNullable<Change['patch']>; events: DeskEvent[]; error?: string } {
+  const { ticket } = thread;
+  const patch: NonNullable<Change['patch']> = {};
+  const events: DeskEvent[] = [];
+  if (!edits) return { patch, events };
+
+  if (edits.status !== undefined) {
+    if (!STATUSES.includes(edits.status)) return { patch, events, error: `Status must be one of: ${STATUSES.join(', ')}.` };
+    if (edits.status !== ticket.status) {
+      patch.status = edits.status;
+      events.push(event({ type: 'status', from: ticket.status, to: edits.status, why }));
+    }
+  }
+  if (edits.priority !== undefined) {
+    if (!PRIORITIES.includes(edits.priority)) return { patch, events, error: `Priority must be one of: ${PRIORITIES.join(', ')}.` };
+    if (edits.priority !== ticket.priority) {
+      patch.priority = edits.priority;
+      events.push(event({ type: 'priority', from: ticket.priority, to: edits.priority, why }));
+    }
+  }
+  if (edits.assignee !== undefined && !samePerson(edits.assignee, ticket.assignee)) {
+    patch.assignee = edits.assignee;
+    events.push(event({ type: 'assign', from: ticket.assignee?.name ?? null, to: edits.assignee?.name ?? null, was: ticket.assignee, why }));
+  }
+  if (edits.addTags?.length || edits.removeTags?.length) {
+    const clean = (tags: string[] = []) => tags.map((t) => t.trim()).filter(Boolean);
+    const gone = new Set(clean(edits.removeTags).map((t) => t.toLowerCase()));
+    const have = new Set(ticket.tags.map((t) => t.toLowerCase()));
+    const added = clean(edits.addTags).filter((t, i, all) => !have.has(t.toLowerCase()) && all.indexOf(t) === i);
+    const removed = ticket.tags.filter((t) => gone.has(t.toLowerCase()));
+    if (added.length || removed.length) {
+      patch.tags = [...ticket.tags.filter((t) => !gone.has(t.toLowerCase())), ...added];
+      events.push(event({ type: 'tags', from: removed.join(', ') || null, to: added.join(', ') || null, why }));
+    }
+  }
+  return { patch, events };
+}
+
+export function planChange(thread: DeskThread, action: Action, actor: Actor, policy: Policy, now: Date): Change | ActResult {
+  const { ticket } = thread;
+  const at = now.toISOString();
+  const event = (e: Omit<DeskEvent, 'id' | 'ticketId' | 'at' | 'actor'>): DeskEvent =>
+    ({ id: newId(), ticketId: ticket.id, at, actor, ...e });
+  const change = (c: Omit<Change, 'id' | 'ticketId' | 'at'>): Change => ({ id: newId(), ticketId: ticket.id, at, ...c });
+
+  const body = 'body' in action && typeof action.body === 'string' ? action.body.trim() : '';
+  if (body.length > MAX_BODY) return refuse('invalid', `The text is too long (${body.length} characters, at most ${MAX_BODY}).`);
+
+  const waiting = thread.proposals.find((p) =>
+    p.state === 'waiting' && (!('proposalId' in action) || !action.proposalId || p.id === action.proposalId));
+
+  switch (action.type) {
+    case 'reply': {
+      if (!body) return refuse('invalid', 'The reply is empty.');
+      if (action.seen !== undefined) {
+        const seenAt = thread.messages.findIndex((m) => m.id === action.seen);
+        const newer = thread.messages.slice(seenAt + 1).filter((m) => m.kind === 'reply');
+        if (newer.length) return refuse('conflict', `${newer.length === 1 ? 'A message' : `${newer.length} messages`} arrived since you read this ticket.`, newer);
+      }
+      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence)) {
+        return planChange(thread, {
+          type: 'propose', body, reasons: action.reasons ?? [], sources: action.sources, doubt: action.doubt,
+          confidence: action.confidence ?? 0, edits: action.edits,
+        }, actor, policy, now);
+      }
+      const message: DeskMessage = { id: newId(), ticketId: ticket.id, at, from: actor, kind: 'reply', body };
+      const edits: Edits = { ...action.edits };
+      if (edits.status === undefined && (ticket.status === 'open' || ticket.status === 'on_hold')) edits.status = 'pending';
+      if (edits.assignee === undefined && !ticket.assignee && actor.kind === 'person') edits.assignee = actor;
+      const done = applyEdits(thread, edits, event);
+      if (done.error) return refuse('invalid', done.error);
+      return change({
+        message,
+        events: [event({ type: 'reply', messageId: message.id }), ...done.events],
+        proposals: thread.proposals.filter((p) => p.state === 'waiting')
+          .map((p): Proposal => ({ ...p, state: 'replaced', decidedBy: actor, decidedAt: at })),
+        patch: { ...done.patch, claim: null, handoff: null },
+      });
+    }
+
+    case 'note': {
+      if (!body) return refuse('invalid', 'The note is empty.');
+      const message: DeskMessage = { id: newId(), ticketId: ticket.id, at, from: actor, kind: 'note', body };
+      return change({ message, events: [event({ type: 'note', messageId: message.id })] });
+    }
+
+    case 'set': {
+      const done = applyEdits(thread, action, event, action.why?.trim() || undefined);
+      if (done.error) return refuse('invalid', done.error);
+      if (!done.events.length) return { ok: true, did: 'set', ticket, events: [] };
+      if ((action.assignee?.kind === 'person' || done.patch.status === 'solved' || done.patch.status === 'closed') && ticket.handoff) done.patch.handoff = null;
+      return change(done);
+    }
+
+    case 'propose': {
+      if (!body) return refuse('invalid', 'The draft is empty.');
+      if (!(action.confidence >= 0 && action.confidence <= 1)) return refuse('invalid', 'Confidence is a number from 0 to 1.');
+      const checked = applyEdits(thread, action.edits, event);
+      if (checked.error) return refuse('invalid', checked.error);
+      const proposal: Proposal = {
+        id: newId(), ticketId: ticket.id, at, actor, body, state: 'waiting', confidence: action.confidence,
+        reasons: (action.reasons ?? []).map((r) => r.trim()).filter(Boolean), sources: action.sources ?? [],
+        ...(action.doubt?.trim() ? { doubt: action.doubt.trim() } : {}),
+        ...(action.edits ? { edits: action.edits } : {}),
+      };
+      return change({
+        events: [event({ type: 'propose', proposalId: proposal.id })],
+        proposals: [
+          ...thread.proposals.filter((p) => p.state === 'waiting').map((p): Proposal => ({ ...p, state: 'replaced', decidedBy: actor, decidedAt: at })),
+          proposal,
+        ],
+        patch: { claim: null, handoff: null },
+      });
+    }
+
+    case 'approve': {
+      if (actor.kind === 'agent') return refuse('invalid', 'A person has to approve this.');
+      if (!waiting) return refuse('conflict', 'This draft is no longer waiting: somebody has decided already.');
+      const text = body || waiting.body;
+      const edited = text !== waiting.body;
+      const message: DeskMessage = {
+        id: newId(), ticketId: ticket.id, at, from: waiting.actor, kind: 'reply', body: text, approvedBy: actor.name,
+      };
+      const edits: Edits = { ...waiting.edits, ...action.edits };
+      if (edits.status === undefined && ticket.status === 'open') edits.status = 'pending';
+      const done = applyEdits(thread, edits, event);
+      if (done.error) return refuse('invalid', done.error);
+      return change({
+        needsWaiting: waiting.id,
+        message,
+        events: [event({ type: 'approve', proposalId: waiting.id, messageId: message.id, ...(edited ? { to: 'edited' } : {}) }), ...done.events],
+        proposals: [{ ...waiting, state: 'sent', decidedBy: actor, decidedAt: at, ...(edited ? { sentBody: text } : {}) }],
+        patch: { ...done.patch, claim: null, handoff: null },
+      });
+    }
+
+    case 'reject': {
+      if (!waiting) return refuse('conflict', 'This draft is no longer waiting: somebody has decided already.');
+      const why = action.why?.trim() || undefined;
+      return change({
+        needsWaiting: waiting.id,
+        events: [event({ type: 'reject', proposalId: waiting.id, why })],
+        proposals: [{ ...waiting, state: 'rejected', decidedBy: actor, decidedAt: at, ...(why ? { rejectedBecause: why } : {}) }],
+      });
+    }
+
+    case 'claim': {
+      const held = liveClaim(ticket.claim, now);
+      if (held && !samePerson(held.actor, actor)) return refuse('conflict', `${held.actor.name} is working on this ticket.`);
+      const minutes = Math.min(Math.max(action.minutes ?? CLAIM_MINUTES, 1), 60);
+      return change({
+        events: held ? [] : [event({ type: 'claim' })],
+        patch: { claim: { actor, until: new Date(now.getTime() + minutes * 60_000).toISOString() } },
+      });
+    }
+
+    case 'release':
+      if (!ticket.claim || !samePerson(ticket.claim.actor, actor)) return { ok: true, did: 'release', ticket, events: [] };
+      return change({ events: [event({ type: 'release' })], patch: { claim: null } });
+
+    case 'handoff': {
+      const why = action.why?.trim();
+      if (!why) return refuse('invalid', 'Say why a person has to take over.');
+      return change({
+        events: [event({ type: 'handoff', why })],
+        proposals: thread.proposals.filter((p) => p.state === 'waiting' && samePerson(p.actor, actor))
+          .map((p): Proposal => ({ ...p, state: 'replaced', decidedBy: actor, decidedAt: at })),
+        patch: { handoff: { actor, why, at }, claim: null, ...(ticket.assignee?.kind === 'agent' ? { assignee: null } : {}) },
+      });
+    }
+
+    case 'undo': {
+      const undone = new Set(thread.events.flatMap((e) => (e.undoes ? [e.undoes] : [])));
+      const reversible = new Set(['status', 'priority', 'assign', 'tags']);
+      const target = action.eventId
+        ? thread.events.find((e) => e.id === action.eventId)
+        : [...thread.events].reverse().find((e) => reversible.has(e.type) && !undone.has(e.id) && samePerson(e.actor, actor) && !e.undoes);
+      if (!target) return refuse('invalid', 'There is nothing to undo.');
+      if (!reversible.has(target.type)) return refuse('invalid', 'Only status, priority, assignee and tags can be taken back. A sent reply stays sent.');
+      if (undone.has(target.id)) return refuse('conflict', 'That was taken back already.');
+      const list = (s?: string | null) => (s ? s.split(', ') : []);
+      const back: Edits =
+        target.type === 'status' ? { status: target.from as Edits['status'] }
+          : target.type === 'priority' ? { priority: target.from as Edits['priority'] }
+            : target.type === 'tags' ? { addTags: list(target.from), removeTags: list(target.to) }
+              : { assignee: target.was ?? null };
+      const done = applyEdits(thread, back, event);
+      if (done.error) return refuse('invalid', done.error);
+      return change({ ...done, events: done.events.map((e) => ({ ...e, undoes: target.id })) });
+    }
+  }
+}
+
+/** The customer writes on an existing ticket: it is ours to answer again. */
+export function planReceived({ ticket }: DeskThread, body: string, at: Date): Change {
+  const when = at.toISOString();
+  const from: Actor = { kind: 'customer', name: ticket.requester.name, ...(ticket.requester.id ? { id: ticket.requester.id } : {}) };
+  const message: DeskMessage = { id: newId(), ticketId: ticket.id, at: when, from, kind: 'reply', body: body.trim() };
+  const events: DeskEvent[] = [{ id: newId(), ticketId: ticket.id, at: when, actor: from, type: 'reply', messageId: message.id }];
+  if (ticket.status === 'open') return { id: newId(), ticketId: ticket.id, at: when, message, events };
+  events.push({
+    id: newId(), ticketId: ticket.id, at: when, actor: { kind: 'system', name: 'CLIaaS' },
+    type: 'status', from: ticket.status, to: 'open', why: 'The customer wrote again.',
+  });
+  return { id: newId(), ticketId: ticket.id, at: when, message, events, patch: { status: 'open' } };
+}

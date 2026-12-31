@@ -11,6 +11,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { SAMPLE_HEADER, isSampleId } from './desk/sample-id';
 
 export type Role = 'owner' | 'admin' | 'agent' | 'light_agent' | 'collaborator' | 'viewer';
 
@@ -50,6 +51,11 @@ export const ROLE_HIERARCHY: Record<Role, number> = {
  * When x-auth-type is 'api-key', validates the bearer token via api-keys service.
  */
 export async function getAuthUser(request: Request): Promise<AuthUser | null> {
+  const sample = request.headers.get(SAMPLE_HEADER);
+  if (isSampleId(sample)) {
+    return { id: `sample-${sample}`, email: 'you@sample.example', name: 'You', role: 'agent', workspaceId: `sample-${sample}`, authType: 'session' };
+  }
+
   if (!process.env.DATABASE_URL) {
     return DEMO_USER;
   }

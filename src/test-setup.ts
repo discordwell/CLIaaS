@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom/vitest';
-import { vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { afterAll, vi } from 'vitest';
 
 // ── Global audio suppression ────────────────────────────────────────────
 // Prevent ANY test from accidentally playing real audio through speakers.
@@ -51,3 +54,10 @@ vi.stubGlobal('AudioContext', class SilentAudioContext {
     return Promise.resolve({ numberOfChannels: 1, length: 1024, sampleRate: 22050, duration: 1024 / 22050, getChannelData: () => buf });
   }
 });
+
+// A desk without a database lives in ~/.cliaas/data. Tests get a folder of their own.
+if (!process.env.CLIAAS_DATA_DIR) {
+  const folder = mkdtempSync(join(tmpdir(), 'cliaas-test-'));
+  process.env.CLIAAS_DATA_DIR = folder;
+  afterAll(() => rmSync(folder, { recursive: true, force: true }));
+}

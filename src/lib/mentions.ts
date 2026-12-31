@@ -80,3 +80,26 @@ export async function resolveMentions(
     return [];
   }
 }
+
+/** Tell teammates that a stored message names them: by @name in the text or picked by hand. */
+export async function notifyMentioned(params: {
+  messageId: string;
+  ticketId: string;
+  body: string;
+  userIds?: string[];
+  user: { name?: string; email: string; workspaceId: string };
+}): Promise<void> {
+  if (!process.env.DATABASE_URL || !params.userIds?.length) return;
+  const { messageId, ticketId, body, user } = params;
+  try {
+    const { dispatchMentionNotifications } = await import('./notifications');
+    const named = await resolveMentions(extractMentions(body), user.workspaceId);
+    await dispatchMentionNotifications({
+      messageId, ticketId, workspaceId: user.workspaceId,
+      mentionedUserIds: [...new Set([...params.userIds, ...named.map((u) => u.id)])],
+      authorName: user.name ?? user.email, notePreview: body.trim().slice(0, 200),
+    });
+  } catch {
+    // The message is stored; a missed notification must not look like a failed reply.
+  }
+}

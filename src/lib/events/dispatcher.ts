@@ -268,7 +268,9 @@ export function dispatch(
 
     // 7. AI resolution queue (only for eligible events, with quota check; skip internal notes)
     Promise.resolve().then(async () => {
-      if (AI_RESOLUTION_EVENTS.has(event) && data.ticketId && !data.isNote && data.visibility !== 'internal') {
+      // What we wrote ourselves needs no answer from the AI.
+      const ours = data.authorType !== undefined && data.authorType !== 'customer';
+      if (AI_RESOLUTION_EVENTS.has(event) && data.ticketId && !data.isNote && data.visibility !== 'internal' && !ours) {
         // Check AI call quota before enqueueing
         if (data.tenantId) {
           const { checkQuota, incrementUsage } = await import('../billing/usage');

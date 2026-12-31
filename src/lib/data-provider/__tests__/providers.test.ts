@@ -79,6 +79,7 @@ describe('DataProvider', () => {
     });
 
     it('loads messages from JSONL', async () => {
+      writeJsonl('tickets.jsonl', ['t1', 't2'].map((id) => ({ id, externalId: id, subject: id, status: 'open', priority: 'normal', requester: 'alice', tags: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' })));
       writeJsonl('messages.jsonl', [
         { id: 'm1', ticketId: 't1', author: 'alice', body: 'Hello', type: 'reply', createdAt: '2026-01-01T00:00:00Z' },
         { id: 'm2', ticketId: 't2', author: 'bob', body: 'Hi', type: 'note', createdAt: '2026-01-01T00:00:00Z' },
@@ -95,6 +96,7 @@ describe('DataProvider', () => {
     });
 
     it('loads KB articles from JSONL', async () => {
+      writeJsonl('tickets.jsonl', []);
       writeJsonl('kb_articles.jsonl', [
         { id: 'kb1', title: 'Reset password', body: 'Go to settings...', categoryPath: ['Account'] },
       ]);
@@ -119,16 +121,21 @@ describe('DataProvider', () => {
     it('reports correct capabilities', () => {
       const provider = new JsonlProvider();
       expect(provider.capabilities.mode).toBe('local');
-      expect(provider.capabilities.supportsWrite).toBe(false);
+      expect(provider.capabilities.supportsWrite).toBe(true);
       expect(provider.capabilities.supportsSync).toBe(false);
     });
 
-    it('throws on write operations', async () => {
-      const provider = new JsonlProvider();
-      await expect(provider.createTicket({ subject: 'test' })).rejects.toThrow('Write operations require a database');
-      await expect(provider.updateTicket('t1', { status: 'closed' })).rejects.toThrow('Write operations require a database');
-      await expect(provider.createMessage({ ticketId: 't1', body: 'hi' })).rejects.toThrow('Write operations require a database');
-      await expect(provider.createKBArticle({ title: 'test', body: 'body' })).rejects.toThrow('Write operations require a database');
+    it('keeps what was written, and another reader sees it', async () => {
+      writeJsonl('tickets.jsonl', []);
+      const provider = new JsonlProvider(TEST_DIR);
+      const { id } = await provider.createTicket({ subject: 'Printer', description: 'It smokes.', requester: 'kim@shop.example' });
+      await provider.createMessage({ ticketId: id, body: 'Unplug it.' });
+      await provider.updateTicket(id, { status: 'solved', addTags: ['hardware'] });
+
+      const { FileStore, localDesk } = await import('@/lib/desk/file-store');
+      const other = await new FileStore(() => localDesk(TEST_DIR)).thread(id);
+      expect(other?.ticket).toMatchObject({ subject: 'Printer', status: 'solved', tags: ['hardware'], lastFrom: 'us' });
+      expect(other?.messages.map((m) => m.body)).toEqual(['It smokes.', 'Unplug it.']);
     });
 
     it('auto-discovers all connector subdirectories under exports', async () => {

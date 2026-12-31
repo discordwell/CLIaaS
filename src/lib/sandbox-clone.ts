@@ -6,6 +6,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'fs';
 import { join, basename } from 'path';
+import { dataDir } from './desk/paths';
 
 // ---- Types ----
 
@@ -46,14 +47,14 @@ const FILE_CATEGORIES: Record<string, string[]> = {
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
 export function getSourceDir(): string {
-  return process.env.CLIAAS_DATA_DIR || '/tmp/cliaas-demo';
+  return dataDir();
 }
 
 export function getSandboxDir(sandboxId: string): string {
   if (!SAFE_ID_RE.test(sandboxId)) {
     throw new Error(`Invalid sandbox ID: ${sandboxId}`);
   }
-  const baseDir = process.env.CLIAAS_DATA_DIR || '/tmp/cliaas-demo';
+  const baseDir = dataDir();
   const resolved = join(baseDir, 'sandboxes', sandboxId);
   // Extra safety: verify the resolved path stays within sandboxes dir
   if (basename(resolved) !== sandboxId) {

@@ -1,15 +1,12 @@
 /**
  * Shared JSONL file persistence helpers.
  * Used by in-memory stores to survive server restarts.
- * Files are stored in /tmp/cliaas-demo/ (same dir as the demo export data).
+ * Files are stored in the desk's data folder (lib/desk/paths).
  */
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
-
-function getStoreDir(): string {
-  return process.env.CLIAAS_DATA_DIR || '/tmp/cliaas-demo';
-}
+import { dataDir as getStoreDir } from './desk/paths';
 
 function ensureDir(): void {
   const dir = getStoreDir();

@@ -1,0 +1,263 @@
+/**
+ * The desk: tickets as a team of people and agents works on them.
+ *
+ * Every change is one `Change` on one ticket. The file store appends it as one
+ * line, the database store writes it in one transaction. Web, CLI and MCP all
+ * go through `Desk` (desk.ts), so an answer means the same thing everywhere.
+ */
+
+export type Status = 'open' | 'pending' | 'on_hold' | 'solved' | 'closed';
+export type Priority = 'low' | 'normal' | 'high' | 'urgent';
+
+export const STATUSES: readonly Status[] = ['open', 'pending', 'on_hold', 'solved', 'closed'];
+export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'normal', 'low'];
+
+/** Who did something. An `agent` is software that works tickets; a `person` is a teammate. */
+export interface Actor {
+  kind: 'person' | 'agent' | 'customer' | 'rule' | 'system';
+  name: string;
+  id?: string;
+}
+
+export interface Requester {
+  id?: string;
+  name: string;
+  email?: string;
+  company?: string;
+  plan?: string;
+}
+
+/** Somebody has this ticket in hand right now. Runs out by itself. */
+export interface Claim {
+  actor: Actor;
+  until: string;
+}
+
+/** An agent stopped and says why a person has to take over. */
+export interface Handoff {
+  actor: Actor;
+  why: string;
+  at: string;
+}
+
+export interface Source {
+  id: string;
+  title: string;
+  /** The sentence the answer rests on. */
+  quote?: string;
+}
+
+/** Side changes that go out together with a reply. */
+export interface Edits {
+  status?: Status;
+  priority?: Priority;
+  assignee?: Actor | null;
+  addTags?: string[];
+  removeTags?: string[];
+}
+
+/** A reply an agent wrote and a person has to decide on. */
+export interface Proposal {
+  id: string;
+  ticketId: string;
+  at: string;
+  actor: Actor;
+  body: string;
+  /** Why this answer: short facts the agent found, one per entry. */
+  reasons: string[];
+  sources: Source[];
+  /** What the agent could not make sure of. */
+  doubt?: string;
+  /** 0 to 1. */
+  confidence: number;
+  edits?: Edits;
+  state: 'waiting' | 'sent' | 'rejected' | 'replaced';
+  decidedBy?: Actor;
+  decidedAt?: string;
+  /** What was really sent, when the person changed the text. */
+  sentBody?: string;
+  rejectedBecause?: string;
+}
+
+export interface DeskMessage {
+  id: string;
+  ticketId: string;
+  at: string;
+  from: Actor;
+  kind: 'reply' | 'note' | 'system';
+  body: string;
+  /** Set when an agent wrote it and a person released it. */
+  approvedBy?: string;
+}
+
+export type EventType =
+  | 'created' | 'reply' | 'note'
+  | 'status' | 'priority' | 'assign' | 'tags'
+  | 'propose' | 'approve' | 'reject'
+  | 'claim' | 'release' | 'handoff'
+  | 'delivery_failed' | 'undo';
+
+/** One line of a ticket's history: who, what, and why. */
+export interface DeskEvent {
+  id: string;
+  ticketId: string;
+  at: string;
+  actor: Actor;
+  type: EventType;
+  from?: string | null;
+  to?: string | null;
+  /** On `assign`: who had it before, so that undo gives it back to exactly them. */
+  was?: Actor | null;
+  why?: string;
+  messageId?: string;
+  proposalId?: string;
+  /** Event this one took back. */
+  undoes?: string;
+}
+
+/** What the list shows. Small on purpose: ten thousand of these go to the browser. */
+export interface DeskRow {
+  id: string;
+  number: string;
+  subject: string;
+  status: Status;
+  priority: Priority;
+  assignee: Actor | null;
+  requester: Requester;
+  tags: string[];
+  /** Helpdesk it was imported from; null when it began here. */
+  source: string | null;
+  channel: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Last message that the customer can see. */
+  lastAt: string;
+  lastFrom: 'customer' | 'us' | null;
+  snippet: string;
+  messages: number;
+  proposal: { id: string; confidence: number; actor: Actor } | null;
+  claim: Claim | null;
+  handoff: Handoff | null;
+}
+
+export interface DeskThread {
+  ticket: DeskRow;
+  messages: DeskMessage[];
+  events: DeskEvent[];
+  /** Newest first. */
+  proposals: Proposal[];
+  /** Other tickets of the same requester, newest first. */
+  others: Array<Pick<DeskRow, 'id' | 'number' | 'subject' | 'status' | 'createdAt'>>;
+  /** Where a reply would go. Filled by `Desk`, so that nobody mails a customer by surprise. */
+  sends?: Pick<Delivery, 'via' | 'to'>;
+}
+
+/** One step on one ticket. Applied completely or not at all. */
+export interface Change {
+  id: string;
+  ticketId: string;
+  at: string;
+  events: DeskEvent[];
+  message?: DeskMessage;
+  /** New or changed proposals, whole. */
+  proposals?: Proposal[];
+  patch?: {
+    status?: Status;
+    priority?: Priority;
+    assignee?: Actor | null;
+    tags?: string[];
+    claim?: Claim | null;
+    handoff?: Handoff | null;
+  };
+  /** Holds only while this proposal is still waiting: two approvals send one reply. */
+  needsWaiting?: string;
+}
+
+export type Action =
+  | { type: 'reply'; body: string; edits?: Edits; seen?: string; confidence?: number; reasons?: string[]; sources?: Source[]; doubt?: string }
+  | { type: 'note'; body: string }
+  | ({ type: 'set'; why?: string } & Edits)
+  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits }
+  | { type: 'approve'; proposalId?: string; body?: string; edits?: Edits }
+  | { type: 'reject'; proposalId?: string; why?: string }
+  | { type: 'claim'; minutes?: number }
+  | { type: 'release' }
+  | { type: 'handoff'; why: string }
+  | { type: 'undo'; eventId?: string };
+
+/** Where a reply went after it was stored. */
+export interface Delivery {
+  /** `here`: stored in CLIaaS only, nothing is connected that could carry it further. */
+  via: 'email' | 'helpdesk' | 'here';
+  ok: boolean;
+  to?: string;
+  error?: string;
+}
+
+export type ActResult =
+  | {
+      ok: true;
+      /** What happened, which is not always what was asked: an agent's reply may wait for approval. */
+      did: Action['type'];
+      ticket: DeskRow;
+      events: DeskEvent[];
+      message?: DeskMessage;
+      proposal?: Proposal;
+      delivery?: Delivery;
+    }
+  | {
+      ok: false;
+      code: 'not_found' | 'invalid' | 'conflict';
+      error: string;
+      /** On a conflict: what arrived in the meantime. */
+      newer?: DeskMessage[];
+    };
+
+export interface NewTicket {
+  subject: string;
+  body: string;
+  requester: { name?: string; email?: string };
+  priority?: Priority;
+  tags?: string[];
+  channel?: string;
+  assignee?: Actor | null;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+}
+
+/** May agents send by themselves? */
+export interface Policy {
+  mode: 'propose' | 'send';
+  /** With `send`: below this an agent's reply waits for a person. */
+  minConfidence: number;
+}
+
+export interface Changes {
+  /** Give it back on the next call. */
+  cursor: string;
+  rows: DeskRow[];
+  /** The whole list changed (an import ran): load it again. */
+  reset?: boolean;
+}
+
+export interface DeskStore {
+  readonly kind: 'files' | 'database';
+  rows(): Promise<DeskRow[]>;
+  /** By id or by number. */
+  thread(ref: string): Promise<DeskThread | null>;
+  /** Reads the ticket, lets `plan` decide, writes the change; nothing can come in between. */
+  transact(ref: string, plan: (thread: DeskThread) => Change | ActResult): Promise<ActResult | { change: Change; thread: DeskThread }>;
+  create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread>;
+  /** The customer writes on an existing ticket. */
+  receive(ref: string, body: string, at: Date): Promise<DeskThread | null>;
+  people(): Promise<Actor[]>;
+  articles(): Promise<Article[]>;
+  policy(): Promise<Policy>;
+  setPolicy(policy: Policy): Promise<void>;
+  changes(cursor: string | null): Promise<Changes>;
+}

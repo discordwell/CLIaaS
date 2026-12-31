@@ -1,0 +1,51 @@
+import type { NextRequest } from 'next/server';
+import { withDesk } from '@/lib/desk/http';
+
+export const dynamic = 'force-dynamic';
+
+const LOOK_EVERY_MS = 1_000;
+
+/**
+ * Live changes, also those made by other processes (CLI, MCP server, sync).
+ * Each event is a `Changes`; its cursor is the event id, so a browser that
+ * reconnects goes on where it was.
+ */
+export async function GET(request: NextRequest) {
+  return withDesk(request, 'tickets:view', async (desk) => {
+    let cursor = request.headers.get('last-event-id') ?? request.nextUrl.searchParams.get('cursor');
+    const encoder = new TextEncoder();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let quiet = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const stop = () => {
+          clearTimeout(timer);
+          try { controller.close(); } catch { /* closed already */ }
+        };
+        request.signal.addEventListener('abort', stop);
+        const look = async () => {
+          try {
+            const next = await desk.changes(cursor);
+            if (request.signal.aborted) return;
+            if (next.rows.length || next.reset || cursor === null) {
+              controller.enqueue(encoder.encode(`id: ${next.cursor}\ndata: ${JSON.stringify(next)}\n\n`));
+              quiet = 0;
+            } else if (++quiet % 20 === 0) {
+              controller.enqueue(encoder.encode(': still here\n\n'));
+            }
+            cursor = next.cursor;
+            timer = setTimeout(look, LOOK_EVERY_MS);
+          } catch {
+            stop();
+          }
+        };
+        controller.enqueue(encoder.encode('retry: 2000\n\n'));
+        void look();
+      },
+      cancel() {
+        clearTimeout(timer);
+      },
+    });
+    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' } });
+  });
+}

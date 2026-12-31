@@ -7,6 +7,7 @@ import {
   varchar,
   integer,
   bigint,
+  bigserial,
   boolean,
   numeric,
   jsonb,
@@ -365,8 +366,16 @@ export const tickets = pgTable(
     closedAt: timestamp('closed_at', { withTimezone: true }),
     mergedIntoTicketId: uuid('merged_into_ticket_id'),
     splitFromTicketId: uuid('split_from_ticket_id'),
+    /** Short number people say to each other. Imported tickets keep the number they came with. */
+    number: integer('number'),
+    /** An agent has it. Agents have no user row; `assignee_id` is null then. */
+    agentAssignee: text('agent_assignee'),
+    /** Who has it in hand, and an agent's request for a person: see Claim and Handoff in lib/desk/types. */
+    claim: jsonb('claim'),
+    handoff: jsonb('handoff'),
   },
   table => ({
+    ticketsWorkspaceUpdatedIdx: index('tickets_workspace_updated_idx').on(table.workspaceId, table.updatedAt),
     ticketsWorkspaceStatusIdx: index('tickets_workspace_status_idx').on(
       table.workspaceId,
       table.status,
@@ -411,6 +420,10 @@ export const messages = pgTable(
     workspaceId: uuid('workspace_id').references(() => workspaces.id),
     authorType: messageAuthorEnum('author_type').notNull().default('customer'),
     authorId: uuid('author_id'),
+    /** Name of an agent, which has no user row. */
+    authorName: text('author_name'),
+    /** The person who released what an agent wrote. */
+    approvedBy: text('approved_by'),
     body: text('body').notNull(),
     bodyHtml: text('body_html'),
     bodyRedacted: text('body_redacted'),
@@ -1282,6 +1295,27 @@ export const ticketEvents = pgTable(
       table.ticketId,
       table.createdAt,
     ),
+  }),
+);
+
+// ---- Desk: what happened on a ticket, by whom, and why (lib/desk) ----
+
+export const deskEvents = pgTable(
+  'desk_events',
+  {
+    seq: bigserial('seq', { mode: 'number' }).primaryKey(),
+    id: uuid('id').notNull(),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id),
+    ticketId: uuid('ticket_id').notNull().references(() => tickets.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    actor: jsonb('actor').notNull(),
+    /** from, to, was, why, messageId, proposalId, undoes: see DeskEvent. */
+    detail: jsonb('detail').notNull().default({}),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  table => ({
+    deskEventsTicketIdx: index('desk_events_ticket_idx').on(table.ticketId, table.seq),
+    deskEventsWorkspaceIdx: index('desk_events_workspace_idx').on(table.workspaceId, table.seq),
   }),
 );
 

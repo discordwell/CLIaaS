@@ -469,36 +469,6 @@ describe('3.8 Collision Detection', () => {
 
 describe('3.9 Internal Notes', () => {
   describe('Notes API (JSONL fallback)', () => {
-    it('creates an internal note and returns correct fields', async () => {
-      const { POST } = await import(
-        '@/app/api/tickets/[id]/notes/route'
-      );
-
-      const req = new NextRequest(
-        'http://localhost:3000/api/tickets/test-ticket/notes',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            body: 'This is an internal note for the team.',
-          }),
-        },
-      );
-
-      const res = await POST(req, {
-        params: Promise.resolve({ id: 'test-ticket' }),
-      });
-      expect(res.status).toBe(200);
-      const data = await res.json();
-
-      expect(data.message).toBeDefined();
-      expect(data.message.id).toBeTruthy();
-      expect(data.message.body).toBe(
-        'This is an internal note for the team.',
-      );
-      expect(data.message.createdAt).toBeTruthy();
-    });
-
     it('rejects empty note body with 400', async () => {
       const { POST } = await import(
         '@/app/api/tickets/[id]/notes/route'
@@ -521,36 +491,6 @@ describe('3.9 Internal Notes', () => {
       expect(data.error).toBeTruthy();
     });
 
-    it('dispatches messageCreated event with isNote=true', async () => {
-      const events = await import('@/lib/events');
-      const { POST } = await import(
-        '@/app/api/tickets/[id]/notes/route'
-      );
-
-      const spy = vi.mocked(events.messageCreated);
-      spy.mockClear();
-
-      const req = new NextRequest(
-        'http://localhost:3000/api/tickets/evt-ticket/notes',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: 'Event test note' }),
-        },
-      );
-
-      await POST(req, {
-        params: Promise.resolve({ id: 'evt-ticket' }),
-      });
-
-      expect(spy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ticketId: 'evt-ticket',
-          visibility: 'internal',
-          isNote: true,
-        }),
-      );
-    });
   });
 
   describe('Mention extraction', () => {

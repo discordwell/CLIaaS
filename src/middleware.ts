@@ -5,6 +5,7 @@ import { getSecurityHeaders } from '@/lib/security/headers';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
 import { createLogger } from '@/lib/logger';
 import { getJwtSecret, COOKIE_NAME } from '@/lib/auth';
+import { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from '@/lib/desk/sample-id';
 
 const logger = createLogger('middleware');
 
@@ -14,6 +15,7 @@ const PUBLIC_PATHS = [
   '/sign-up',
   '/docs',
   '/demo',
+  '/try',
   '/portal',
   '/api/health',
   '/api/metrics',
@@ -55,16 +57,29 @@ const PUBLIC_PATHS = [
   '/api/stripe/webhook',
 ];
 
+/**
+ * What a visitor of the sample desk may reach. Everything else belongs to real
+ * workspaces: the sample desk is a file of its own and must never touch them.
+ */
+const SAMPLE_PAGES = ['/tickets', '/customers', '/kb'];
+const SAMPLE_API = ['/api/desk'];
+
 const API_KEY_PREFIX = 'cliaas_';
-const API_KEY_RATE_LIMIT = { windowMs: 60_000, maxRequests: 120 };
+const API_KEY_RATE_LIMIT = { windowMs: 60_000, maxRequests: 600 };
+// Somebody at work opens a ticket every second. Pages that anybody can reach
+// (sign-in, portal, webhooks) keep the tight default.
+const WORK_RATE_LIMIT = { windowMs: 60_000, maxRequests: 900 };
 const MAX_REQUEST_BODY_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_ORIGINS = [
   process.env.NEXT_PUBLIC_BASE_URL || 'https://cliaas.com',
   'https://www.cliaas.com',
 ].filter(Boolean);
 
+const isUnder = (pathname: string, paths: string[]): boolean =>
+  paths.some(p => pathname === p || pathname.startsWith(p + '/'));
+
 function isPublic(pathname: string): boolean {
-  return PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(p + '/'));
+  return isUnder(pathname, PUBLIC_PATHS);
 }
 
 function isStaticAsset(pathname: string): boolean {
@@ -84,7 +99,7 @@ function applySecurityHeaders(response: NextResponse): void {
 }
 
 // Internal headers that must not be set by clients
-const INTERNAL_HEADERS = ['x-auth-type', 'x-user-id', 'x-workspace-id', 'x-user-role', 'x-user-email', 'x-tenant-id', 'x-user-permissions'];
+const INTERNAL_HEADERS = ['x-auth-type', 'x-user-id', 'x-workspace-id', 'x-user-role', 'x-user-email', 'x-tenant-id', 'x-user-permissions', SAMPLE_HEADER];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -179,6 +194,10 @@ export async function middleware(request: NextRequest) {
       rateLimitKey = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
         || request.headers.get('x-real-ip')
         || 'unknown';
+      if (!isPublic(pathname)) {
+        rateLimitKey = `work:${rateLimitKey}`;
+        rateLimitConfig = WORK_RATE_LIMIT;
+      }
     }
 
     const result = checkRateLimit(rateLimitKey, rateLimitConfig);
@@ -201,6 +220,23 @@ export async function middleware(request: NextRequest) {
   if (isPublic(pathname)) {
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     applyCors(response);
+    applySecurityHeaders(response);
+    return response;
+  }
+
+  // The sample desk: no account, and nothing else within reach
+  const sample = request.cookies.get(SAMPLE_COOKIE)?.value;
+  if (isSampleId(sample)) {
+    const api = pathname.startsWith('/api/');
+    if (!isUnder(pathname, api ? SAMPLE_API : SAMPLE_PAGES)) {
+      const response = api
+        ? NextResponse.json({ error: 'Not part of the sample desk.' }, { status: 403 })
+        : NextResponse.redirect(new URL('/tickets', request.url));
+      applySecurityHeaders(response);
+      return response;
+    }
+    requestHeaders.set(SAMPLE_HEADER, sample);
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
     applySecurityHeaders(response);
     return response;
   }

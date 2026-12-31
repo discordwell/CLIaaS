@@ -8,6 +8,8 @@ import { grooveCreateTicket } from '@cli/connectors/groove';
 import { ticketCreated } from '@/lib/events';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { requirePerm } from '@/lib/rbac';
+import { withDesk } from '@/lib/desk/http';
+import type { Priority } from '@/lib/desk/types';
 import { checkQuota, incrementUsage } from '@/lib/billing/usage';
 
 export async function POST(request: NextRequest) {
@@ -27,7 +29,7 @@ export async function POST(request: NextRequest) {
   }
 
   const parsed = await parseJsonBody<{
-    source: ConnectorName;
+    source?: ConnectorName;
     subject?: string;
     message: string;
     priority?: string;
@@ -36,10 +38,23 @@ export async function POST(request: NextRequest) {
   if ('error' in parsed) return parsed.error;
   const { source, subject, message, priority, to } = parsed.data;
 
+  // No other helpdesk named: the ticket begins here.
+  if (!source) {
+    if (!message?.trim()) return NextResponse.json({ error: 'message is required' }, { status: 400 });
+    return withDesk(request, 'tickets:create', async (desk) => {
+      const { ticket } = await desk.create({
+        subject: subject?.trim() || message.trim().split('\n', 1)[0].slice(0, 120), body: message, priority: priority as Priority | undefined,
+        requester: to?.includes('@') ? { email: to } : { name: to },
+      });
+      if (tenantId) void incrementUsage(tenantId, 'ticket').catch(() => {});
+      return NextResponse.json({ status: 'ok', id: ticket.id, number: ticket.number });
+    });
+  }
+
   const VALID_SOURCES = ['zendesk', 'helpcrunch', 'freshdesk', 'groove'];
 
-  if (!source || !message?.trim()) {
-    return NextResponse.json({ error: 'source and message are required' }, { status: 400 });
+  if (!message?.trim()) {
+    return NextResponse.json({ error: 'message is required' }, { status: 400 });
   }
   if (!VALID_SOURCES.includes(source)) {
     return NextResponse.json({ error: `Invalid source: ${source}` }, { status: 400 });

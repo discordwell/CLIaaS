@@ -21,7 +21,9 @@ fi
 # Source DATABASE_URL for drizzle-kit
 export $(grep -v '^#' .env.local | xargs)
 
-echo "Running migrations..."
+docker compose exec -T postgres psql -q -U cliaas -c "create extension if not exists vector"
+
+echo "Creating tables..."
 pnpm db:migrate
 
 echo "Seeding database..."

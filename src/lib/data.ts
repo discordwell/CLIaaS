@@ -11,6 +11,7 @@
 import { existsSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { getDataProvider } from '@/lib/data-provider/index';
+import { dataDir } from '@/lib/desk/paths';
 
 // Re-export canonical types from the DataProvider
 export type {
@@ -41,10 +42,8 @@ export interface TicketStats {
 // ---- Export dir helper (still needed by some web routes) ----
 
 export function findExportDir(): string | null {
-  // Check demo directory first
-  if (existsSync(join('/tmp/cliaas-demo', 'manifest.json'))) {
-    return '/tmp/cliaas-demo';
-  }
+  const home = dataDir();
+  if (existsSync(join(home, 'manifest.json'))) return home;
 
   // Auto-discover from ./exports/*/manifest.json
   const exportsRoot = './exports';

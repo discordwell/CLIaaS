@@ -1,148 +1,105 @@
 /**
- * JsonlProvider — reads JSONL export files. BYOC / demo backend.
- * Writes are not supported (throws).
+ * JsonlProvider: the older data interface on top of a desk kept in files.
+ * Tickets and messages come from the desk (so what happened there shows up),
+ * articles, customers and the rest straight from the export folders.
  */
 
-import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { Desk } from '../desk/desk';
+import { localDesk, type FileStore } from '../desk/file-store';
+import { openLocalStore } from '../desk/open';
+import { sampleFolder } from '../desk/sample';
+import type { Action, DeskMessage, DeskRow, Priority, Status } from '../desk/types';
 import type {
-  DataProvider,
-  ProviderCapabilities,
-  Ticket,
-  Message,
-  KBArticle,
-  Customer,
-  Organization,
-  RuleRecord,
-  CSATRating,
-  SurveyType,
-  SurveyResponse,
-  SurveyConfig,
-  SurveyResponseCreateParams,
-  SurveyConfigUpdateParams,
-  TicketCreateParams,
-  TicketUpdateParams,
-  MessageCreateParams,
-  KBArticleCreateParams,
-  TicketMergeParams,
-  TicketMergeResult,
-  TicketSplitParams,
-  TicketSplitResult,
-  TicketUnmergeParams,
-  MergeHistoryEntry,
+  CSATRating, Customer, DataProvider, KBArticle, KBArticleCreateParams, MergeHistoryEntry, Message, MessageCreateParams, Organization,
+  ProviderCapabilities, RuleRecord, SurveyConfig, SurveyConfigUpdateParams, SurveyResponse, SurveyResponseCreateParams, SurveyType,
+  Ticket, TicketCreateParams, TicketMergeParams, TicketMergeResult, TicketSource, TicketSplitParams, TicketSplitResult,
+  TicketUnmergeParams, TicketUpdateParams,
 } from './types';
 
-/** Auto-discover all export directories that contain a manifest.json. */
-function discoverExportDirs(): string[] {
-  const dirs: string[] = [];
-
-  // Check the demo directory
-  if (existsSync(join('/tmp/cliaas-demo', 'manifest.json'))) {
-    dirs.push('/tmp/cliaas-demo');
-  }
-
-  // Scan ./exports/* for any connector subdirectory with a manifest
-  const exportsRoot = './exports';
-  if (existsSync(exportsRoot)) {
-    try {
-      for (const entry of readdirSync(exportsRoot)) {
-        const subdir = join(exportsRoot, entry);
-        try {
-          if (statSync(subdir).isDirectory() && existsSync(join(subdir, 'manifest.json'))) {
-            dirs.push(subdir);
-          }
-        } catch {
-          // Skip unreadable entries
-        }
-      }
-    } catch {
-      // exports dir unreadable
-    }
-  }
-
-  // Check ./exports itself (legacy flat layout)
-  if (existsSync(join(exportsRoot, 'manifest.json'))) {
-    dirs.push(exportsRoot);
-  }
-
-  return dirs;
-}
-
-function readJsonl<T>(filePath: string): T[] {
-  if (!existsSync(filePath)) return [];
-  const results: T[] = [];
-  for (const line of readFileSync(filePath, 'utf-8').split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      results.push(JSON.parse(line) as T);
-    } catch {
-      // Skip malformed lines
-    }
-  }
-  return results;
-}
-
-function findAllExportDirs(overrideDir?: string): string[] {
-  if (overrideDir) {
-    return existsSync(join(overrideDir, 'manifest.json')) ? [overrideDir] : [];
-  }
-  return discoverExportDirs();
-}
-
-function loadAllFromDirs<T>(filename: string, overrideDir?: string): T[] {
-  const dirs = findAllExportDirs(overrideDir);
+function readFolders<T extends { id?: string }>(dirs: string[], filename: string): T[] {
   const seen = new Set<string>();
-  const results: T[] = [];
-
+  const items: T[] = [];
   for (const dir of dirs) {
-    for (const item of readJsonl<T & { id?: string }>(join(dir, filename))) {
-      const key = item.id ?? JSON.stringify(item);
-      if (!seen.has(key)) {
+    const path = join(dir, filename);
+    if (!existsSync(path)) continue;
+    for (const line of readFileSync(path, 'utf-8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const item = JSON.parse(line) as T;
+        const key = item.id ?? line;
+        if (seen.has(key)) continue;
         seen.add(key);
-        results.push(item);
+        items.push(item);
+      } catch {
+        // Skip malformed lines
       }
     }
   }
-  return results;
+  return items;
 }
+
+const toTicket = (r: DeskRow): Ticket => ({
+  id: r.id, externalId: r.number, source: (r.source ?? 'cliaas') as TicketSource, subject: r.subject, status: r.status, priority: r.priority,
+  ...(r.assignee ? { assignee: r.assignee.name } : {}),
+  requester: r.requester.email ?? r.requester.name, tags: r.tags, createdAt: r.createdAt, updatedAt: r.updatedAt,
+});
+
+const toMessage = (m: DeskMessage): Message => ({
+  id: m.id, ticketId: m.ticketId, author: m.from.name, body: m.body, type: m.kind,
+  visibility: m.kind === 'note' ? 'internal' : 'public', createdAt: m.at,
+});
+
+const needsDatabase = (what: string): never => {
+  throw new Error(`${what} needs a database. Set DATABASE_URL.`);
+};
 
 export class JsonlProvider implements DataProvider {
-  readonly capabilities: ProviderCapabilities = {
-    mode: 'local',
-    supportsWrite: false,
-    supportsSync: false,
-    supportsRag: false,
-  };
+  readonly capabilities: ProviderCapabilities = { mode: 'local', supportsWrite: true, supportsSync: false, supportsRag: false };
 
-  private dir?: string;
+  private readonly store: FileStore;
+  private readonly folders: () => string[];
 
-  constructor(dir?: string) {
-    this.dir = dir;
+  /** A folder, the store of a sample desk, or nothing for the desk of this machine. */
+  constructor(from?: string | FileStore) {
+    if (from && typeof from !== 'string') {
+      this.store = from;
+      this.folders = () => [sampleFolder()];
+    } else {
+      this.store = openLocalStore(from);
+      this.folders = () => localDesk(from).base;
+    }
+  }
+
+  private async act(ref: string, action: Action): Promise<string | undefined> {
+    const done = await new Desk(this.store, { me: { kind: 'person', name: 'You' }, sample: true }).act(ref, action);
+    if (!done.ok) throw new Error(done.error);
+    return done.message?.id;
   }
 
   async loadTickets(): Promise<Ticket[]> {
-    return loadAllFromDirs<Ticket>('tickets.jsonl', this.dir);
+    return (await this.store.rows()).map(toTicket);
   }
 
   async loadMessages(ticketId?: string): Promise<Message[]> {
-    const messages = loadAllFromDirs<Message>('messages.jsonl', this.dir);
-    return ticketId ? messages.filter(m => m.ticketId === ticketId) : messages;
+    return (await this.store.messages(ticketId)).map(toMessage);
   }
 
   async loadKBArticles(): Promise<KBArticle[]> {
-    return loadAllFromDirs<KBArticle>('kb_articles.jsonl', this.dir);
+    return readFolders<KBArticle>(this.folders(), 'kb_articles.jsonl');
   }
 
   async loadCustomers(): Promise<Customer[]> {
-    return loadAllFromDirs<Customer>('customers.jsonl', this.dir);
+    return readFolders<Customer>(this.folders(), 'customers.jsonl');
   }
 
   async loadOrganizations(): Promise<Organization[]> {
-    return loadAllFromDirs<Organization>('organizations.jsonl', this.dir);
+    return readFolders<Organization>(this.folders(), 'organizations.jsonl');
   }
 
   async loadRules(): Promise<RuleRecord[]> {
-    return loadAllFromDirs<RuleRecord>('rules.jsonl', this.dir);
+    return readFolders<RuleRecord>(this.folders(), 'rules.jsonl');
   }
 
   async loadCSATRatings(): Promise<CSATRating[]> {
@@ -158,39 +115,52 @@ export class JsonlProvider implements DataProvider {
   }
 
   async createSurveyResponse(_params: SurveyResponseCreateParams): Promise<{ id: string }> {
-    throw new Error('Write operations require a database. Configure mode: db or hybrid.');
+    return needsDatabase('A survey');
   }
 
   async updateSurveyConfig(_params: SurveyConfigUpdateParams): Promise<void> {
-    throw new Error('Write operations require a database. Configure mode: db or hybrid.');
+    return needsDatabase('A survey');
   }
 
-  async createTicket(_params: TicketCreateParams): Promise<{ id: string }> {
-    throw new Error('Write operations require a database. Configure mode: db or hybrid.');
+  async createTicket(params: TicketCreateParams): Promise<{ id: string }> {
+    const { ticket } = await this.store.create({
+      subject: params.subject, body: params.description || params.subject, priority: params.priority as Priority | undefined, tags: params.tags,
+      requester: params.requester?.includes('@') ? { email: params.requester } : { name: params.requester },
+    }, { kind: 'person', name: 'You' }, new Date());
+    return { id: ticket.id };
   }
 
-  async updateTicket(_ticketId: string, _params: TicketUpdateParams): Promise<void> {
-    throw new Error('Write operations require a database. Configure mode: db or hybrid.');
+  async updateTicket(ticketId: string, params: TicketUpdateParams): Promise<void> {
+    await this.act(ticketId, {
+      type: 'set', status: params.status as Status | undefined, priority: params.priority as Priority | undefined, addTags: params.addTags, removeTags: params.removeTags,
+      ...(params.assignee !== undefined ? { assignee: params.assignee ? { kind: 'person', name: params.assignee } : null } : {}),
+    });
   }
 
-  async createMessage(_params: MessageCreateParams): Promise<{ id: string }> {
-    throw new Error('Write operations require a database. Configure mode: db or hybrid.');
+  async createMessage(params: MessageCreateParams): Promise<{ id: string }> {
+    if (params.authorType === 'customer') {
+      const thread = await this.store.receive(params.ticketId, params.body, new Date());
+      if (!thread) throw new Error(`There is no ticket ${params.ticketId}.`);
+      return { id: thread.messages[thread.messages.length - 1].id };
+    }
+    const id = await this.act(params.ticketId, params.visibility === 'internal' ? { type: 'note', body: params.body } : { type: 'reply', body: params.body });
+    return { id: id! };
   }
 
   async createKBArticle(_params: KBArticleCreateParams): Promise<{ id: string }> {
-    throw new Error('Write operations require a database. Configure mode: db or hybrid.');
+    return needsDatabase('An article');
   }
 
   async mergeTickets(_params: TicketMergeParams): Promise<TicketMergeResult> {
-    throw new Error('Merge operations require a database. Configure mode: db or hybrid.');
+    return needsDatabase('Merging');
   }
 
   async splitTicket(_params: TicketSplitParams): Promise<TicketSplitResult> {
-    throw new Error('Split operations require a database. Configure mode: db or hybrid.');
+    return needsDatabase('Splitting');
   }
 
   async unmergeTicket(_params: TicketUnmergeParams): Promise<void> {
-    throw new Error('Unmerge operations require a database. Configure mode: db or hybrid.');
+    return needsDatabase('Merging');
   }
 
   async getMergeHistory(_ticketId: string): Promise<MergeHistoryEntry[]> {

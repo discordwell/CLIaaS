@@ -54,6 +54,12 @@ function authedReq(path: string, headers?: Record<string, string>): NextRequest 
   });
 }
 
+async function newTicket(): Promise<string> {
+  const { POST } = await import('@/app/api/tickets/create/route');
+  const res = await POST(jsonReq('/api/tickets/create', { subject: 'Printer', message: 'It smokes.', to: 'kim@shop.example' }));
+  return (await res.json()).id;
+}
+
 /** Sign an email into a portal auth cookie value (matches lib/portal/cookie.ts sign()) */
 function signPortalCookie(email: string): string {
   const encoded = Buffer.from(email).toString('base64url');
@@ -302,6 +308,7 @@ describe('Comprehensive API Feature Tests', () => {
       });
 
       it('returns ticket and messages array for valid id', async () => {
+        await newTicket();
         const { GET: listGET } = await import('@/app/api/tickets/route');
         const listRes = await listGET(getReq('/api/tickets', { limit: '1' }));
         const { tickets } = await listRes.json();
@@ -329,30 +336,20 @@ describe('Comprehensive API Feature Tests', () => {
 
       it('returns 400 for invalid status', async () => {
         const { PATCH } = await import('@/app/api/tickets/[id]/route');
-        const res = await PATCH(patchReq('/api/tickets/zd-1', { status: 'bogus' }), {
-          params: Promise.resolve({ id: 'zd-1' }),
-        });
+        const id = await newTicket();
+        const res = await PATCH(patchReq(`/api/tickets/${id}`, { status: 'bogus' }), { params: Promise.resolve({ id }) });
         expect(res.status).toBe(400);
-        expect((await res.json()).error).toMatch(/invalid status/i);
+        expect((await res.json()).error).toMatch(/status must be one of/i);
       });
 
       it('returns 400 for invalid priority', async () => {
         const { PATCH } = await import('@/app/api/tickets/[id]/route');
-        const res = await PATCH(patchReq('/api/tickets/zd-1', { priority: 'mega' }), {
-          params: Promise.resolve({ id: 'zd-1' }),
-        });
+        const id = await newTicket();
+        const res = await PATCH(patchReq(`/api/tickets/${id}`, { priority: 'mega' }), { params: Promise.resolve({ id }) });
         expect(res.status).toBe(400);
-        expect((await res.json()).error).toMatch(/invalid priority/i);
+        expect((await res.json()).error).toMatch(/priority must be one of/i);
       });
 
-      it('returns 400 when connector not configured', async () => {
-        const { PATCH } = await import('@/app/api/tickets/[id]/route');
-        const res = await PATCH(patchReq('/api/tickets/zd-999', { status: 'solved' }), {
-          params: Promise.resolve({ id: 'zd-999' }),
-        });
-        expect(res.status).toBe(400);
-        expect((await res.json()).error).toMatch(/not configured/i);
-      });
     });
 
     describe('GET /api/tickets/stats', () => {
@@ -372,12 +369,6 @@ describe('Comprehensive API Feature Tests', () => {
   // ═══════════════════════════════════════════════════════════════════
 
   describe('3. Ticket Create', () => {
-    it('returns 400 when source is missing', async () => {
-      const { POST } = await import('@/app/api/tickets/create/route');
-      const res = await POST(jsonReq('/api/tickets/create', { message: 'Help' }));
-      expect(res.status).toBe(400);
-    });
-
     it('returns 400 when message is missing', async () => {
       const { POST } = await import('@/app/api/tickets/create/route');
       const res = await POST(jsonReq('/api/tickets/create', { source: 'zendesk' }));
@@ -425,6 +416,24 @@ describe('Comprehensive API Feature Tests', () => {
   // ═══════════════════════════════════════════════════════════════════
 
   describe('4. Ticket Reply', () => {
+    // Used to be refused with "Cannot determine source from ticket ID": no ticket that began here could be answered.
+    it('answers a ticket that belongs to no other helpdesk', async () => {
+      const id = await newTicket();
+      const { POST } = await import('@/app/api/tickets/[id]/reply/route');
+      const res = await POST(jsonReq(`/api/tickets/${id}/reply`, { message: 'Hello' }), { params: Promise.resolve({ id }) });
+      expect(res.status).toBe(200);
+      const { GET } = await import('@/app/api/tickets/[id]/route');
+      const { messages, ticket } = await (await GET(getReq(`/api/tickets/${id}`), { params: Promise.resolve({ id }) })).json();
+      expect(messages.map((m: { body: string }) => m.body)).toEqual(['It smokes.', 'Hello']);
+      expect(ticket.status).toBe('pending');
+    });
+
+    it('returns 404 for a ticket that does not exist', async () => {
+      const { POST } = await import('@/app/api/tickets/[id]/reply/route');
+      const res = await POST(jsonReq('/api/tickets/nope/reply', { message: 'Hello' }), { params: Promise.resolve({ id: 'nope' }) });
+      expect(res.status).toBe(404);
+    });
+
     it('returns 400 when message body is missing', async () => {
       const { POST } = await import('@/app/api/tickets/[id]/reply/route');
       const res = await POST(jsonReq('/api/tickets/zd-1/reply', {}), {
@@ -450,36 +459,6 @@ describe('Comprehensive API Feature Tests', () => {
       expect(res.status).toBe(400);
     });
 
-    it('returns 400 for unknown source prefix', async () => {
-      const { POST } = await import('@/app/api/tickets/[id]/reply/route');
-      const res = await POST(
-        jsonReq('/api/tickets/xx-1/reply', { message: 'Hello' }),
-        { params: Promise.resolve({ id: 'xx-1' }) },
-      );
-      expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/cannot determine source/i);
-    });
-
-    it('returns 400 when connector not configured', async () => {
-      const { POST } = await import('@/app/api/tickets/[id]/reply/route');
-      const res = await POST(
-        jsonReq('/api/tickets/zd-999/reply', { message: 'Hello' }),
-        { params: Promise.resolve({ id: 'zd-999' }) },
-      );
-      expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/not configured/i);
-    });
-
-    it('returns 400 for invalid ticket ID format (non-numeric)', async () => {
-      // groove connector not configured, but tests source detection
-      const { POST } = await import('@/app/api/tickets/[id]/reply/route');
-      const res = await POST(
-        jsonReq('/api/tickets/gv-abc/reply', { message: 'Hello' }),
-        { params: Promise.resolve({ id: 'gv-abc' }) },
-      );
-      // Either 400 for not configured or 400 for invalid format
-      expect(res.status).toBe(400);
-    });
   });
 
   // ═══════════════════════════════════════════════════════════════════
@@ -2035,7 +2014,7 @@ describe('Comprehensive API Feature Tests', () => {
         const { getDataProvider } = await import('@/lib/data-provider/index');
         const provider = await getDataProvider();
         expect(provider.capabilities.mode).toBe('local');
-        expect(provider.capabilities.supportsWrite).toBe(false);
+        expect(provider.capabilities.supportsWrite).toBe(true);
       });
 
       it('returns fresh provider when dir is specified', async () => {
@@ -2062,20 +2041,12 @@ describe('Comprehensive API Feature Tests', () => {
         expect(messages).toHaveLength(0);
       });
 
-      it('throws on write operations', async () => {
-        const { JsonlProvider } = await import('@/lib/data-provider/jsonl-provider');
-        const provider = new JsonlProvider('/tmp/nonexistent-provider-dir');
-        await expect(
-          provider.createTicket({ subject: 'Test' }),
-        ).rejects.toThrow(/write operations/i);
-      });
-
       it('has correct capabilities', async () => {
         const { JsonlProvider } = await import('@/lib/data-provider/jsonl-provider');
         const provider = new JsonlProvider();
         expect(provider.capabilities).toEqual({
           mode: 'local',
-          supportsWrite: false,
+          supportsWrite: true,
           supportsSync: false,
           supportsRag: false,
         });

@@ -1,0 +1,430 @@
+/**
+ * A desk in plain files.
+ *
+ * Tickets, messages, customers and articles are read from export folders and
+ * are never rewritten. Everything that happens afterwards is one line in
+ * `desk.jsonl`. Several processes (web, CLI, MCP servers) share a desk: each
+ * reads the lines it has not seen, and a lock lets one of them write at a time.
+ */
+
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmdirSync, statSync } from 'fs';
+import { dirname, join } from 'path';
+import { applyChange, summarize, type TicketState } from './fold';
+import { liveClaim, newId, planReceived } from './plan';
+import { dataDir } from './paths';
+import type {
+  ActResult, Actor, Article, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
+} from './types';
+
+export const DEFAULT_POLICY: Policy = { mode: 'propose', minConfidence: 0.9 };
+
+type LogLine = (Change & { create?: DeskRow }) | { policy: Policy };
+
+export interface FileDesk {
+  /** Folders with tickets.jsonl and the rest. Read only. */
+  base: string[];
+  /** Changes land here. */
+  log: string;
+  /** Changes that belong to the base (the sample desk has a history). */
+  seedLog?: string;
+  /** Moves every date of the base: the sample desk always happens today. */
+  shiftMs?: number;
+}
+
+interface RawTicket {
+  id: string; externalId?: string; subject?: string; status?: string; priority?: string;
+  assignee?: string | null; requester?: string; tags?: string[]; source?: string | null; channel?: string;
+  createdAt?: string; updatedAt?: string; mergedIntoTicketId?: string;
+}
+interface RawMessage { id: string; ticketId: string; author?: string; body?: string; type?: string; createdAt?: string; approvedBy?: string }
+interface RawPerson { id: string; externalId?: string; name?: string; email?: string; orgId?: string; plan?: string }
+interface RawOrg { id: string; externalId?: string; name?: string }
+interface RawArticle { id: string; title?: string; body?: string; categoryPath?: string[] }
+
+const DATE_KEYS = new Set(['createdAt', 'updatedAt', 'at', 'until', 'decidedAt']);
+
+function readLines<T>(path: string, shiftMs = 0): T[] {
+  if (!existsSync(path)) return [];
+  const reviver = shiftMs
+    ? (key: string, value: unknown) =>
+        (DATE_KEYS.has(key) && typeof value === 'string' ? new Date(Date.parse(value) + shiftMs).toISOString() : value)
+    : undefined;
+  const items: T[] = [];
+  for (const line of readFileSync(path, 'utf-8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      items.push(JSON.parse(line, reviver) as T);
+    } catch {
+      // One broken line must not hide the other tickets.
+    }
+  }
+  return items;
+}
+
+const BASE_FILES = ['tickets.jsonl', 'messages.jsonl', 'customers.jsonl', 'organizations.jsonl', 'kb_articles.jsonl', 'team.jsonl'];
+
+const stamp = (path: string): string => {
+  try {
+    const s = statSync(path);
+    return `${s.mtimeMs}:${s.size}`;
+  } catch {
+    return '-';
+  }
+};
+
+/** The desk of this machine: the data folder, what was imported into it, and exports lying in ./exports. */
+export function localDesk(dir?: string): FileDesk {
+  const home = dir ?? dataDir();
+  const base = [home];
+  const subfolders = (root: string) => {
+    try {
+      return readdirSync(root).map((name) => join(root, name)).filter((p) => existsSync(join(p, 'tickets.jsonl')));
+    } catch {
+      return [];
+    }
+  };
+  base.push(...subfolders(join(home, 'imports')));
+  if (!dir) base.push('./exports', ...subfolders('./exports'));
+  return { base: base.filter((p) => existsSync(join(p, 'tickets.jsonl'))), log: join(home, 'desk.jsonl') };
+}
+
+function withLock<T>(target: string, run: () => T): T {
+  const lock = `${target}.lock`;
+  mkdirSync(dirname(target), { recursive: true });
+  const giveUp = Date.now() + 5_000;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      const age = (() => { try { return Date.now() - statSync(lock).mtimeMs; } catch { return 0; } })();
+      if (age > 4_000) {
+        // Its owner died: writing takes milliseconds.
+        try { rmdirSync(lock); } catch { /* somebody else cleaned up */ }
+        continue;
+      }
+      if (Date.now() > giveUp) throw new Error(`The desk is locked: ${lock}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4);
+    }
+  }
+  try {
+    return run();
+  } finally {
+    try { rmdirSync(lock); } catch { /* taken away as stale */ }
+  }
+}
+
+export class FileStore implements DeskStore {
+  readonly kind = 'files' as const;
+
+  private tickets = new Map<string, TicketState>();
+  private byNumber = new Map<string, string>();
+  private byRequester = new Map<string, string[]>();
+  private team = new Map<string, Actor>();
+  private kb: Article[] = [];
+  private currentPolicy: Policy = DEFAULT_POLICY;
+  private baseStamp = '';
+  private logOffset = 0;
+  private logRest = '';
+  /** Ticket of every applied line, in order: the feed for `changes`. */
+  private feed: string[] = [];
+  private refusedChanges = new Set<string>();
+  private epoch = '';
+  requesters: Requester[] = [];
+
+  constructor(private readonly locate: () => FileDesk) {}
+
+  // ---- reading ----
+
+  private refresh(): FileDesk {
+    const desk = this.locate();
+    const baseStamp = desk.base.flatMap((dir) => BASE_FILES.map((f) => stamp(join(dir, f)))).join('|') + desk.base.join('|');
+    let size = 0;
+    try { size = statSync(desk.log).size; } catch { /* nothing happened yet */ }
+    if (baseStamp !== this.baseStamp || size < this.logOffset) this.loadBase(desk, baseStamp);
+    if (size > this.logOffset) this.readLog(desk.log, size);
+    return desk;
+  }
+
+  private loadBase(desk: FileDesk, baseStamp: string): void {
+    this.tickets.clear();
+    this.byNumber.clear();
+    this.byRequester.clear();
+    this.team.clear();
+    this.kb = [];
+    this.requesters = [];
+    this.currentPolicy = DEFAULT_POLICY;
+    this.feed = [];
+    this.logOffset = 0;
+    this.logRest = '';
+    this.baseStamp = baseStamp;
+    this.epoch = newId().slice(0, 8);
+    for (const dir of desk.base) this.loadFolder(dir, desk.shiftMs ?? 0);
+    for (const state of this.tickets.values()) summarize(state);
+    if (desk.seedLog) for (const line of readLines<LogLine>(desk.seedLog, desk.shiftMs)) this.apply(line);
+  }
+
+  private loadFolder(dir: string, shiftMs: number): void {
+    const orgs = new Map<string, string>();
+    for (const o of readLines<RawOrg>(join(dir, 'organizations.jsonl'))) {
+      if (!o.name) continue;
+      orgs.set(o.id, o.name);
+      if (o.externalId) orgs.set(o.externalId, o.name);
+    }
+    const team = new Map<string, Actor>();
+    for (const p of readLines<RawPerson>(join(dir, 'team.jsonl'))) {
+      const actor: Actor = { kind: 'person', name: p.name || p.email || p.id, id: p.id };
+      for (const key of [p.id, p.externalId, p.email]) if (key) team.set(key, actor);
+      this.team.set(actor.id ?? actor.name, actor);
+    }
+    const customers = new Map<string, Requester>();
+    for (const c of readLines<RawPerson>(join(dir, 'customers.jsonl'))) {
+      const requester: Requester = {
+        id: c.id, name: c.name || c.email || c.id,
+        ...(c.email ? { email: c.email } : {}),
+        ...(c.orgId && orgs.get(c.orgId) ? { company: orgs.get(c.orgId) } : {}),
+        ...(c.plan ? { plan: c.plan } : {}),
+      };
+      for (const key of [c.id, c.externalId, c.email]) if (key) customers.set(key, requester);
+      this.requesters.push(requester);
+    }
+    for (const a of readLines<RawArticle>(join(dir, 'kb_articles.jsonl'))) {
+      this.kb.push({ id: a.id, title: a.title ?? '', body: a.body ?? '', category: a.categoryPath?.join(' / ') ?? '' });
+    }
+
+    const assignees = new Set<string>();
+    const requesterOf = new Map<string, string>();
+    for (const t of readLines<RawTicket>(join(dir, 'tickets.jsonl'), shiftMs)) {
+      if (!t.id || this.tickets.has(t.id) || t.mergedIntoTicketId) continue;
+      const createdAt = t.createdAt ?? new Date(0).toISOString();
+      const ref = t.requester ?? '';
+      requesterOf.set(t.id, ref);
+      if (t.assignee) assignees.add(t.assignee);
+      const known = t.assignee ? team.get(t.assignee) : undefined;
+      const assignee: Actor | null = t.assignee
+        ? known ?? { kind: 'person', name: customers.get(t.assignee)?.name ?? t.assignee, id: t.assignee }
+        : null;
+      if (assignee && !known) this.team.set(assignee.id ?? assignee.name, assignee);
+      const requester = customers.get(ref) ?? { name: ref || 'Unknown', ...(ref.includes('@') ? { email: ref } : {}) };
+      const row: DeskRow = {
+        id: t.id, number: t.externalId || t.id, subject: t.subject || '(no subject)',
+        status: (t.status as Status) ?? 'open', priority: (t.priority as Priority) ?? 'normal',
+        assignee, requester, tags: t.tags ?? [], source: t.source ?? null, channel: t.channel ?? 'email',
+        createdAt, updatedAt: t.updatedAt ?? createdAt,
+        lastAt: createdAt, lastFrom: null, snippet: '', messages: 0, proposal: null, claim: null, handoff: null,
+      };
+      this.add({ row, messages: [], events: [], proposals: [] });
+    }
+
+    for (const m of readLines<RawMessage>(join(dir, 'messages.jsonl'), shiftMs)) {
+      const state = this.tickets.get(m.ticketId);
+      if (!state) continue;
+      const author = m.author ?? '';
+      const from: Actor =
+        m.type === 'system' ? { kind: 'system', name: 'System' }
+          : author.startsWith('agent:') ? { kind: 'agent', name: author.slice(6) }
+            : author && author === requesterOf.get(m.ticketId) ? { kind: 'customer', name: state.row.requester.name, id: state.row.requester.id }
+              : team.get(author)
+                ?? (customers.has(author) && !assignees.has(author)
+                  ? { kind: 'customer', name: customers.get(author)!.name, id: customers.get(author)!.id }
+                  : { kind: 'person', name: customers.get(author)?.name ?? (author || 'Unknown'), id: author });
+      state.messages.push({
+        id: m.id, ticketId: m.ticketId, at: m.createdAt ?? state.row.createdAt, from,
+        kind: m.type === 'note' || m.type === 'system' ? m.type : 'reply', body: m.body ?? '',
+        ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
+      });
+    }
+    for (const state of this.tickets.values()) state.messages.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  }
+
+  private add(state: TicketState): void {
+    const { row } = state;
+    this.tickets.set(row.id, state);
+    if (!this.byNumber.has(row.number)) this.byNumber.set(row.number, row.id);
+    const key = row.requester.email ?? row.requester.id ?? row.requester.name;
+    const list = this.byRequester.get(key);
+    if (list) list.push(row.id);
+    else this.byRequester.set(key, [row.id]);
+  }
+
+  private readLog(path: string, size: number): void {
+    const fd = openSync(path, 'r');
+    const chunk = Buffer.alloc(size - this.logOffset);
+    try {
+      readSync(fd, chunk, 0, chunk.length, this.logOffset);
+    } finally {
+      closeSync(fd);
+    }
+    // Only whole lines count; a line that is still being written is read next time.
+    const end = chunk.lastIndexOf(10);
+    if (end < 0) return;
+    this.logOffset += end + 1;
+    for (const line of chunk.subarray(0, end).toString('utf-8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        this.apply(JSON.parse(line) as LogLine);
+      } catch {
+        // A broken line loses that one change, not the desk.
+      }
+    }
+  }
+
+  private apply(line: LogLine): void {
+    if ('policy' in line) {
+      this.currentPolicy = line.policy;
+      return;
+    }
+    if (!('ticketId' in line)) return;
+    if (line.create && !this.tickets.has(line.ticketId)) {
+      this.add({ row: { ...line.create }, messages: [], events: [], proposals: [] });
+    }
+    const state = this.tickets.get(line.ticketId);
+    if (!state) return;
+    if (applyChange(state, line)) this.feed.push(line.ticketId);
+    else this.refusedChanges.add(line.id);
+  }
+
+  private show(row: DeskRow, now = new Date()): DeskRow {
+    return { ...row, claim: liveClaim(row.claim, now) };
+  }
+
+  private find(ref: string): TicketState | undefined {
+    const key = ref.trim().replace(/^#/, '');
+    return this.tickets.get(key) ?? this.tickets.get(this.byNumber.get(key) ?? '');
+  }
+
+  private view(state: TicketState): DeskThread {
+    const { row } = state;
+    const key = row.requester.email ?? row.requester.id ?? row.requester.name;
+    const others = (this.byRequester.get(key) ?? [])
+      .filter((id) => id !== row.id)
+      .map((id) => this.tickets.get(id)!.row)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .slice(0, 20)
+      .map(({ id, number, subject, status, createdAt }) => ({ id, number, subject, status, createdAt }));
+    return { ticket: this.show(row), messages: [...state.messages], events: [...state.events], proposals: [...state.proposals], others };
+  }
+
+  async rows(): Promise<DeskRow[]> {
+    this.refresh();
+    const now = new Date();
+    return [...this.tickets.values()].map((s) => this.show(s.row, now));
+  }
+
+  async thread(ref: string): Promise<DeskThread | null> {
+    this.refresh();
+    const state = this.find(ref);
+    return state ? this.view(state) : null;
+  }
+
+  /** Every message, or those of one ticket. For the older readers of the store. */
+  async messages(ref?: string): Promise<DeskMessage[]> {
+    this.refresh();
+    if (ref) return [...(this.find(ref)?.messages ?? [])];
+    return [...this.tickets.values()].flatMap((s) => s.messages);
+  }
+
+  async people(): Promise<Actor[]> {
+    this.refresh();
+    return [...this.team.values()];
+  }
+
+  async articles(): Promise<Article[]> {
+    this.refresh();
+    return this.kb;
+  }
+
+  async policy(): Promise<Policy> {
+    this.refresh();
+    return this.currentPolicy;
+  }
+
+  async changes(cursor: string | null): Promise<Changes> {
+    this.refresh();
+    const here = `${this.epoch}:${this.feed.length}`;
+    if (!cursor) return { cursor: here, rows: [] };
+    const [epoch, seen] = cursor.split(':');
+    if (epoch !== this.epoch) return { cursor: here, rows: [], reset: true };
+    const now = new Date();
+    const ids = new Set(this.feed.slice(Number(seen) || 0));
+    return { cursor: here, rows: [...ids].map((id) => this.show(this.tickets.get(id)!.row, now)) };
+  }
+
+  // ---- writing ----
+
+  private write(desk: FileDesk, line: LogLine): void {
+    appendFileSync(desk.log, `${JSON.stringify(line)}\n`, 'utf-8');
+    this.refresh();
+  }
+
+  async transact(ref: string, plan: (thread: DeskThread) => Change | ActResult): Promise<ActResult | { change: Change; thread: DeskThread }> {
+    return withLock(this.locate().log, () => {
+      const desk = this.refresh();
+      const state = this.find(ref);
+      if (!state) return { ok: false, code: 'not_found', error: `There is no ticket ${ref}.` } as ActResult;
+      const planned = plan(this.view(state));
+      if ('ok' in planned) return planned;
+      this.write(desk, planned);
+      if (this.refusedChanges.delete(planned.id)) {
+        return { ok: false, code: 'conflict', error: 'Somebody was quicker.' } as ActResult;
+      }
+      return { change: planned, thread: this.view(state) };
+    });
+  }
+
+  async create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread> {
+    return withLock(this.locate().log, () => {
+      const desk = this.refresh();
+      const iso = at.toISOString();
+      const highest = [...this.byNumber.keys()].reduce((max, n) => (/^\d{1,12}$/.test(n) ? Math.max(max, Number(n)) : max), 1000);
+      const known = this.requesters.find((r) => r.email && r.email === input.requester.email);
+      const name = input.requester.name?.trim() || known?.name || input.requester.email || 'Unknown';
+      const requester: Requester = known ?? { name, ...(input.requester.email ? { email: input.requester.email } : {}) };
+      const id = newId();
+      const message: DeskMessage = {
+        id: newId(), ticketId: id, at: iso, kind: 'reply', body: input.body.trim(),
+        from: { kind: 'customer', name: requester.name, ...(requester.id ? { id: requester.id } : {}) },
+      };
+      const row: DeskRow = {
+        id, number: String(highest + 1), subject: input.subject.trim(), status: 'open', priority: input.priority ?? 'normal',
+        assignee: input.assignee ?? null, requester, tags: input.tags ?? [], source: null, channel: input.channel ?? 'form',
+        createdAt: iso, updatedAt: iso, lastAt: iso, lastFrom: 'customer', snippet: '', messages: 0,
+        proposal: null, claim: null, handoff: null,
+      };
+      this.write(desk, {
+        id: newId(), ticketId: id, at: iso, create: row, message,
+        events: [{ id: newId(), ticketId: id, at: iso, actor, type: 'created', messageId: message.id }],
+      });
+      return this.view(this.tickets.get(id)!);
+    });
+  }
+
+  async receive(ref: string, body: string, at: Date): Promise<DeskThread | null> {
+    const done = await this.transact(ref, (thread) => planReceived(thread, body, at));
+    return 'thread' in done ? done.thread : null;
+  }
+
+  async setPolicy(policy: Policy): Promise<void> {
+    withLock(this.locate().log, () => this.write(this.refresh(), { policy }));
+  }
+}
+
+declare global {
+  var __cliaasFileDesks: Map<string, FileStore> | undefined;
+}
+
+/** One store per desk and process: it keeps the tickets in memory. */
+export function openFileStore(key: string, locate: () => FileDesk, keep = 200): FileStore {
+  const open = (globalThis.__cliaasFileDesks ??= new Map());
+  const known = open.get(key);
+  if (known) {
+    open.delete(key);
+    open.set(key, known);
+    return known;
+  }
+  const store = new FileStore(locate);
+  open.set(key, store);
+  if (open.size > keep) open.delete(open.keys().next().value!);
+  return store;
+}

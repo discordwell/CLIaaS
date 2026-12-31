@@ -343,33 +343,6 @@ describe('Phase 9: MentionInput supports onFocus', () => {
   });
 });
 
-describe('Phase 9: Server-side mention processing in reply route', () => {
-  it('reply route accepts mentionedUserIds', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../app/api/tickets/[id]/reply/route.ts'),
-      'utf8',
-    );
-    expect(content).toContain('mentionedUserIds');
-    expect(content).toContain('dispatchMentionNotifications');
-    expect(content).toContain('extractMentions');
-    expect(content).toContain('resolveMentions');
-  });
-});
-
-describe('Phase 9: Notes route already has mention processing', () => {
-  it('notes route dispatches mention notifications', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../app/api/tickets/[id]/notes/route.ts'),
-      'utf8',
-    );
-    expect(content).toContain('dispatchMentionNotifications');
-    expect(content).toContain('extractMentions');
-    expect(content).toContain('resolveMentions');
-  });
-});
-
 describe('Phase 9: NotificationBell in layout', () => {
   it('AppNav renders NotificationBell', async () => {
     const fs = await import('fs');

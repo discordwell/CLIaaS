@@ -138,51 +138,6 @@ describe('Tickets API routes', () => {
       expect(body.error).toMatch(/no updates/i);
     });
 
-    it('returns 400 for invalid status values', async () => {
-      const { PATCH } = await import('@/app/api/tickets/[id]/route');
-      const req = new NextRequest('http://localhost:3000/api/tickets/zd-123', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'invalid_status' }),
-      });
-      const res = await PATCH(req, {
-        params: Promise.resolve({ id: 'zd-123' }),
-      });
-      expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(body.error).toMatch(/invalid status/i);
-    });
-
-    it('returns 400 for invalid priority values', async () => {
-      const { PATCH } = await import('@/app/api/tickets/[id]/route');
-      const req = new NextRequest('http://localhost:3000/api/tickets/zd-123', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ priority: 'mega_urgent' }),
-      });
-      const res = await PATCH(req, {
-        params: Promise.resolve({ id: 'zd-123' }),
-      });
-      expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(body.error).toMatch(/invalid priority/i);
-    });
-
-    it('returns 400 when connector is not configured', async () => {
-      // Zendesk is not configured in test env, so zd- prefix should fail
-      const { PATCH } = await import('@/app/api/tickets/[id]/route');
-      const req = new NextRequest('http://localhost:3000/api/tickets/zd-999', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'solved' }),
-      });
-      const res = await PATCH(req, {
-        params: Promise.resolve({ id: 'zd-999' }),
-      });
-      expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(body.error).toMatch(/not configured/i);
-    });
   });
 
   // -- POST /api/tickets/create --

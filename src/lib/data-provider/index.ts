@@ -31,6 +31,21 @@ export type {
 import type { DataProvider, DataMode } from './types';
 import { JsonlProvider } from './jsonl-provider';
 
+/** Inside a web request of a sample-desk visitor: their desk, not the workspace. */
+async function sampleProvider(): Promise<DataProvider | null> {
+  if (!process.env.NEXT_RUNTIME) return null;
+  try {
+    const { headers } = await import('next/headers');
+    const { SAMPLE_HEADER, isSampleId } = await import('../desk/sample-id');
+    const id = (await headers()).get(SAMPLE_HEADER);
+    if (!isSampleId(id)) return null;
+    const { openSample } = await import('../desk/sample');
+    return new JsonlProvider(openSample(id));
+  } catch {
+    return null; // not in a request
+  }
+}
+
 let _cached: DataProvider | null = null;
 let _cachedMode: DataMode | null = null;
 
@@ -60,6 +75,9 @@ export async function getDataProvider(dir?: string): Promise<DataProvider> {
   if (dir) {
     return new JsonlProvider(dir);
   }
+
+  const sample = await sampleProvider();
+  if (sample) return sample;
 
   if (_cached && _cachedMode === mode) return _cached;
 
