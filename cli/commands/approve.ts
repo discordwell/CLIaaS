@@ -10,15 +10,23 @@ import { edit, must } from './everyday.js';
 
 const draftOf = (thread: DeskThread) => thread.proposals.find((p) => p.state === 'waiting');
 
+/** One key. What was typed before the draft was on the screen does not count: a double "a" must not send the next one unread. */
 function key(): Promise<string> {
   const { stdin } = process;
   stdin.setRawMode(true);
   stdin.resume();
-  return new Promise((resolve) => stdin.once('data', (data: Buffer) => {
-    stdin.setRawMode(false);
-    stdin.pause();
-    resolve(data.toString() === '\u0003' ? 'q' : data.toString().toLowerCase());
-  }));
+  const shown = Date.now();
+  return new Promise((resolve) => {
+    const take = (data: Buffer) => {
+      const typed = data.toString();
+      if (Date.now() - shown < 100 && typed !== '\u0003') return;
+      stdin.off('data', take);
+      stdin.setRawMode(false);
+      stdin.pause();
+      resolve(typed === '\u0003' ? 'q' : typed.toLowerCase());
+    };
+    stdin.on('data', take);
+  });
 }
 
 async function ask(question: string): Promise<string> {
