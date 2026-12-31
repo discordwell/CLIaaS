@@ -49,18 +49,25 @@ export async function handleSsoLogin(user: {
     return { ok: true, token };
   }
 
+  // An identity provider speaks for the workspace that set it up, and for no other:
+  // its word about an address must not open somebody else's account.
+  if (!provider?.workspaceId) {
+    return { ok: false, error: 'This sign-in provider belongs to no workspace. Please contact your administrator.' };
+  }
+
   // With database — find or create user
   const { db } = await import('@/db');
   const schema = await import('@/db/schema');
-  const { eq } = await import('drizzle-orm');
+  const { and, eq } = await import('drizzle-orm');
 
-  // Look up existing user by email
+  // Look up existing user by email in the provider's workspace
   const rows = await db
     .select({
       id: schema.users.id,
       email: schema.users.email,
       name: schema.users.name,
       role: schema.users.role,
+      status: schema.users.status,
       workspaceId: schema.users.workspaceId,
       tenantId: schema.workspaces.tenantId,
     })
@@ -69,11 +76,12 @@ export async function handleSsoLogin(user: {
       schema.workspaces,
       eq(schema.workspaces.id, schema.users.workspaceId)
     )
-    .where(eq(schema.users.email, user.email))
+    .where(and(eq(schema.users.email, user.email), eq(schema.users.workspaceId, provider.workspaceId)))
     .limit(1);
 
   if (rows.length > 0) {
     const existing = rows[0];
+    if (existing.status === 'inactive') return { ok: false, error: 'This account is switched off. Please contact your administrator.' };
     const token = await createToken({
       id: existing.id,
       email: existing.email!,
@@ -88,43 +96,23 @@ export async function handleSsoLogin(user: {
   // ---- No existing user — JIT provisioning ----
 
   // Check if JIT is disabled for this provider
-  if (provider && provider.jitEnabled === false) {
+  if (provider.jitEnabled === false) {
     return {
       ok: false,
       error: 'Your account does not exist and automatic provisioning is disabled for this SSO provider. Please contact your administrator.',
     };
   }
 
-  // Determine target workspace — prefer the provider's workspaceId, fall back to first
-  let ws: { id: string; tenantId: string };
-
-  if (provider?.workspaceId) {
-    const wsRows = await db
-      .select({ id: schema.workspaces.id, tenantId: schema.workspaces.tenantId })
-      .from(schema.workspaces)
-      .where(eq(schema.workspaces.id, provider.workspaceId))
-      .limit(1);
-
-    if (wsRows.length > 0) {
-      ws = wsRows[0];
-    } else {
-      return { ok: false, error: 'SSO provider workspace not found' };
-    }
-  } else {
-    const workspaces = await db
-      .select({ id: schema.workspaces.id, tenantId: schema.workspaces.tenantId })
-      .from(schema.workspaces)
-      .limit(1);
-
-    if (workspaces.length === 0) {
-      return { ok: false, error: 'No workspace available for SSO user provisioning' };
-    }
-    ws = workspaces[0];
-  }
+  const [ws] = await db
+    .select({ id: schema.workspaces.id, tenantId: schema.workspaces.tenantId })
+    .from(schema.workspaces)
+    .where(eq(schema.workspaces.id, provider.workspaceId))
+    .limit(1);
+  if (!ws) return { ok: false, error: 'SSO provider workspace not found' };
 
   // Use provider's defaultRole, falling back to 'agent'
   type UserRole = 'owner' | 'admin' | 'agent' | 'light_agent' | 'collaborator' | 'viewer' | 'system' | 'unknown';
-  const role = (provider?.defaultRole || 'agent') as UserRole;
+  const role = (provider.defaultRole || 'agent') as UserRole;
 
   const [newUser] = await db
     .insert(schema.users)
