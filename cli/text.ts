@@ -115,7 +115,7 @@ export function threadLines(thread: DeskThread): string {
   return [
     `${bold(`#${t.number} ${clean(t.subject)}`)}`,
     [t.status === 'open' ? go('open') : statusWord(t.status), t.priority === 'normal' ? '' : priority(t).trim(), t.assignee ? `belongs to ${clean(t.assignee.name)}` : 'belongs to nobody', ...t.tags.map(clean)].filter(Boolean).join(dim(', ')),
-    `${clean(t.requester.name)}${t.requester.email ? dim(` <${clean(t.requester.email)}>`) : ''}${[t.requester.company, t.requester.plan].filter(Boolean).map((x) => dim(`, ${clean(x!)}`)).join('')}`,
+    `${clean(t.requester.name)}${t.requester.email && t.requester.email !== t.requester.name ? dim(` <${clean(t.requester.email)}>`) : ''}${[t.requester.company, t.requester.plan].filter(Boolean).map((x) => dim(`, ${clean(x!)}`)).join('')}`,
     ...(t.claim ? [`${nameOf(t.claim.actor)} is working on it`] : []),
     '',
     story.map((x) => x.text).join('\n\n'),

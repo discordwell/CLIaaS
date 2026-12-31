@@ -8,7 +8,7 @@ import { join } from 'path';
 import { PRIORITIES, STATUSES } from '@/lib/desk';
 import type { ActResult, Action, DeskRow, DeskThread, Edits, Priority, Status } from '@/lib/desk';
 import {
-  Unknown, eventText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient,
+  Unknown, changeText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient,
 } from '../desk.js';
 import { output } from '../output.js';
 import { bold, clean, dim, go, hints, late, nameOf, rowLines, threadLines, waiting, wrap } from '../text.js';
@@ -70,13 +70,13 @@ async function step(ref: string, action: Action, say: (done: Extract<ActResult, 
 }
 
 const changes = (done: Extract<ActResult, { ok: true }>): string => done.events.length
-  ? `#${done.ticket.number} ${done.events.map((e) => eventText({ ...e, why: undefined })).join(', ').replace(/^set it to/, 'is now')}.`
+  ? `#${done.ticket.number}: ${done.events.map(changeText).join(', ')}.`
   : `#${done.ticket.number} is like that already.`;
 
 /** Where the words went. An honest "nowhere" is better than "sent". */
 function saidReply(done: Extract<ActResult, { ok: true }>, desk: DeskClient): string {
   const n = `#${done.ticket.number}`;
-  if (done.did === 'propose') return `${waiting('Not sent.')} You are ${desk.me.name}, an agent here, so ${n} has a draft now and a person decides.`;
+  if (done.did === 'propose') return `${waiting('Not sent.')} ${process.env.CLIAAS_API_URL ? 'An API key counts as an agent' : `You are ${desk.me.name}, an agent here`}, so ${n} has a draft now and a person decides.`;
   const way = done.delivery;
   if (way && !way.ok) return `${late('Not delivered:')} ${way.error}. The reply is stored on ${n}.`;
   const where = way?.via === 'email' ? `Sent to ${way.to}.` : way?.via === 'helpdesk' ? `Sent through ${way.to}.`
@@ -235,10 +235,11 @@ export function registerEverydayCommands(program: Command): void {
     .action((ref: string, why: string[]) => step(ref, { type: 'reject', why: why.join(' ') || undefined }, (done) => `Rejected. #${done.ticket.number} needs a reply again.`));
 
   program.command('undo <ticket>').description('take back your last change (not a reply)')
-    .action((ref: string) => step(ref, { type: 'undo' }, (done) => `Taken back: ${done.events.map((e) => eventText(e)).join(', ')}.`));
+    .action((ref: string) => step(ref, { type: 'undo' }, (done) => `Taken back. ${changes(done)}`));
 
   program.command('release <ticket>').description('leave a ticket you took to somebody else')
-    .action((ref: string) => step(ref, { type: 'release' }, (done) => `#${done.ticket.number} is free again.`));
+    .action((ref: string) => step(ref, { type: 'release' }, (done) => (done.ticket.claim ? `${done.ticket.claim.actor.name} holds #${done.ticket.number}, not you. Nothing changed.`
+      : done.events.length ? `#${done.ticket.number} is free again.` : `Nobody had #${done.ticket.number} in hand.`)));
 
   program.command('handover <ticket> <why...>').description('a person has to take over (for agents)')
     .action((ref: string, why: string[]) => step(ref, { type: 'handoff', why: why.join(' ') }, (done) => `#${done.ticket.number} is with the people now.`));

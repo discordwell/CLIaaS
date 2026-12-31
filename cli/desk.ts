@@ -25,7 +25,8 @@ export async function openHere(me: Actor = whoAmI()): Promise<DeskClient> {
   if (url && process.env.CLIAAS_MODE !== 'local' && process.env.CLIAAS_MODE !== 'db') {
     const key = process.env.CLIAAS_API_KEY;
     if (!key) throw new Error(`CLIAAS_API_URL is ${url}, but CLIAAS_API_KEY is not set. Make a key in the web app.`);
-    return new RemoteDesk(url, key, me);
+    // A key is software to the server, whoever types.
+    return new RemoteDesk(url, key, { ...me, kind: 'agent', name: me.name === 'You' ? 'CLI' : me.name });
   }
   return openDesk({ me: me.name === 'You' ? undefined : me });
 }
@@ -191,6 +192,17 @@ export function eventText(e: DeskEvent): string | null {
     case 'handoff': return `handed it over to a person${why}`;
     case 'delivery_failed': return `could not deliver${why}`;
     default: return null;
+  }
+}
+
+/** The result of a change, for whoever made it. */
+export function changeText(e: DeskEvent): string {
+  switch (e.type) {
+    case 'status': return `status ${statusWord(e.to!)}`;
+    case 'priority': return `priority ${e.to}`;
+    case 'assign': return e.to ? `belongs to ${e.to}` : 'belongs to nobody';
+    case 'tags': return [e.to && `tagged ${e.to}`, e.from && `no longer tagged ${e.from}`].filter(Boolean).join(', ');
+    default: return eventText(e) ?? e.type;
   }
 }
 

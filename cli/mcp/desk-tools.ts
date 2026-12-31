@@ -6,8 +6,8 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { PRIORITIES, STATUSES } from '@/lib/desk';
 import type { ActResult, Actor, DeskThread, Edits, Source } from '@/lib/desk';
-import { Newsreader, Unknown, eventText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient } from '../desk.js';
-import { articleText, editsText, findText, newsText, overviewText, policyText, ticketText } from './text.js';
+import { Newsreader, Unknown, changeText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient } from '../desk.js';
+import { articleText, called, editsText, findText, newsText, overviewText, ticketText } from './text.js';
 
 export const INSTRUCTIONS = `CLIaaS is a support desk that people and agents work at together. Your work shows up at once in the web inbox, under your name.
 
@@ -29,7 +29,8 @@ function agentName(server: McpServer): string {
 
 const text = (t: string): CallToolResult => ({ content: [{ type: 'text', text: t }] });
 
-const ticket = z.string().describe('Number, such as 1024');
+// Models write the number as a number as often as they write it as text.
+const ticket = z.coerce.string().describe('Number, such as 1024');
 const also = z.object({
   status: z.enum(STATUSES as [string, ...string[]]).optional().describe('Default: pending'),
   priority: z.enum(PRIORITIES as [string, ...string[]]).optional(),
@@ -43,7 +44,7 @@ const reply = {
   ticket,
   body: z.string().describe('The whole text as the customer reads it'),
   reasons: z.array(z.string()).describe('Why this answer, for the person who approves: 1 to 3 short facts you found'),
-  confidence: z.number().min(0).max(1).describe('How sure you are that it is right and complete'),
+  confidence: z.number().describe('0 to 1: how sure you are that it is right and complete'),
   sources: z.array(z.object({ article: z.string().describe('Id'), quote: z.string().optional().describe('The sentence the answer rests on, copied exactly') })).optional(),
   doubt: z.string().optional().describe('What you could not make sure of'),
   also: also.optional().describe('What changes on the ticket once the reply goes out'),
@@ -128,9 +129,24 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
     });
   };
 
+  /** The step both ways of answering share. */
+  const answerOf = async (desk: DeskClient, input: Reply) => {
+    if (!input.reasons.some((r) => r.trim())) throw new Unknown('Not stored. Give at least one reason: the person who approves reads it first.');
+    return {
+      body: input.body, reasons: input.reasons, doubt: input.doubt,
+      confidence: input.confidence > 1 && input.confidence <= 100 ? input.confidence / 100 : input.confidence,
+      sources: await sourcesOf(desk, input.sources), edits: await editsOf(desk, input.also), seen: await seenLast(desk, input.ticket),
+    };
+  };
+
   const left = async (desk: DeskClient): Promise<string> => {
     const free = overviewOf(await desk.rows()).free.filter((t) => !passed.has(t.id)).length;
     return free ? `${free} more ${free === 1 ? 'ticket needs' : 'tickets need'} an answer: next_ticket.` : 'No other ticket needs an answer.';
+  };
+
+  const whyNot = async (desk: DeskClient): Promise<string> => {
+    const { mode, minConfidence } = await desk.policy();
+    return mode === 'send' ? `this desk asks for a confidence of ${minConfidence} or more` : 'on this desk a person approves every reply';
   };
 
   const seenLast = async (desk: DeskClient, ref: string): Promise<string | undefined> => {
@@ -186,23 +202,17 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
 
   tool('draft_reply', 'Write the answer to a ticket as a draft. A person approves it before the customer gets it. Replaces an earlier draft.', WRITES, reply,
     async (input: Reply, desk) => {
-      const done = must(await desk.act(input.ticket, {
-        type: 'propose', body: input.body, reasons: input.reasons, confidence: input.confidence, doubt: input.doubt,
-        sources: await sourcesOf(desk, input.sources), edits: await editsOf(desk, input.also), seen: await seenLast(desk, input.ticket),
-      }));
+      const done = must(await desk.act(input.ticket, { type: 'propose', ...await answerOf(desk, input) }));
       const then = editsText(done.proposal?.edits);
       return `Draft stored on #${done.ticket.number}. The customer has nothing yet; a person decides${then ? ` (then: ${then})` : ''}. ${await left(desk)}`;
     });
 
   tool('send_reply', 'Answer the customer directly. Goes out only where this desk allows it, otherwise it becomes a draft; the result says which. If desk_overview says a person approves every reply, use draft_reply.', WRITES, reply,
     async (input: Reply, desk) => {
-      const done = must(await desk.act(input.ticket, {
-        type: 'reply', body: input.body, reasons: input.reasons, confidence: input.confidence, doubt: input.doubt,
-        sources: await sourcesOf(desk, input.sources), edits: await editsOf(desk, input.also), seen: await seenLast(desk, input.ticket),
-      }));
+      const done = must(await desk.act(input.ticket, { type: 'reply', ...await answerOf(desk, input) }));
       const n = done.ticket.number;
       const way = done.delivery;
-      const what = done.did === 'propose' ? `NOT sent. ${policyText(await desk.policy())} It waits as a draft on #${n}.`
+      const what = done.did === 'propose' ? `NOT sent: ${await whyNot(desk)}. It waits as a draft on #${n}.`
         : !way?.ok ? `Stored as a reply on #${n}, but NOT delivered: ${way?.error ?? 'unknown reason'}. The ticket shows this to people.`
           : way.via === 'here' ? `Stored as a reply on #${n}. No e-mail and no helpdesk is connected, so it was not delivered to the customer.`
             : `Sent to ${way.to} by ${way.via === 'email' ? 'e-mail' : 'their helpdesk'}. #${n} is now ${done.ticket.status}.`;
@@ -219,8 +229,10 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
   tool('release_ticket', 'Give a ticket back unanswered, for somebody else to take.', WRITES, { ticket },
     async (input, desk) => {
       const done = must(await desk.act(input.ticket, { type: 'release' }));
+      const { number, claim } = done.ticket;
+      if (claim) throw new Unknown(`Nothing changed: ${called(claim.actor, desk.me)} holds #${number}, not you.`);
       passed.add(done.ticket.id);
-      return `#${done.ticket.number} is free again. ${await left(desk)}`;
+      return `${done.events.length ? `#${number} is free again.` : `You did not hold #${number}. next_ticket will not give it to you.`} ${await left(desk)}`;
     });
 
   tool('add_note', 'Write an internal note on a ticket. Customers never see it.', WRITES, { ticket, body: z.string() },
@@ -236,14 +248,14 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
       if (!edits) throw new Unknown('Nothing to change: give status, priority, assignee, add_tags or remove_tags.');
       const done = must(await desk.act(input.ticket, { type: 'set', ...edits, why: input.why }));
       return done.events.length
-        ? `#${done.ticket.number}: ${done.events.map((e) => eventText({ ...e, why: undefined })).join(', ')}.`
+        ? `#${done.ticket.number}: ${done.events.map(changeText).join(', ')}.`
         : `#${done.ticket.number} is like that already, nothing changed.`;
     });
 
   tool('undo', 'Take back your last change of status, priority, assignee or tags on a ticket. A sent reply stays sent.', WRITES, { ticket },
     async (input, desk) => {
       const done = must(await desk.act(input.ticket, { type: 'undo' }));
-      return `Taken back on #${done.ticket.number}: ${done.events.map((e) => eventText(e)).join(', ') || 'it was so already'}.`;
+      return `Taken back. #${done.ticket.number}: ${done.events.map(changeText).join(', ') || 'it was so already'}.`;
     });
 
   tool('create_ticket', 'Open a new ticket for a customer.', WRITES,
@@ -284,7 +296,7 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
     async (_, desk, reader) => {
       const { news, reload } = await reader.next();
       return reload ? 'The whole list changed, somebody imported tickets. desk_overview shows it.'
-        : newsText(news.filter((n) => n.event.actor.id !== desk.me.id || n.event.actor.name !== desk.me.name));
+        : newsText(news.filter((n) => n.event.actor.id !== desk.me.id || n.event.actor.name !== desk.me.name), desk.me);
     });
 
   return {

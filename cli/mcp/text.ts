@@ -17,6 +17,10 @@ const when = (iso: string): string => {
   return `${day} ${iso.slice(11, 16)} UTC, ${ago(iso)}`;
 };
 
+/** At a desk in files the person has no name but "You", which here would mean the model. */
+export const called = (a: Actor, me?: Actor): string => (a.kind === 'person' && a.name === 'You' ? 'A person'
+  : me && a.kind === 'agent' && a.name === me.name && a.id !== me.id ? `another ${a.name}` : a.name);
+
 const percent = (n: number): string => `${Math.round(n * 100)} %`;
 const quoted = (text: string): string => text.trim().split('\n').map((l) => `> ${l}`.trimEnd()).join('\n');
 const cut = (text: string, at: number, how: string): string =>
@@ -38,12 +42,12 @@ export const policyText = (p: Policy): string => p.mode === 'send'
   : 'A person approves every reply of yours before the customer gets it.';
 
 export function rowText(t: DeskRow): string {
-  const state = t.proposal ? `draft by ${t.proposal.actor.name} waits for a person`
+  const state = t.proposal ? `draft by ${called(t.proposal.actor)} waits for a person`
     : t.handoff ? 'handed over to a person'
-      : t.claim ? `in the hands of ${t.claim.actor.name}`
+      : t.claim ? `in the hands of ${called(t.claim.actor)}`
         : isFree(t) ? `waits ${since(t.lastAt)} for an answer` : statusWord(t.status);
   return `#${t.number} ${t.priority === 'normal' ? '' : `${t.priority.toUpperCase()} `}"${t.subject}" from ${t.requester.name}${t.requester.company ? ` (${t.requester.company})` : ''}: ${state}`
-    + `${t.assignee ? `, assigned to ${t.assignee.name}` : ''}${t.tags.length ? `, tags ${t.tags.join(', ')}` : ''}`;
+    + `${t.assignee ? `, assigned to ${called(t.assignee)}` : ''}${t.tags.length ? `, tags ${t.tags.join(', ')}` : ''}`;
 }
 
 export function overviewText(rows: DeskRow[], policy: Policy, me: Actor): string {
@@ -57,14 +61,14 @@ export function overviewText(rows: DeskRow[], policy: Policy, me: Actor): string
     `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.reduce((a, b) => (a.lastAt < b.lastAt ? a : b)).lastAt)}.` : '.'}`,
     `Drafts waiting for a person: ${o.drafts.length}. Handed over to people: ${o.handedOver.length}. Waiting for the customer: ${o.pending}. On hold: ${o.onHold}. Done: ${o.solved}.`,
     ...(mine.length ? [`You hold: ${mine.map((t) => `#${t.number}`).join(', ')}. Finish these first: read_ticket shows them again.`] : []),
-    ...(others.length ? [`Others at work: ${others.map((t) => `${t.claim!.actor.name} on #${t.number}`).join(', ')}.`] : []),
+    ...(others.length ? [`Others at work: ${others.map((t) => `${called(t.claim!.actor, me)} on #${t.number}`).join(', ')}.`] : []),
     ...(o.free.length ? ['', 'First in line:', ...o.free.slice(0, 20).map(rowText), ...(o.free.length > 20 ? [`... and ${o.free.length - 20} more.`] : []), '', 'Go on with next_ticket.'] : ['', 'Nothing is free to take.']),
   ].join('\n');
 }
 
 function messageHead(m: DeskMessage, last: boolean): string {
   const who = m.from.kind === 'customer' ? `CUSTOMER ${m.from.name}`
-    : `${m.from.name}${m.from.kind === 'agent' ? ' (agent' + (m.approvedBy ? `, approved by ${m.approvedBy})` : ')') : ''}`;
+    : `${called(m.from)}${m.from.kind === 'agent' ? ` (agent${m.approvedBy ? ', approved by a person' : ''})` : ''}`;
   return `${who}${m.kind === 'note' ? ', internal note' : ''}, ${when(m.at)}${last ? '  <- answer this' : ''}`;
 }
 
@@ -83,7 +87,7 @@ function conversation(thread: DeskThread, full: boolean): string {
   const telling = thread.events.filter((e) => e.why && e.type !== 'reject' && e.type !== 'undo');
   return [
     ...messages.map((m) => ({ at: m.at, text: `${messageHead(m, m === lastOne && m.from.kind === 'customer')}\n${quoted(bodies.get(m.id)!)}` })),
-    ...telling.map((e) => ({ at: e.at, text: `(${e.actor.name} ${eventText(e)})` })),
+    ...telling.map((e) => ({ at: e.at, text: `(${called(e.actor)} ${eventText(e)})` })),
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((x) => x.text).join('\n\n');
 }
 
@@ -95,7 +99,7 @@ export function ticketText(thread: DeskThread, articles: Article[], options: { m
   const { ticket: t, proposals, others } = thread;
   const claim = t.claim && (t.claim.actor.id === options.me.id && t.claim.actor.name === options.me.name
     ? `Yours until ${t.claim.until.slice(11, 16)} UTC. Finish with draft_reply, send_reply, hand_over or release_ticket.`
-    : `${t.claim.actor.name} is working on it until ${t.claim.until.slice(11, 16)} UTC. Leave it to them.`);
+    : `${called(t.claim.actor, options.me)} is working on it until ${t.claim.until.slice(11, 16)} UTC. Leave it to them.`);
   const waiting = proposals.find((p) => p.state === 'waiting');
   const rejected = proposals.filter((p) => p.state === 'rejected').slice(0, 3);
   const ranked = articlesFor(thread, articles);
@@ -104,15 +108,15 @@ export function ticketText(thread: DeskThread, articles: Article[], options: { m
   const rules = articles.filter(isRule);
   return [
     `#${t.number} ${t.subject}`,
-    `${statusWord(t.status)}, priority ${t.priority}, ${t.assignee ? `assigned to ${t.assignee.name}` : 'assigned to nobody'}, by ${t.channel}, ${t.tags.length ? `tags ${t.tags.join(', ')}` : 'no tags'}`,
-    `Customer: ${t.requester.name}${t.requester.email ? ` <${t.requester.email}>` : ''}${t.requester.company ? `, ${t.requester.company}` : ''}${t.requester.plan ? `, plan ${t.requester.plan}` : ''}`,
+    `${statusWord(t.status)}, priority ${t.priority}, ${t.assignee ? `assigned to ${called(t.assignee)}` : 'assigned to nobody'}, by ${t.channel}, ${t.tags.length ? `tags ${t.tags.join(', ')}` : 'no tags'}`,
+    `Customer: ${t.requester.name}${t.requester.email && t.requester.email !== t.requester.name ? ` <${t.requester.email}>` : ''}${t.requester.company ? `, ${t.requester.company}` : ''}${t.requester.plan ? `, plan ${t.requester.plan}` : ''}`,
     ...(claim ? [claim] : []),
     ...(t.handoff ? [`Handed over by ${t.handoff.actor.name}, a person has to take it: ${t.handoff.why}`] : []),
     '',
     '## Conversation',
     conversation(thread, options.full ?? false),
     ...(waiting ? ['', `## Draft by ${waiting.actor.name}, waits for a person (${percent(waiting.confidence)} sure)`, quoted(waiting.body)] : []),
-    ...rejected.flatMap((p) => ['', `## Rejected draft by ${p.actor.name}: ${p.rejectedBecause ?? 'no reason given'} (${p.decidedBy?.name ?? 'a person'}). Do not send this again:`, quoted(cut(p.body, 600, 'cut'))]),
+    ...rejected.flatMap((p) => ['', `## Rejected draft by ${p.actor.name}: ${p.rejectedBecause ?? 'no reason given'} (${p.decidedBy ? called(p.decidedBy) : 'a person'}). Do not send this again:`, quoted(cut(p.body, 600, 'cut'))]),
     ...(others.length ? ['', '## Other tickets of this customer', ...others.slice(0, 8).map((o) => `#${o.number} ${statusWord(o.status)}, ${ago(o.createdAt)}: ${o.subject}`)] : []),
     ...(near.length ? ['', '## Others who wrote within the same hour', ...near.map((o) => `#${o.number} ${o.requester.name}: ${o.subject}`)] : []),
     '',
@@ -130,8 +134,8 @@ export function findText(rows: DeskRow[], limit: number): string {
   return [...shown.map(rowText), ...(rows.length > shown.length ? [`... and ${rows.length - shown.length} more. Narrow it down or raise limit.`] : [])].join('\n');
 }
 
-export function newsText(news: News[]): string {
+export function newsText(news: News[], me: Actor): string {
   if (!news.length) return 'Nothing happened since you last asked.';
   return news.slice(-40).map(({ ticket, event }) =>
-    `#${ticket.number} "${ticket.subject}": ${event.actor.name} ${eventText(event)}, ${ago(event.at)}${event.type === 'reject' && isFree(ticket) ? '. It is free again.' : ''}`).join('\n');
+    `#${ticket.number} "${ticket.subject}": ${called(event.actor, me)} ${eventText(event)}, ${ago(event.at)}${event.type === 'reject' && isFree(ticket) ? '. It is free again.' : ''}`).join('\n');
 }
