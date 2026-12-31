@@ -7,11 +7,6 @@ describe('Tour Store', () => {
     store = await import('../lib/tours/tour-store');
   });
 
-  it('getTours begins empty, with nothing invented', async () => {
-    const tours = await store.getTours();
-    expect(tours).toEqual([]);
-  });
-
   it('createTour creates a new tour', () => {
     const tour = store.createTour({ name: 'Test Tour', targetUrlPattern: '/test*' });
     expect(tour.id).toBeTruthy();

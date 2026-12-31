@@ -80,7 +80,7 @@ export function registerForumTools(server: McpServer): void {
       if (guard) return guard;
 
       try {
-        if (!(await getCategories()).some((c) => c.id === categoryId)) return errorResult(`There is no category ${categoryId}. forum_list gives the ids.`);
+        if (!(await getCategories()).some((c) => c.id === categoryId)) return errorResult(`There is no category ${categoryId}. forum_list gives the ids; new ones cannot be made here yet.`);
         const result = withConfirmation(confirm, {
           description: `Create forum thread "${title}" in category ${categoryId}`,
           preview: { categoryId, title, bodyPreview: body.slice(0, 100), customerId },

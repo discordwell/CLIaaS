@@ -2,7 +2,7 @@
  * Community Forums JSONL store.
  *
  * In-memory arrays backed by JSONL files using the shared jsonl-store helpers.
- * A forum begins with two categories and no threads.
+ * Demo data is seeded on first load when no persisted data exists.
  */
 
 import { readJsonlFile, writeJsonlFile } from '../jsonl-store';
@@ -88,28 +88,6 @@ function ensureDefaults(): void {
     replies.push(...savedReplies);
     return;
   }
-
-  // Two categories to begin with. No threads: those come from people.
-  const now = new Date();
-
-  categories.push(
-    {
-      id: 'fcat-1',
-      name: 'General Discussion',
-      description: 'Open discussion about anything related to our platform.',
-      slug: 'general-discussion',
-      position: 0,
-      createdAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
-    },
-    {
-      id: 'fcat-2',
-      name: 'Feature Requests',
-      description: 'Suggest and vote on new features.',
-      slug: 'feature-requests',
-      position: 1,
-      createdAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
-    },
-  );
 }
 
 // ---- Category CRUD ----

@@ -97,10 +97,19 @@ function ensureDefaults(): void {
   if (defaultsLoaded) return;
   defaultsLoaded = true;
 
-  activities.push(...readJsonlFile<CustomerActivity>(ACTIVITIES_FILE));
-  notes.push(...readJsonlFile<CustomerNote>(NOTES_FILE));
-  segments.push(...readJsonlFile<CustomerSegment>(SEGMENTS_FILE));
-  mergeLog.push(...readJsonlFile<CustomerMergeEntry>(MERGE_LOG_FILE));
+  // Try loading from persisted JSONL files
+  const savedActivities = readJsonlFile<CustomerActivity>(ACTIVITIES_FILE);
+  const savedNotes = readJsonlFile<CustomerNote>(NOTES_FILE);
+  const savedSegments = readJsonlFile<CustomerSegment>(SEGMENTS_FILE);
+  const savedMergeLog = readJsonlFile<CustomerMergeEntry>(MERGE_LOG_FILE);
+
+  if (savedActivities.length > 0 || savedNotes.length > 0 || savedSegments.length > 0 || savedMergeLog.length > 0) {
+    activities.push(...savedActivities);
+    notes.push(...savedNotes);
+    segments.push(...savedSegments);
+    mergeLog.push(...savedMergeLog);
+    return;
+  }
 }
 
 // ---- Public API: Activities ----

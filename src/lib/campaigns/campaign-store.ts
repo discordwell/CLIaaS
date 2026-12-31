@@ -148,8 +148,11 @@ function ensureDefaults(): void {
   if (savedEnrollments.length > 0) enrollments.push(...savedEnrollments);
   if (savedStepEvents.length > 0) stepEvents.push(...savedStepEvents);
 
-  campaigns.push(...savedCampaigns);
-  recipients.push(...savedRecipients);
+  if (savedCampaigns.length > 0) {
+    campaigns.push(...savedCampaigns);
+    recipients.push(...savedRecipients);
+    return;
+  }
 }
 
 // ---- Public API ----

@@ -1,12 +1,12 @@
 /**
  * Everything beyond the default tools. A client that lists them all spends over 10,000 tokens
- * before it has read one ticket, so they load only on request: `cliaas mcp --tools kb,reports`,
+ * before it has read one ticket, so they load only on request: `cliaas mcp --tools kb,people`,
  * `--tools all`, or CLIAAS_TOOLS.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { unfinished } from '@/lib/unfinished';
+import { unfinished } from '../unfinished.js';
 
 type Register = (server: McpServer) => void;
 
@@ -56,18 +56,19 @@ export const GROUPS: Record<string, Group> = {
     about: 'customers, roles, groups',
     load: async () => [(await import('./tools/customers.js')).registerCustomerTools, (await import('./tools/roles.js')).registerRoleTools],
   },
-  reports: {
-    about: 'reports, surveys, business hours',
-    load: async () => [
-      (await import('./tools/reports.js')).registerReportTools, (await import('./tools/surveys.js')).registerSurveyTools,
-      inFiles((await import('./tools/business-hours.js')).registerBusinessHoursTools),
-    ],
-  },
   connect: {
     about: 'sync with other helpdesks, Jira, Linear, CRM',
     load: async () => [
       (await import('./tools/sync.js')).registerSyncTools, (await import('./tools/engineering.js')).registerEngineeringTools,
       inFiles((await import('./tools/crm.js')).registerCrmTools), (await import('./tools/config.js')).registerConfigTools,
+    ],
+  },
+  reports: {
+    unfinished: true,
+    about: 'reports, surveys, business hours',
+    load: async () => [
+      (await import('./tools/reports.js')).registerReportTools, (await import('./tools/surveys.js')).registerSurveyTools,
+      inFiles((await import('./tools/business-hours.js')).registerBusinessHoursTools),
     ],
   },
   outreach: {

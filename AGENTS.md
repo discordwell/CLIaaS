@@ -50,9 +50,9 @@ These 15 are there without any setting. Together they take about 2,400 tokens.
 
 One prompt, `clear-queue`, works through the queue. Tickets can be mentioned as `@cliaas:ticket://1024`.
 
-More tools load on request: `cliaas mcp --tools kb,reports`, or `CLIAAS_TOOLS=all`. The groups are `tickets`, `kb`, `automation`, `people`, `reports` and `connect`; `cliaas mcp --help` says what is in them.
+More tools load on request: `cliaas mcp --tools kb,people`, or `CLIAAS_TOOLS=all`. The groups are `tickets`, `kb`, `automation`, `people` and `connect`; `cliaas mcp --help` says what is in them.
 
-Parts that are not finished (campaigns, chatbots, workflows, forums, schedules, quality reviews, plugins, compliance and others) are hidden and off. `CLIAAS_UNFINISHED=1` shows their commands and tool groups. They say what they cannot do yet, for example that no campaign is sent.
+Parts that are not finished (campaigns, chatbots, workflows, forums, schedules, reports, quality reviews, plugins, compliance and others) are hidden and off. `CLIAAS_UNFINISHED=1` shows their commands and tool groups. They say what they cannot do yet, for example that no campaign is sent.
 
 ## Rules the desk enforces
 

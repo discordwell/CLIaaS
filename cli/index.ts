@@ -5,7 +5,7 @@ import { MORE, SETUP, UNFINISHED, commandGroup, registerDaily } from './commands
 import { showDesk } from './commands/everyday.js';
 import { outputError, setJsonMode } from './output.js';
 import { bold, dim, hints } from './text.js';
-import { unfinished } from '@/lib/unfinished';
+import { unfinished } from './unfinished.js';
 
 const DAILY = ['inbox', 'next', 'show', 'reply', 'note', 'assign', 'tag', 'solve', 'approve', 'reject', 'watch', 'find', 'articles'];
 const RARE = ['set', 'undo', 'release', 'handover', 'new', 'policy'];

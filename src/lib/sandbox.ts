@@ -34,7 +34,14 @@ function ensureDefaults(): void {
   if (defaultsLoaded) return;
   defaultsLoaded = true;
 
-  sandboxes.push(...readJsonlFile<SandboxConfig>(SANDBOXES_FILE));
+  // Try loading from persisted JSONL file
+  const saved = readJsonlFile<SandboxConfig>(SANDBOXES_FILE);
+  if (saved.length > 0) {
+    sandboxes.push(...saved);
+    // Clean expired sandboxes
+    cleanExpired();
+    return;
+  }
 }
 
 function cleanExpired(): void {

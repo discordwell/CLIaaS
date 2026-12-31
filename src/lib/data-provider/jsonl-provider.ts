@@ -83,7 +83,9 @@ export class JsonlProvider implements DataProvider {
   }
 
   async loadMessages(ticketId?: string): Promise<Message[]> {
-    return (await this.store.messages(ticketId)).map(toMessage);
+    // Reports, quality scores and predictions tell customers from us by comparing the author with the ticket's requester.
+    const asked = new Map((await this.store.rows()).map((r) => [r.id, r.requester.email ?? r.requester.name]));
+    return (await this.store.messages(ticketId)).map((m) => ({ ...toMessage(m), ...(m.from.kind === 'customer' ? { author: asked.get(m.ticketId) ?? m.from.name } : {}) }));
   }
 
   async loadKBArticles(): Promise<KBArticle[]> {

@@ -75,7 +75,12 @@ function ensureDefaults(): void {
   if (defaultsLoaded) return;
   defaultsLoaded = true;
 
-  entries.push(...readJsonlFile<TimeEntry>(TIME_ENTRIES_FILE));
+  // Try loading from persisted JSONL file
+  const saved = readJsonlFile<TimeEntry>(TIME_ENTRIES_FILE);
+  if (saved.length > 0) {
+    entries.push(...saved);
+    return;
+  }
 }
 
 // ---- Timer API ----

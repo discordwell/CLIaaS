@@ -1,7 +1,7 @@
 /** Which commands there are. Only the everyday ones are loaded at start, the rest when somebody asks for one. */
 
 import type { Command } from 'commander';
-import { unfinished } from '@/lib/unfinished';
+import { unfinished } from '../unfinished.js';
 import { Unknown } from '../desk.js';
 import { registerApproveCommand } from './approve.js';
 import { registerEverydayCommands } from './everyday.js';
@@ -26,6 +26,8 @@ export const SETUP: Record<string, More> = {
 
 /** Not finished: hidden, and off without CLIAAS_UNFINISHED=1. */
 export const UNFINISHED: Record<string, More> = {
+  'business-hours': { about: 'business hours and holidays', files: true, load: async () => (await import('./business-hours.js')).registerBusinessHoursCommands },
+  reports: { about: 'reports', load: async () => (await import('./reports.js')).registerReportsCommands },
   campaigns: { about: 'campaigns; nothing is sent yet', files: true, load: async () => (await import('./campaigns.js')).registerCampaignCommands },
   chatbot: { about: 'chatbots; no visitor reaches them yet', load: async () => (await import('./chatbot.js')).registerChatbotCommands },
   tours: { about: 'product tours', files: true, load: async () => (await import('./tours.js')).registerTourCommands },
@@ -69,8 +71,6 @@ export const MORE: Record<string, More> = {
   tags: { about: 'the list of tags', load: async () => (await import('./tags.js')).registerTagCommands },
   canned: { about: 'canned responses', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
   macro: { about: 'macros', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
-  reports: { about: 'reports', load: async () => (await import('./reports.js')).registerReportsCommands },
-  'business-hours': { about: 'business hours and holidays', files: true, load: async () => (await import('./business-hours.js')).registerBusinessHoursCommands },
   roles: { about: 'roles and permissions', load: async () => (await import('./roles.js')).registerRoleCommands },
   ai: { about: 'the built-in agent', load: async () => (await import('./ai.js')).registerAICommands },
   'side-conversation': { about: 'talks beside a ticket', load: async () => (await import('./side-conversations.js')).registerSideConversationCommands },

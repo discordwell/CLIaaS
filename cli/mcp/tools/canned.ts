@@ -20,7 +20,7 @@ import {
 } from '@/lib/canned/canned-store.js';
 import { getMacro, getMacros, createMacro, incrementMacroUsage, type MacroAction } from '@/lib/canned/macro-store.js';
 import { getDefaultSignature } from '@/lib/canned/signature-store.js';
-import { unfinished } from '@/lib/unfinished.js';
+import { unfinished } from '../../unfinished.js';
 import { openHere } from '../../desk.js';
 import { applyMacro } from '../../macro.js';
 import { agentName } from '../desk-tools.js';

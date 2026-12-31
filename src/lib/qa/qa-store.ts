@@ -2,7 +2,7 @@
  * QA / Conversation Review JSONL store.
  *
  * In-memory arrays backed by JSONL files using the shared jsonl-store helpers.
- * Begins with one scorecard and no reviews.
+ * Demo data is seeded on first load when no persisted data exists.
  */
 
 import { readJsonlFile, writeJsonlFile } from '../jsonl-store';
@@ -77,8 +77,8 @@ function ensureDefaults(): void {
     return;
   }
 
-  // A scorecard to begin with. Reviews come from people.
-  const now = new Date().toISOString();
+  // A scorecard to start from; reviews are only what somebody reviewed.
+  const now = new Date();
 
   scorecards.push({
     id: 'qsc-1',
@@ -104,8 +104,8 @@ function ensureDefaults(): void {
       },
     ],
     enabled: true,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
+    updatedAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
   });
 }
 

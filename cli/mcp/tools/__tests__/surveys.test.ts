@@ -25,6 +25,8 @@ vi.mock('@/lib/data-provider/index', () => ({
 }));
 
 // Mock scopes (enable all tools)
+vi.mock('../../../data', () => ({ loadTickets: () => mockLoadTickets() }));
+
 vi.mock('../scopes', () => ({
   isToolEnabled: vi.fn().mockReturnValue(true),
   scopeGuard: vi.fn().mockReturnValue(null),
