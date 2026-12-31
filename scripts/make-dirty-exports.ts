@@ -1,10 +1,10 @@
 /**
  * Invented helpdesk exports with real dirt in known amounts, to prove the import with.
  *
- *   pnpm tsx scripts/make-dirty-exports.ts DIR [FORMAT...] [--tickets=N]
+ *   pnpm tsx scripts/make-dirty-exports.ts DIR [FORMAT...] [--tickets=N] [--later]
  *
  * Writes DIR/FORMAT/… and DIR/FORMAT.expected.json: every ticket and message that must arrive, and every problem
- * the report must name. The same seed gives the same bytes. The tests use `makeExport` with a handful of tickets.
+ * the report must name. With --later it is the export of the next day: 10 tickets went on, 5 are new. The same seed gives the same bytes. The tests use `makeExport` with a handful of tickets.
  */
 
 import { mkdirSync, writeFileSync } from 'fs';
@@ -365,9 +365,21 @@ export const FORMATS: Record<string, Format> = {
   },
 };
 
-export function makeExport(format: string, count: number, seed = 7): MadeExport {
+/** A day later: ten tickets were answered and moved on, five are new. */
+function goOn(w: World): void {
+  const clean = w.cases.filter((c) => !c.dirt && c.asked && !c.asked.lost);
+  for (const c of clean.slice(0, 10)) {
+    c.status = c.status === 4 ? 0 : 4;
+    c.moved = new Date(c.moved.getTime() + 24 * 60 * MINUTE);
+    c.mails.push({ ...c.mails[0], id: c.mails[0].id + 5e6, text: 'One more thing', html: '<p>One more thing</p>', at: c.moved });
+  }
+  for (const c of clean.slice(-5)) w.cases.push({ ...c, id: c.id + 1e6, subject: `New: ${c.subject}`, mails: c.mails.map((m) => ({ ...m, id: m.id + 6e6 })) });
+}
+
+export function makeExport(format: string, count: number, { seed = 7, later = false } = {}): MadeExport {
   const f = FORMATS[format];
   const w = world(count, seed, f.dirt);
+  if (later) goOn(w);
   if (f.statuses) for (const c of w.cases) if (!f.statuses.includes(c.status)) c.status = 0;
   if (!f.peopleFile) for (const p of w.people) if (p.as) p.name = p.as.name;
   if (f.hasPriority === false) for (const c of w.cases) c.priority = 1;
@@ -375,7 +387,7 @@ export function makeExport(format: string, count: number, seed = 7): MadeExport 
   const problems: Record<string, number> = {
     broken_line: d.broken, gone: d.gone, duplicate_ticket: d.twice, no_requester: d.nobody, future_date: d.future, no_date: d.undated, unknown_status: d.status, unknown_priority: d.priority,
     ...(f.mails ? {} : { long_message: d.long, duplicate_message: d.messageTwice }), ...(f.mails ? {} : { empty_message: d.empty }), formula: d.formula, bad_characters: d.nul, encoding: d.western,
-    ...(f.peopleFile ? { unknown_person: 1, duplicate_person: 1 } : {}), ...(format === 'zendesk' ? { orphan_message: w.strays.length } : {}), ...(f.mails === 'none' ? { no_messages: count - d.broken - d.gone } : {}),
+    ...(f.peopleFile ? { unknown_person: 1, duplicate_person: 1 } : {}), ...(format === 'zendesk' ? { orphan_message: w.strays.length } : {}), ...(f.mails === 'none' ? { no_messages: w.cases.length - d.broken - d.gone } : {}),
   };
   const files = f.make(w, problems);
   if (!f.peopleFile && f.label && w.people[0].lost) problems.unknown_person = 1;
@@ -406,7 +418,7 @@ if (process.argv[1]?.includes('make-dirty-exports')) {
   if (!dir) throw new Error('Say where to: pnpm tsx scripts/make-dirty-exports.ts DIR [FORMAT...] [--tickets=N]');
   const asked = Number(args.find((a) => a.startsWith('--tickets='))?.slice(10)) || 0;
   for (const format of wanted.length ? wanted : Object.keys(FORMATS)) {
-    const { files, expected, zone } = makeExport(format, asked || (format === 'zendesk' ? 10_000 : 2_000));
+    const { files, expected, zone } = makeExport(format, asked || (format === 'zendesk' ? 10_000 : 2_000), { later: args.includes('--later') });
     for (const { name, bytes } of files) {
       const path = join(dir, format, name);
       mkdirSync(dirname(path), { recursive: true });

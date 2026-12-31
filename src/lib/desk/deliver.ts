@@ -38,7 +38,7 @@ export async function deliverReply(ticket: DeskRow, body: string, from: string, 
   const to = await route(ticket, way);
   try {
     if (to.via === 'helpdesk') {
-      await upstream(ticket, 'create_reply', { body }, way, (desk) => desk.postReply(ticket.number, { body }));
+      await upstream(ticket, 'create_reply', { body }, way, (desk) => desk.postReply(ticket.externalId ?? ticket.number, { body }));
     } else if (to.via === 'email') {
       const { sendTicketReply } = await import('../email/sender');
       const sent = await sendTicketReply({ ticketId: ticket.id, customerEmail: to.to!, subject: ticket.subject, body, agentName: from });
@@ -55,14 +55,14 @@ export async function mirror(ticket: DeskRow, what: { note: string } | { edits: 
   if (way.sample) return null;
   try {
     if ('note' in what) {
-      await upstream(ticket, 'create_note', { body: what.note }, way, (desk) => desk.postNote(ticket.number, { body: what.note }));
+      await upstream(ticket, 'create_note', { body: what.note }, way, (desk) => desk.postNote(ticket.externalId ?? ticket.number, { body: what.note }));
     } else {
       const fields = {
         ...(what.edits.status ? { status: ticket.status } : {}),
         ...(what.edits.priority ? { priority: ticket.priority } : {}),
         ...(what.edits.addTags || what.edits.removeTags ? { tags: ticket.tags } : {}),
       };
-      if (Object.keys(fields).length) await upstream(ticket, 'update_ticket', fields, way, (desk) => desk.updateTicket(ticket.number, fields));
+      if (Object.keys(fields).length) await upstream(ticket, 'update_ticket', fields, way, (desk) => desk.updateTicket(ticket.externalId ?? ticket.number, fields));
     }
     return null;
   } catch (err) {
@@ -80,7 +80,7 @@ async function upstream(
   if (!desk) return;
   if (way.workspaceId) {
     const { enqueueUpstream } = await import('@cli/sync/upstream');
-    await enqueueUpstream({ connector: ticket.source!, operation, ticketId: ticket.id, externalId: ticket.number, payload, workspaceId: way.workspaceId });
+    await enqueueUpstream({ connector: ticket.source!, operation, ticketId: ticket.id, externalId: ticket.externalId ?? ticket.number, payload, workspaceId: way.workspaceId });
   } else {
     await direct(desk);
   }

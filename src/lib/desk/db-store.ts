@@ -46,7 +46,8 @@ function toRow(r: RowRecord, now: Date): DeskRow {
   const createdAt = iso(r.created_at);
   return {
     id: r.id,
-    number: r.external ?? (r.number !== null ? String(r.number) : r.id.slice(0, 8)),
+    number: r.number !== null ? String(r.number) : r.external ?? r.id.slice(0, 8),
+    ...(r.external && r.number !== null && r.external !== String(r.number) ? { externalId: r.external } : {}),
     subject: r.subject,
     status: r.status,
     priority: r.priority,
@@ -132,6 +133,8 @@ export class DbStore implements DeskStore {
       db.select({
         id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
         authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
+        attachments: sql<DeskMessage['attachments'] | null>`(select json_agg(json_strip_nulls(json_build_object('name', a.filename, 'url', a.storage_key, 'size', nullif(a.size, 0), 'type', a.content_type)) order by a.created_at)
+          from attachments a where a.message_id = ${schema.messages.id})`,
         userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
       }).from(schema.messages)
         .innerJoin(schema.conversations, eq(schema.conversations.id, schema.messages.conversationId))
@@ -160,6 +163,7 @@ export class DbStore implements DeskStore {
           id: m.id, ticketId: id, at: iso(m.at), from, body: m.body,
           kind: m.authorType === 'system' ? 'system' : m.visibility === 'internal' ? 'note' : 'reply',
           ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
+          ...(m.attachments ? { attachments: m.attachments } : {}),
         };
       }),
       events: events.map((e) => ({ id: e.id, ticketId: id, at: iso(e.at), type: e.type, actor: e.actor, ...(e.detail as object) }) as DeskEvent),
@@ -382,6 +386,8 @@ export class DbStore implements DeskStore {
     if (![seq, since, total].every(Number.isFinite) || Math.abs(Number(head.total) - total) > 200) return { cursor: here, rows: [], reset: true };
     const rows = await this.select(this.db, sql`and (t.updated_at > ${new Date(since)} or t.id in
       (select ticket_id from desk_events where workspace_id = ${this.workspaceId} and seq > ${seq}))`, 501);
-    return rows.length > 500 ? { cursor: here, rows: [], reset: true } : { cursor: here, rows };
+    // An import brings old tickets, taking it out makes some disappear: neither shows in `updated_at`.
+    const more = Number(head.total) - total;
+    return rows.length > 500 || more < 0 || more > rows.length ? { cursor: here, rows: [], reset: true } : { cursor: here, rows };
   }
 }
