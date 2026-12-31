@@ -19,6 +19,7 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
       <div className="sh">
         <h2>{requester.name}</h2>
         {requester.email && <a className="m" href={`mailto:${requester.email}`}>{requester.email}</a>}
+        {(requester.company || requester.plan) && <p>{[requester.company, requester.plan && `${requester.plan} plan`].filter(Boolean).join(", ")}</p>}
         <button className="close" onClick={() => m.toggleSide()} aria-label="Fold the customer"><kbd>]</kbd></button>
       </div>
       <section>
@@ -26,15 +27,6 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
         {value("priority", "Priority", PRIORITY_WORD[row.priority], "P", row.priority === "urgent" ? "late" : "")}
         {value("assign", "Has it", assignee ? (isMe(assignee, m.desk.me) ? "You" : assignee.name) : "Nobody", "I", assignee?.kind === "agent" ? "ag" : "")}
         {value("tags", "Tags", row.tags.join(", ") || "None", "T")}
-      </section>
-      {(requester.company || requester.plan) && (
-        <section>
-          <h3>{requester.company ?? "Plan"}</h3>
-          {requester.plan && <div className="pv"><span>Plan</span><span>{requester.plan}</span></div>}
-        </section>
-      )}
-      <section>
-        <h3>Ticket</h3>
         <div className="pv"><span>Opened</span><span>{shortDate(row.createdAt)}</span></div>
         {row.source && <div className="pv"><span>From</span><span>{row.source}</span></div>}
       </section>

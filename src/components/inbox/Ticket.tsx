@@ -1,15 +1,16 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { dueFor } from "@/lib/desk/due";
 import type { DeskRow, DeskThread, Proposal } from "@/lib/desk/types";
 import { Body } from "./Body";
 import { Composer } from "./Composer";
 import { Log, Reasons } from "./Log";
 import { Notice } from "./Notice";
+import Side from "./Side";
 import { ANSWER_MYSELF, draftOf, type InboxModel } from "./model";
-import { isQueue, viewName, VIEWS } from "./views";
-import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, spanWords, STATUS_WORD, ticksOf, time } from "./words";
+import { viewName, VIEWS } from "./views";
+import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, span, spanWords, STATUS_WORD, ticksOf, time } from "./words";
 
 export default function Ticket({ m }: { m: InboxModel }) {
   if (m.selected.size > 1 && (m.opened || !m.narrow)) return <Several m={m} />;
@@ -21,12 +22,11 @@ export default function Ticket({ m }: { m: InboxModel }) {
 function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
   const due = dueFor(row, m.now);
   const claim = row.claim && Date.parse(row.claim.until) > m.now && !isMe(row.claim.actor, m.desk.me) ? row.claim.actor : null;
-  const { togo } = m.layout();
   return (
     <header className="th">
       <div className="back">
         <button onClick={() => m.back()}>Back</button>
-        {isQueue(m.view) && !m.query && <span className="m">{count(togo)} to go</span>}
+        <span className="m">#{row.number}{due && <span className={due.state}>waits {span(due.waited)}</span>}</span>
         <button className="cu" onClick={() => m.toggleSide()}>{row.requester.name}</button>
       </div>
       <h1 title={row.subject}>{row.subject}</h1>
@@ -38,7 +38,7 @@ function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
             waits {spanWords(due.waited)}{due.state !== "late" ? `, due in ${spanWords(due.left)}` : due.waited < 24 * 60 ? `, ${spanWords(-due.left)} late` : ", late"}
           </span>
         ) : <span>{STATUS_WORD[row.status].toLowerCase()}</span>}
-        {claim && <span className={claim.kind === "agent" ? "ag" : "soon"}>{claim.name} is writing here</span>}
+        {claim && <span className={`claim ${claim.kind === "agent" ? "ag" : "soon"}`}>{claim.name} is writing here</span>}
       </div>
       <button className="foldline" onClick={() => m.toggleSide()} aria-label="Show the customer">{row.requester.name}<kbd>]</kbd></button>
       <div className="say" role="status"><Notice m={m} /></div>
@@ -52,28 +52,32 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
   const draft = row.proposal && !outgoing ? draftOf(thread) : undefined;
   const handoff = !outgoing && !draft ? row.handoff : null;
   const agent = row.claim && row.claim.actor.kind === "agent" && Date.parse(row.claim.until) > m.now ? row.claim.actor : null;
+  const writing = m.mode === "reply" || m.mode === "note" || m.mode === "edit";
   const box = useRef<HTMLDivElement>(null);
-  const seen = useRef({ loaded: false, messages: 0, end: true });
+  const seen = useRef({ loaded: false, messages: 0, draft: "", height: 0, top: 0, stay: true });
 
-  // Opens at the question and the draft; new messages keep somebody who is at the end there.
+  // Opens at the question, and stays there when a text field takes some of the room. What comes later keeps somebody who is at the end there.
   useLayoutEffect(() => {
     const el = box.current!;
     const before = seen.current;
     const messages = thread?.messages.length ?? 0;
-    if (!before.loaded || (before.messages !== messages && before.end)) {
+    const came = before.messages !== messages || (draft !== undefined && before.draft !== draft.id);
+    if (!before.loaded || (before.stay && (came || before.height !== el.clientHeight))) {
       const asked = el.querySelector<HTMLElement>("[data-asked]");
       const bottom = el.scrollHeight - el.clientHeight;
       el.scrollTop = asked ? Math.min(bottom, asked.offsetTop - 34) : bottom;
     }
-    seen.current = { loaded: !!thread, messages, end: isAtEnd(el) };
-  }, [thread, m.mode, m.unfolded]);
+    seen.current = { loaded: !!thread, messages, draft: draft?.id ?? "", height: el.clientHeight, top: el.scrollTop, stay: isAtEnd(el) || before.stay };
+  }, [thread, draft, m.mode, m.unfolded, m.narrow]);
 
+  const about = draft && thread ? <Draft m={m} thread={thread} draft={draft} row={row} writing={writing} />
+    : handoff ? <Handoff m={m} row={row} handoff={handoff} writing={writing} /> : null;
   return (
-    <section className="tick" aria-label={`Ticket ${row.number}`}>
+    <section className={`tick${draft ? " wide" : ""}`} aria-label={`Ticket ${row.number}`}>
       <Head m={m} row={row} />
       <div
-        className="scroll ib-scroll" ref={box} tabIndex={0} data-place="ticket" aria-label="Conversation"
-        onScroll={(e) => { seen.current.end = isAtEnd(e.currentTarget); }}
+        className="scroll talk ib-scroll" ref={box} tabIndex={0} data-place="ticket" aria-label="Conversation"
+        onScroll={(e) => { seen.current.stay = isAtEnd(e.currentTarget) || Math.abs(e.currentTarget.scrollTop - seen.current.top) < 2; }}
       >
         {thread
           ? <Log m={m} thread={thread} now={Math.floor(m.now / 60_000) * 60_000} unfolded={m.unfolded} outgoing={outgoing} />
@@ -81,24 +85,28 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
         {(agent || m.asking.has(row.id)) && !draft && (
           <div className="e live"><time>now</time><div><span className="ag">{agent?.name ?? "An agent"}</span> is working on this<i /></div></div>
         )}
-        {draft && thread && m.mode !== "edit" && (m.mode === "read" || m.mode === "reject") && <Draft m={m} thread={thread} draft={draft} row={row} />}
-        {handoff && m.mode === "read" && (
-          <div className="prop body">
-            <div className="ph"><time>{time(handoff.at)}</time><h2><span>{handoff.actor.name}</span> hands over to you</h2></div>
-            <div className="draft"><Body text={handoff.why} /></div>
-          </div>
-        )}
+        {m.narrow && about}
       </div>
-      <button className={`below${(draft || handoff) && (m.mode === "read" || m.mode === "reject") ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
-      <Foot m={m} row={row} thread={thread} draft={draft} held={handoff !== null} />
+      <More box={box} prop={m.narrow && about !== null && !writing} />
+      <div className={`decide${about ? writing ? " write" : " prop" : ""}`}>
+        {!m.narrow && about}
+        <Foot m={m} row={row} thread={thread} draft={draft} held={handoff !== null} />
+      </div>
+      <Side m={m} row={row} />
     </section>
   );
 }
 
-/** Also marks it on the element: below a draft that goes on, it says so. Nobody shall approve half a text. */
+const More = ({ box, prop }: { box: React.RefObject<HTMLDivElement | null>; prop?: boolean }) => (
+  <button className={`below${prop ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
+);
+
+/** Also marks it on the element: a text that goes on below says so. Nobody shall approve half of it. */
 function isAtEnd(el: HTMLElement): boolean {
   const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-  el.toggleAttribute("data-more", left > 12);
+  // On a phone the draft is in the conversation; its reasons below it are no part of what is sent.
+  const draft = el.matches(".talk") ? el.querySelector(".draft") : null;
+  el.toggleAttribute("data-more", draft ? draft.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom : left > 20);
   return left < 60;
 }
 
@@ -109,29 +117,69 @@ function Sure({ confidence }: { confidence: number }) {
   );
 }
 
-/** Black on purpose: the one thing on the screen that waits for a decision. */
-function Draft({ m, thread, draft, row }: { m: InboxModel; thread: DeskThread; draft: Proposal; row: DeskRow }) {
-  const later = thread.messages.findLast((x) => x.from.kind === "customer" && x.at > draft.at);
+/** What an agent wrote and, beside or below it, why. It scrolls by itself, except on a phone, where the whole ticket does. */
+function Paper({ children, beside, prop, phone }: { children: React.ReactNode; beside: React.ReactNode; prop: boolean; phone: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (phone) return;
+    const el = box.current!;
+    const watch = new ResizeObserver(() => isAtEnd(el));
+    for (const part of [el, ...el.children]) watch.observe(part);
+    return () => watch.disconnect();
+  }, [phone]);
   return (
-    <div className="prop body">
-      <div className="ph"><time>{time(draft.at)}</time><h2><span>{draft.actor.name}</span> wants to send this</h2><Sure confidence={draft.confidence} /></div>
-      {draft.doubt && <p className="doubt">Not sure about: {draft.doubt}</p>}
-      {later && <p className="doubt">{firstName(row.requester.name)} wrote again after this draft.</p>}
-      <div className="draft"><Body text={draft.body} /></div>
-      <Reasons m={m} draft={draft} />
-    </div>
+    <>
+      <div className={`mat${phone ? "" : " ib-scroll"}${prop ? " prop" : ""}`} ref={box} onScroll={phone ? undefined : (e) => isAtEnd(e.currentTarget)}>
+        {children && <div className="text">{children}</div>}
+        <div className="whys">{beside}</div>
+      </div>
+      {!phone && <More box={box} />}
+    </>
   );
 }
 
-/** What happens beside the reply, each to be taken away, and where the reply goes. */
-export function Then({ m, thread, draft }: { m: InboxModel; thread: DeskThread; draft?: Proposal }) {
-  const ticks = ticksOf(draft?.edits);
+/** Black on purpose: the one thing on the screen that waits for a decision. While somebody writes, only the reasons stay. */
+function Draft({ m, thread, draft, row, writing }: { m: InboxModel; thread: DeskThread; draft: Proposal; row: DeskRow; writing?: boolean }) {
+  const later = thread.messages.findLast((x) => x.from.kind === "customer" && x.at > draft.at);
   return (
-    <div className={`then${m.mode === "edit" ? "" : " prop"}`}>
+    <Paper prop={!writing} phone={m.narrow} beside={
+      <>
+        <div className="ph"><h2>Why</h2><Sure confidence={draft.confidence} /></div>
+        {draft.doubt && <p className="doubt">Not sure about: {draft.doubt}</p>}
+        <Reasons m={m} draft={draft} />
+      </>
+    }>
+      {!writing && (
+        <>
+          <div className="ph"><time>{time(draft.at)}</time><h2><span>{draft.actor.name}</span> wants to send this</h2><span className="m way">{sendsTo(thread.sends)}</span><Sure confidence={draft.confidence} /></div>
+          {later && <p className="doubt">{firstName(row.requester.name)} wrote again after this draft.</p>}
+          <div className="draft"><Body text={draft.body} /></div>
+          {m.narrow && <Then m={m} draft={draft} />}
+        </>
+      )}
+    </Paper>
+  );
+}
+
+function Handoff({ m, row, handoff, writing }: { m: InboxModel; row: DeskRow; handoff: NonNullable<DeskRow["handoff"]>; writing: boolean }) {
+  const other = row.assignee?.kind === "person" && !isMe(row.assignee, m.desk.me) ? row.assignee.name : null;
+  return (
+    <Paper prop={!writing} phone={m.narrow} beside={null}>
+      <div className="ph"><time>{time(handoff.at)}</time><h2><span>{handoff.actor.name}</span> hands over to {other ?? "you"}</h2></div>
+      <div className="draft"><Body text={handoff.why} /></div>
+    </Paper>
+  );
+}
+
+/** What happens beside the reply, each to be taken away. */
+export function Then({ m, draft }: { m: InboxModel; draft: Proposal }) {
+  const ticks = ticksOf(draft.edits);
+  if (!ticks.length) return null;
+  return (
+    <div className="then">
       {ticks.map((t) => (
         <label key={t.key}><input type="checkbox" checked={!m.ticksOff.has(t.key)} onChange={() => m.tick(t.key)} /><span className="m" aria-hidden />{t.label}</label>
       ))}
-      <span className="m way">{sendsTo(thread.sends)}</span>
     </div>
   );
 }
@@ -139,34 +187,32 @@ export function Then({ m, thread, draft }: { m: InboxModel; thread: DeskThread; 
 function Foot({ m, row, thread, draft, held }: { m: InboxModel; row: DeskRow; thread?: DeskThread; draft?: Proposal; held: boolean }) {
   const { mode } = m;
   if (mode === "reply" || mode === "note" || mode === "edit") {
-    const waiting = mode === "edit" ? null : draft ? `${draft.actor.name}’s draft` : held ? `${row.handoff!.actor.name}’s question` : null;
+    const waiting = mode !== "edit" && draft ? `${draft.actor.name}’s draft` : null;
     return (
-      <>
+      <div className="pen">
         {waiting && <button className="kept" onClick={() => m.stopWriting()}><span>{waiting} is still here</span><kbd>Esc</kbd></button>}
         <Composer key={mode} m={m} row={row} thread={thread} kind={mode} draft={draft} />
-      </>
+      </div>
     );
   }
   if (draft && thread) {
     if (mode === "reject") return <Reject m={m} draft={draft} />;
     return (
-      <>
-        <Then m={m} thread={thread} draft={draft} />
-        <div className="act prop">
-          <button className="yes" onClick={() => m.approve()}>Approve and send<kbd>A</kbd></button>
-          <button onClick={() => m.write("edit")}>Edit<kbd>E</kbd></button>
-          <button onClick={() => m.write("reject")}>Reject<kbd>Del</kbd></button>
-          <button className="r" onClick={() => m.write("reply")}>Write my own<kbd>R</kbd></button>
-        </div>
-      </>
+      <div className="act">
+        <button className="yes" onClick={() => m.approve()}>Approve and send<kbd>A</kbd></button>
+        <button onClick={() => m.write("edit")}>Edit<kbd>E</kbd></button>
+        <button onClick={() => m.write("reject")}>Reject<kbd>Del</kbd></button>
+        {!m.narrow && <button onClick={() => m.write("reply")}>Reply<kbd>R</kbd></button>}
+        {!m.narrow && <Then m={m} draft={draft} />}
+      </div>
     );
   }
   if (held) {
     return (
-      <div className="act prop first">
-        <button onClick={() => m.write("reply")}>Write a reply<kbd>R</kbd></button>
-        <button onClick={() => m.write("note")}>Note<kbd>N</kbd></button>
+      <div className="act">
+        <button className="yes" onClick={() => m.write("reply")}>Write to {firstName(row.requester.name)}<kbd>R</kbd></button>
         <button onClick={(e) => m.open("assign", e.currentTarget.getBoundingClientRect())}>Give to someone<kbd>I</kbd></button>
+        <button onClick={() => m.write("note")}>Note<kbd>N</kbd></button>
       </div>
     );
   }
@@ -186,7 +232,7 @@ const WHY_NOT = ["Wrong answer", "Wrong tone", "Something is missing", ANSWER_MY
 function Reject({ m, draft }: { m: InboxModel; draft: Proposal }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <form className="act prop no" onSubmit={(e) => { e.preventDefault(); m.reject(input.current!.value); }}>
+    <form className="act no" onSubmit={(e) => { e.preventDefault(); m.reject(input.current!.value); }}>
       <input
         ref={input} data-place="composer" aria-label="Why not?" placeholder={`Why not? ${draft.actor.name} can read it`} autoComplete="off"
         onKeyDown={(e) => {
@@ -241,12 +287,12 @@ function Several({ m }: { m: InboxModel }) {
           </div>
         )}
       </div>
-      <div className={`act${drafts.length ? " prop" : ""} first`}>
+      <div className={`decide${drafts.length ? " prop" : ""}`}><div className="act">
         {drafts.length > 0 && <button className="yes" disabled={!ready} onClick={() => m.approve()}>Approve and send {drafts.length}<kbd>A</kbd></button>}
         <button className="only-phone" onClick={() => m.open("status")}>Status</button>
         <button className="only-phone" onClick={() => m.open("assign")}>Assign</button>
         <button className="r" onClick={() => m.select(new Set())}>Clear<kbd>Esc</kbd></button>
-      </div>
+      </div></div>
     </section>
   );
 }

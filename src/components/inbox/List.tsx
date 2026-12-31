@@ -179,7 +179,7 @@ const Row = memo(function Row({ row, y, minute, current, selected, done, fresh, 
       <span className={`m pr${row.priority === "urgent" ? " late" : ""}`} title={PRIORITY_WORD[row.priority]}>{row.priority === "urgent" ? "!!" : row.priority === "high" ? "!" : ""}</span>
       <span className="who">{row.requester.name}</span>
       <span className="co">{row.requester.company}</span>
-      <span className="sj"><b>{row.subject}</b>{row.snippet}</span>
+      <span className="sj"><b>{row.subject}</b><span>{row.snippet}</span></span>
       <span className={`m st ${tone}`}>{word}</span>
       <span className={`m ow ${whose}`}>{who}</span>
       <span className={`m wt ${done || !due ? "" : due.state}`}>{span(wait)}</span>

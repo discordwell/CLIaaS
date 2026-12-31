@@ -86,11 +86,12 @@ export interface Tick { key: string; label: string }
 export function ticksOf(edits: Edits | undefined): Tick[] {
   if (!edits) return [];
   return [
-    ...(edits.status ? [{ key: 'status', label: `set to ${STATUS_WORD[edits.status].toLowerCase()}` }] : []),
+    // Every answer leaves the ticket waiting for the customer: not worth a tick.
+    ...(edits.status && edits.status !== 'pending' ? [{ key: 'status', label: `set to ${STATUS_WORD[edits.status].toLowerCase()}` }] : []),
     ...(edits.priority ? [{ key: 'priority', label: `set priority to ${edits.priority}` }] : []),
     ...(edits.assignee !== undefined ? [{ key: 'assignee', label: edits.assignee ? `give to ${edits.assignee.name}` : 'give to nobody' }] : []),
-    ...(edits.addTags ?? []).map((t) => ({ key: `+${t}`, label: `add tag ${t}` })),
-    ...(edits.removeTags ?? []).map((t) => ({ key: `-${t}`, label: `remove tag ${t}` })),
+    ...(edits.addTags ?? []).map((t) => ({ key: `+${t}`, label: `tag ${t}` })),
+    ...(edits.removeTags ?? []).map((t) => ({ key: `-${t}`, label: `no tag ${t}` })),
   ];
 }
 

@@ -793,8 +793,10 @@ export class InboxModel {
     }
     if (e.key === ' ') {
       mine();
-      const scroll = document.querySelector('.ib-scroll');
-      scroll?.scrollBy({ top: (e.shiftKey ? -0.8 : 0.8) * scroll.clientHeight });
+      // In the order of reading: the conversation, then the draft.
+      const boxes = [...document.querySelectorAll('.ib-scroll')];
+      const box = e.shiftKey ? boxes.reverse().find((b) => b.scrollTop > 0) : boxes.find((b) => b.scrollHeight - b.scrollTop - b.clientHeight > 12);
+      box?.scrollBy({ top: (e.shiftKey ? -0.8 : 0.8) * box.clientHeight });
       return;
     }
     const key = e.key === 'Backspace' || e.key === 'Delete' ? 'Del' : e.key.length === 1 ? e.key.toUpperCase() : e.key;

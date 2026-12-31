@@ -8,7 +8,6 @@ import List from "./List";
 import Menus from "./Menus";
 import { InboxModel } from "./model";
 import { Notice } from "./Notice";
-import Side from "./Side";
 import Ticket from "./Ticket";
 import { isQueue, VIEWS, type ViewId } from "./views";
 import { count, many } from "./words";
@@ -58,11 +57,10 @@ export default function Inbox() {
         <div className="cols">
           <div className="list">
             <List m={m} />
-            {!m.layout().ids.length && <div className="none"><p>{m.query ? "Nothing found." : m.layout().done.length ? "" : VIEWS.find((v) => v.id === m.view)!.empty}</p></div>}
+            {m.narrow && !m.layout().ids.length && <div className="none"><p>{m.query ? "Nothing found." : m.layout().done.length ? "" : VIEWS.find((v) => v.id === m.view)!.empty}</p></div>}
             {m.selected.size > 0 && <Bulk m={m} />}
           </div>
           <Ticket m={m} />
-          {row && m.selected.size < 2 && <Side m={m} row={row} />}
         </div>
       )}
       <Foot m={m} />
