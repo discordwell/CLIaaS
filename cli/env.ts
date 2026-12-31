@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { loadConfig } from './config.js';
 
 // `.mcp.json` hands "${NAME}" through as it stands when NAME is not set.
 for (const [name, value] of Object.entries(process.env)) {
@@ -28,6 +29,13 @@ process.env.DOTENV_CONFIG_QUIET ??= 'true';
 config({ path: process.env.DOTENV_CONFIG_PATH, quiet: true });
 
 process.env.CLIAAS_CLI = '1';
+
+// `cliaas config set-mode` is remembered; the environment has the last word.
+const saved = loadConfig();
+if (saved.mode === 'remote' && saved.hostedApiUrl && !process.env.DATABASE_URL) {
+  process.env.CLIAAS_API_URL ??= saved.hostedApiUrl;
+  if (saved.hostedApiKey) process.env.CLIAAS_API_KEY ??= saved.hostedApiKey;
+} else if (saved.mode && saved.mode !== 'remote') process.env.CLIAAS_MODE ??= saved.mode;
 
 const sample = join(HOME, 'fixtures', 'demo-desk');
 if (existsSync(sample)) process.env.CLIAAS_SAMPLE_DIR ??= sample;

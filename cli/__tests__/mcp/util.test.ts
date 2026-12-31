@@ -9,9 +9,12 @@ describe('MCP util', () => {
       expect(result).toEqual({ content: [{ type: 'text', text: 'hello' }] });
     });
 
-    it('serializes object data as pretty JSON', () => {
-      const result = textResult({ key: 'value' });
-      expect(result.content[0].text).toBe('{\n  "key": "value"\n}');
+    it('serializes objects without wasting tokens on indentation', () => {
+      expect(textResult({ key: 'value' })).toEqual({ content: [{ type: 'text', text: '{"key":"value"}' }] });
+    });
+
+    it('does not pass an error off as a success', () => {
+      expect(textResult({ error: 'DB not available' }).isError).toBe(true);
     });
   });
 

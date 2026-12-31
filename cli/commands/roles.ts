@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import { output, outputError, isJsonMode } from '../output.js';
+import { output, outputError } from '../output.js';
 import {
   PERMISSION_KEYS,
   BUILTIN_ROLE_MATRIX,

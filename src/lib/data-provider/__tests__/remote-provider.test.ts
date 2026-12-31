@@ -81,8 +81,8 @@ function errorResponse(status: number, body?: unknown): Response {
 
 describe('RemoteProvider', () => {
   beforeEach(() => {
-    vi.stubEnv('CLIAAS_HOSTED_URL', 'https://api.cliaas.test');
-    vi.stubEnv('CLIAAS_HOSTED_API_KEY', 'test-key-123');
+    vi.stubEnv('CLIAAS_API_URL', 'https://api.cliaas.test');
+    vi.stubEnv('CLIAAS_API_KEY', 'test-key-123');
     globalThis.fetch = mockFetch;
     mockFetch.mockReset();
   });
@@ -99,9 +99,9 @@ describe('RemoteProvider', () => {
   }
 
   describe('constructor', () => {
-    it('throws when CLIAAS_HOSTED_URL is not set and no config fallback', async () => {
-      vi.stubEnv('CLIAAS_HOSTED_URL', '');
-      vi.stubEnv('CLIAAS_HOSTED_API_KEY', '');
+    it('throws when CLIAAS_API_URL is not set and no config fallback', async () => {
+      vi.stubEnv('CLIAAS_API_URL', '');
+      vi.stubEnv('CLIAAS_API_KEY', '');
       // Constructor succeeds (lazy init), but first operation throws
       const provider = await createProvider();
       await expect(provider.loadTickets()).rejects.toThrow('requires a hosted API URL');
@@ -409,7 +409,7 @@ describe('RemoteProvider', () => {
     });
 
     it('omits Authorization header when no API key', async () => {
-      vi.stubEnv('CLIAAS_HOSTED_API_KEY', '');
+      vi.stubEnv('CLIAAS_API_KEY', '');
 
       mockFetch.mockResolvedValueOnce(
         jsonResponse({ tickets: [], total: 0, limit: 200, offset: 0 }),

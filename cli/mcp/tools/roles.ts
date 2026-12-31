@@ -294,17 +294,7 @@ export function registerRoleTools(server: McpServer): void {
               : { added: false, message: 'User is already a member of this group' };
           }
 
-          // Fallback: routing store
-          const { addGroupMember } = await import('@/lib/routing/store.js');
-          const membership = addGroupMember('', groupId, userId);
-
-          recordMCPAction({
-            tool: 'group_add_member', action: 'add',
-            params: { groupId, userId },
-            timestamp: new Date().toISOString(), result: 'success',
-          });
-
-          return { added: true, membership };
+          return { error: 'Groups need a database. Set DATABASE_URL. Nothing was changed.' };
         },
       });
 
@@ -358,19 +348,7 @@ export function registerRoleTools(server: McpServer): void {
             return { removed: true };
           }
 
-          // Fallback: routing store
-          const { removeGroupMember } = await import('@/lib/routing/store.js');
-          const removed = removeGroupMember(groupId, userId);
-
-          if (!removed) return { removed: false, error: 'Membership not found' };
-
-          recordMCPAction({
-            tool: 'group_remove_member', action: 'remove',
-            params: { groupId, userId },
-            timestamp: new Date().toISOString(), result: 'success',
-          });
-
-          return { removed: true };
+          return { error: 'Groups need a database. Set DATABASE_URL. Nothing was changed.' };
         },
       });
 

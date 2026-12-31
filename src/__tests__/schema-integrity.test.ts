@@ -615,4 +615,9 @@ describe('Phase 1: Schema & Migration Integrity', () => {
       expect(true).toBe(true);
     });
   });
+
+  it('has room for the prefix of an API key: no key could be created', async () => {
+    const [{ apiKeys }, { generateApiKey }] = await Promise.all([import('@/db/schema'), import('@/lib/api-keys')]);
+    expect(generateApiKey().prefix.length).toBeLessThanOrEqual((apiKeys.prefix as unknown as { length: number }).length);
+  });
 });

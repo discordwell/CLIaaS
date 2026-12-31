@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeGetProvider, safeLoadTickets, safeLoadKBArticles, findTicket } from '../util.js';
+import { loadKBArticles } from '../../data.js';
+import { textResult, errorResult } from '../util.js';
 
 export function registerKBTools(server: McpServer): void {
 
@@ -82,7 +83,7 @@ export function registerKBTools(server: McpServer): void {
 
         if (!conn) {
           // JSONL fallback
-          const articles = await safeLoadKBArticles();
+          const articles = await loadKBArticles();
           const translations = articles.filter(a => a.parentArticleId === articleId);
           return textResult({
             articleId,
@@ -144,7 +145,7 @@ export function registerKBTools(server: McpServer): void {
 
         if (!conn) {
           // JSONL fallback — minimal data
-          const articles = await safeLoadKBArticles();
+          const articles = await loadKBArticles();
           const article = articles.find(a => a.id === articleId);
           if (!article) return errorResult(`Article not found: ${articleId}`);
           return textResult({

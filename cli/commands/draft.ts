@@ -3,7 +3,6 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { loadTickets, loadMessages, loadKBArticles, getTicketMessages } from '../data.js';
 import { getProvider } from '../providers/index.js';
-import { buildRagReplyPrompt } from '../providers/base.js';
 
 export function registerDraftCommand(program: Command): void {
   const draft = program
@@ -72,7 +71,7 @@ export function registerDraftCommand(program: Command): void {
         console.log(chalk.green('─── Draft Reply ───'));
         console.log(reply);
         console.log(chalk.green('───────────────────'));
-        console.log(chalk.gray('\n[approve] [edit] [discard]'));
+        console.log(chalk.gray(`\nNothing is stored. To answer: cliaas reply ${ticket.externalId}`));
       } catch (err) {
         spinner.fail(`Draft generation failed: ${err instanceof Error ? err.message : err}`);
         process.exit(1);

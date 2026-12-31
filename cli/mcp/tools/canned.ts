@@ -6,7 +6,8 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket } from '../util.js';
+import { loadTickets } from '../../data.js';
+import { textResult, errorResult, findTicket } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 import {
@@ -17,16 +18,8 @@ import {
   deleteCannedResponse,
   incrementCannedUsage,
 } from '@/lib/canned/canned-store.js';
-import {
-  getMacros,
-  getMacro,
-  createMacro,
-  incrementMacroUsage,
-  type MacroAction,
-} from '@/lib/canned/macro-store.js';
-import { getDefaultSignature } from '@/lib/canned/signature-store.js';
+import { getMacros, createMacro, type MacroAction } from '@/lib/canned/macro-store.js';
 import { resolveMergeVariables, type MergeContext } from '@/lib/canned/merge.js';
-import { executeMacroActions } from '@/lib/canned/macro-executor.js';
 
 export function registerCannedTools(server: McpServer): void {
   // ---- search_canned_responses ----
@@ -73,7 +66,7 @@ export function registerCannedTools(server: McpServer): void {
 
         let resolvedBody = cr.body;
         if (ticketId) {
-          const tickets = await safeLoadTickets(dir);
+          const tickets = await loadTickets(dir);
           const ticket = findTicket(tickets, ticketId);
           const context: MergeContext = {
             ticket: ticket ? { id: ticket.id, subject: ticket.subject, status: ticket.status, priority: ticket.priority } : { id: ticketId },
@@ -197,7 +190,7 @@ export function registerCannedTools(server: McpServer): void {
     },
     async ({ text, ticketId, dir }) => {
       try {
-        const tickets = await safeLoadTickets(dir);
+        const tickets = await loadTickets(dir);
         const ticket = findTicket(tickets, ticketId);
         const context: MergeContext = {
           ticket: ticket ? { id: ticket.id, subject: ticket.subject, status: ticket.status, priority: ticket.priority } : { id: ticketId },
@@ -270,26 +263,4 @@ export function registerCannedTools(server: McpServer): void {
     },
   );
 
-  // ---- get_signature ----
-  server.tool(
-    'get_signature',
-    'Get the active/default signature for an agent',
-    {
-      userId: z.string().optional().describe('User ID (defaults to workspace default)'),
-    },
-    async ({ userId }) => {
-      try {
-        const sig = getDefaultSignature(userId);
-        if (!sig) return textResult({ found: false, message: 'No default signature configured' });
-        return textResult({
-          found: true,
-          signature: {
-            id: sig.id, name: sig.name, bodyText: sig.bodyText, bodyHtml: sig.bodyHtml,
-          },
-        });
-      } catch (err) {
-        return errorResult(err instanceof Error ? err.message : 'Failed');
-      }
-    },
-  );
 }

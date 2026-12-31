@@ -139,25 +139,24 @@ export class DbStore implements DeskStore {
   private async read(db: Db, id: string): Promise<DeskThread | null> {
     const [ticket] = await this.select(db, sql`and t.id = ${id}`, 1);
     if (!ticket) return null;
-    const [messages, events, proposals, others] = await Promise.all([
-      db.select({
-        id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
-        authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
-        userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
-      }).from(schema.messages)
-        .innerJoin(schema.conversations, eq(schema.conversations.id, schema.messages.conversationId))
-        .leftJoin(schema.users, eq(schema.users.id, schema.messages.authorId))
-        .leftJoin(schema.customers, eq(schema.customers.id, schema.messages.authorId))
-        .where(and(eq(schema.conversations.ticketId, id), eq(schema.conversations.kind, 'primary')))
-        .orderBy(asc(schema.messages.createdAt)),
-      db.select().from(schema.deskEvents).where(eq(schema.deskEvents.ticketId, id)).orderBy(asc(schema.deskEvents.seq)),
-      db.select().from(schema.aiResolutions)
-        .where(and(eq(schema.aiResolutions.ticketId, id), eq(schema.aiResolutions.workspaceId, this.workspaceId),
-          inArray(schema.aiResolutions.status, ['pending', 'approved', 'edited', 'auto_resolved', 'rejected']))),
-      ticket.requester.id
-        ? this.select(db, sql`and t.requester_id = ${ticket.requester.id} and t.id <> ${id}`, 20)
-        : Promise.resolve([]),
-    ]);
+    // One after the other: a transaction has only one connection.
+    const messages = await db.select({
+      id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
+      authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
+      userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
+    }).from(schema.messages)
+      .innerJoin(schema.conversations, eq(schema.conversations.id, schema.messages.conversationId))
+      .leftJoin(schema.users, eq(schema.users.id, schema.messages.authorId))
+      .leftJoin(schema.customers, eq(schema.customers.id, schema.messages.authorId))
+      .where(and(eq(schema.conversations.ticketId, id), eq(schema.conversations.kind, 'primary')))
+      .orderBy(asc(schema.messages.createdAt));
+    const events = await db.select().from(schema.deskEvents).where(eq(schema.deskEvents.ticketId, id)).orderBy(asc(schema.deskEvents.seq));
+    const proposals = await db.select().from(schema.aiResolutions)
+      .where(and(eq(schema.aiResolutions.ticketId, id), eq(schema.aiResolutions.workspaceId, this.workspaceId),
+        inArray(schema.aiResolutions.status, ['pending', 'approved', 'edited', 'auto_resolved', 'rejected'])));
+    const others = ticket.requester.id
+      ? await this.select(db, sql`and t.requester_id = ${ticket.requester.id} and t.id <> ${id}`, 20)
+      : [];
 
     return {
       ticket,

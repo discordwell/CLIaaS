@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, maskConfig } from '../util.js';
+import { textResult, maskConfig } from '../util.js';
 import { loadConfig, saveConfig, getConfigPath } from '../../config.js';
 
 export function registerConfigTools(server: McpServer): void {

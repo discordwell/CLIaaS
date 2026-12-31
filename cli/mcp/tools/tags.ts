@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket } from '../util.js';
+import { textResult, errorResult } from '../util.js';
+import { openHere } from '../../desk.js';
 import { scopeGuard } from './scopes.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 
@@ -13,7 +14,11 @@ export function registerTagTools(server: McpServer): void {
       try {
         const { tryDb, getDefaultWorkspaceId } = await import('@/lib/store-helpers.js');
         const conn = await tryDb();
-        if (!conn) return textResult({ tags: [], message: 'DB not available' });
+        if (!conn) {
+          const count = new Map<string, number>();
+          for (const t of await (await openHere()).rows()) for (const tag of t.tags) count.set(tag, (count.get(tag) ?? 0) + 1);
+          return textResult({ count: count.size, tags: [...count].sort((a, b) => b[1] - a[1]).map(([name, usageCount]) => ({ name, usageCount })) });
+        }
 
         const wsId = await getDefaultWorkspaceId(conn.db, conn.schema);
         const { eq, sql } = await import('drizzle-orm');

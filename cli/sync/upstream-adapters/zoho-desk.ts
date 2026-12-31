@@ -1,11 +1,4 @@
-import type {
-  ConnectorWriteAdapter,
-  UpstreamTicketUpdate,
-  UpstreamTicketCreate,
-  UpstreamReply,
-  UpstreamNote,
-  UpstreamCreateResult,
-} from '../upstream-adapter';
+import type { ConnectorWriteAdapter, UpstreamTicketCreate, UpstreamReply, UpstreamNote, UpstreamCreateResult } from '../upstream-adapter';
 
 export function createZohoDeskAdapter(auth: Record<string, string>): ConnectorWriteAdapter {
   const zdAuth = { orgId: auth.orgId, accessToken: auth.token, apiDomain: auth.domain };

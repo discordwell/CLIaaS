@@ -1,7 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeGetProvider } from '../util.js';
-import { buildRagAskPrompt } from '../../providers/base.js';
+import { textResult, errorResult } from '../util.js';
 
 export function registerRagTools(server: McpServer): void {
   server.tool(

@@ -5,12 +5,11 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket } from '../util.js';
+import { textResult, errorResult } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
 import type { SurveyType, SurveyTrigger } from '@/lib/data-provider/types.js';
-import { randomBytes } from 'crypto';
 
 export function registerSurveyTools(server: McpServer): void {
   // ---- survey_stats ----
