@@ -82,13 +82,9 @@ function isPublic(pathname: string): boolean {
   return isUnder(pathname, PUBLIC_PATHS);
 }
 
+/** Files of `public/`. Nothing else may pass on its looks: /customers/jane@shop.com ends like a file, too. */
 function isStaticAsset(pathname: string): boolean {
-  return (
-    pathname.startsWith('/_next') ||
-    pathname.startsWith('/ra/') ||
-    pathname.startsWith('/favicon') ||
-    (!pathname.startsWith('/api/') && /\.[a-z0-9]{2,5}$/i.test(pathname))
-  );
+  return isUnder(pathname, ['/_next', '/ra', '/icons']) || /^\/[^/]+\.[a-z0-9]{2,5}$/i.test(pathname);
 }
 
 function applySecurityHeaders(response: NextResponse): void {
