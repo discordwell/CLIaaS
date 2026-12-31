@@ -2,6 +2,8 @@
 
 import { deliverReply, mirror, route, type Way } from './deliver';
 import { newId, planChange } from './plan';
+import { runRules, type RuleMoment } from './rules';
+import { countStats, type Stats } from './stats';
 import type {
   Action, ActResult, Actor, Article, Changes, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
 } from './types';
@@ -11,15 +13,6 @@ export interface DeskOptions extends Way {
   me: Actor;
   /** Tell webhooks, automation rules and the rest of the program. Off for sample desks. */
   announce?: boolean;
-}
-
-/** Order in which open tickets should be answered: urgent first, then who waits longest. */
-const URGENCY: Record<DeskRow['priority'], number> = { urgent: 0, high: 1, normal: 2, low: 3 };
-
-export const needsReply = (t: DeskRow): boolean => t.status === 'open' && t.lastFrom !== 'us';
-
-export function byUrgency(a: DeskRow, b: DeskRow): number {
-  return URGENCY[a.priority] - URGENCY[b.priority] || (a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
 }
 
 export class Desk {
@@ -58,6 +51,14 @@ export class Desk {
     return this.store.changes(cursor);
   }
 
+  /** How the desk did in the last days, counted in the calendar of whoever asks. */
+  async stats(days: number, timeZone: string, now = new Date()): Promise<Stats> {
+    const [rows, policy, activity] = await Promise.all([
+      this.rows(), this.policy(), this.store.activity(new Date(now.getTime() - (days + 1) * 86_400_000)),
+    ]);
+    return countStats({ rows, activity, days, timeZone, now, replyWithin: policy.replyWithin });
+  }
+
   /** Teammates and agents, the one asking first. */
   async people(): Promise<Actor[]> {
     const seen = new Set<string>();
@@ -70,13 +71,16 @@ export class Desk {
   async create(input: NewTicket, actor: Actor = this.me): Promise<DeskThread> {
     const thread = await this.store.create(input, actor, new Date());
     await this.tell('ticket.created', thread.ticket, { description: input.body });
-    return thread;
+    const changed = await this.applyRules(thread.ticket.id, 'create', input.body);
+    return changed ? (await this.store.thread(changed.id)) ?? thread : thread;
   }
 
   async receive(ref: string, body: string): Promise<DeskThread | null> {
     const thread = await this.store.receive(ref, body, new Date());
-    if (thread) await this.tell('message.created', thread.ticket, { body, authorType: 'customer' });
-    return thread;
+    if (!thread) return null;
+    await this.tell('message.created', thread.ticket, { body, authorType: 'customer' });
+    const changed = await this.applyRules(thread.ticket.id, 'reply', body);
+    return changed ? (await this.store.thread(changed.id)) ?? thread : thread;
   }
 
   async act(ref: string, action: Action, actor: Actor = this.me): Promise<ActResult> {
@@ -125,9 +129,24 @@ export class Desk {
     if (moved.length) {
       const was = (type: string) => change.events.find((e) => e.type === type)?.from ?? undefined;
       await this.tell('ticket.updated', ticket, { previousStatus: was('status'), previousPriority: was('priority'), previousAssignee: was('assign') });
+      // Rules do not set off rules: two of them could go on for ever.
+      if (actor.kind !== 'rule') {
+        const changed = await this.applyRules(ticket.id, 'update', change.message?.body ?? '', { status: was('status'), priority: was('priority'), assignee: was('assign') });
+        if (changed) result.ticket = changed;
+      }
       if (change.patch?.status === 'solved' || change.patch?.status === 'closed') await this.tell('ticket.resolved', ticket, {});
     }
     return result;
+  }
+
+  private async applyRules(ref: string, event: RuleMoment, text: string, was?: Parameters<typeof runRules>[4]): Promise<DeskRow | null> {
+    try {
+      return await runRules(this, ref, event, text, was);
+    } catch (err) {
+      // What set the rule off has happened and stays; the ticket is just not changed any further.
+      console.error('[desk] a rule failed', err);
+      return null;
+    }
   }
 
   private async tell(event: 'ticket.created' | 'ticket.updated' | 'ticket.resolved' | 'message.created', ticket: DeskRow, more: Record<string, unknown>): Promise<void> {

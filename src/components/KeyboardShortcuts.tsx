@@ -1,193 +1,55 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
-import { useRouter, usePathname } from "next/navigation";
-import ShortcutHelpOverlay from "./ShortcutHelpOverlay";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ENTRIES, isUnder } from "./shell/entries";
 
-/* ── G-chord navigation map ──────────────────────────────────── */
+const CHORD_MS = 1_000;
 
-const NAV_CHORDS: Record<string, string> = {
-  d: "/dashboard",
-  t: "/tickets",
-  c: "/chat",
-  a: "/ai",
-  r: "/rules",
-  k: "/kb",
-  s: "/settings",
-  b: "/billing",
-};
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
 
-/* ── Helpers ──────────────────────────────────────────────────── */
-
-/** Returns true when focus is inside an editable element and shortcuts should be suppressed. */
-function isEditableTarget(e: KeyboardEvent): boolean {
-  const el = e.target;
-  if (!(el instanceof HTMLElement)) return false;
-  const tag = el.tagName;
-  if (tag === "INPUT") {
-    const inputType = (el as HTMLInputElement).type;
-    // Allow shortcuts when focused on checkbox/radio (they're not text inputs)
-    if (inputType === "checkbox" || inputType === "radio") return false;
-    return true;
-  }
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (el.isContentEditable || el.contentEditable === "true") return true;
-  // Role-based editable (some rich text editors use role="textbox")
-  if (el.getAttribute("role") === "textbox") return true;
-  return false;
-}
-
-/* ── Ticket list keyboard navigation (J/K/Enter) ─────────────── */
-
-/**
- * Custom event dispatched by KeyboardShortcuts so the ticket list can react.
- * Detail: { action: "next" | "prev" | "open" }
- */
-export type TicketNavAction = "next" | "prev" | "open";
-
-export function dispatchTicketNav(action: TicketNavAction) {
-  window.dispatchEvent(
-    new CustomEvent("cliaas-ticket-nav", { detail: { action } })
-  );
-}
-
-/* ── Component ────────────────────────────────────────────────── */
-
+/** G and a letter goes to a page, / to the search field, ? shows the keys. The inbox has more of its own. */
 export default function KeyboardShortcuts() {
   const router = useRouter();
   const pathname = usePathname();
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const inbox = isUnder(pathname, "/tickets");
 
-  // G-chord state: true when "G" was pressed and we're awaiting the second key
-  const chordActiveRef = useRef(false);
-  const chordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearChord = useCallback(() => {
-    chordActiveRef.current = false;
-    if (chordTimerRef.current) {
-      clearTimeout(chordTimerRef.current);
-      chordTimerRef.current = null;
-    }
-  }, []);
-
-  // Close help on route change
+  useEffect(() => setHelp(false), [pathname]);
   useEffect(() => {
-    setHelpOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      // Never interfere with modifier combos (Cmd+K, Ctrl+C, etc.)
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-      // If the shortcut help overlay is open, only let Escape and ? through
-      if (helpOpen) {
-        if (e.key === "?") {
-          e.preventDefault();
-          setHelpOpen(false);
-        }
-        // Escape is handled by ShortcutHelpOverlay itself
-        return;
-      }
-
-      // Skip when typing in editable fields
-      if (isEditableTarget(e)) return;
-
+    let since = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
       const key = e.key.toLowerCase();
-
-      // ── G-chord: second key ──────────────────────────────────
-      if (chordActiveRef.current) {
-        clearChord();
-        const dest = NAV_CHORDS[key];
-        if (dest) {
-          e.preventDefault();
-          router.push(dest);
-        }
+      if (Date.now() - since < CHORD_MS) {
+        since = 0;
+        const entry = ENTRIES.find((x) => x.key === key);
+        if (entry) { e.preventDefault(); router.push(entry.href); }
         return;
       }
-
-      // ── G-chord: first key ───────────────────────────────────
-      if (key === "g" && !e.shiftKey) {
-        e.preventDefault();
-        chordActiveRef.current = true;
-        chordTimerRef.current = setTimeout(() => {
-          chordActiveRef.current = false;
-        }, 1000);
-        return;
+      if (key === "g") since = Date.now();
+      else if (key === "escape") setHelp(false);
+      else if (inbox) return;
+      else if (e.key === "?") setHelp((on) => !on);
+      else if (key === "/") {
+        const field = document.querySelector<HTMLInputElement>('input[type="search"]');
+        if (field) { e.preventDefault(); field.focus(); field.select(); }
       }
-
-      // ── Single-key actions ───────────────────────────────────
-
-      // ? — show shortcut help (requires Shift, since ? = Shift+/)
-      if (e.key === "?") {
-        e.preventDefault();
-        setHelpOpen((prev) => !prev);
-        return;
-      }
-
-      // / — focus search (on tickets page, focus the filter input)
-      if (e.key === "/") {
-        e.preventDefault();
-        // Try to focus a search/filter input on the page
-        const searchInput =
-          document.querySelector<HTMLInputElement>('input[type="search"]') ??
-          document.querySelector<HTMLInputElement>('input[placeholder*="earch"]') ??
-          document.querySelector<HTMLInputElement>('input[placeholder*="ilter"]') ??
-          document.querySelector<HTMLInputElement>('input[data-search]');
-        if (searchInput) {
-          searchInput.focus();
-          searchInput.select();
-        }
-        return;
-      }
-
-      // C — create new ticket
-      if (key === "c" && !e.shiftKey) {
-        e.preventDefault();
-        router.push("/tickets/new");
-        return;
-      }
-
-      // J — next ticket in list
-      if (key === "j" && !e.shiftKey) {
-        e.preventDefault();
-        dispatchTicketNav("next");
-        return;
-      }
-
-      // K — previous ticket in list
-      if (key === "k" && !e.shiftKey) {
-        e.preventDefault();
-        dispatchTicketNav("prev");
-        return;
-      }
-
-      // Enter — open selected ticket
-      if (e.key === "Enter") {
-        // Only fire when we're on a list page — don't hijack Enter globally
-        if (pathname === "/tickets") {
-          e.preventDefault();
-          dispatchTicketNav("open");
-        }
-        return;
-      }
-
-      // Escape — close panels, deselect
-      if (e.key === "Escape") {
-        // Dispatched as a custom event so any open panel can react
-        window.dispatchEvent(new CustomEvent("cliaas-escape"));
-        return;
-      }
-    }
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      clearChord();
     };
-  }, [router, pathname, helpOpen, clearChord]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [router, inbox]);
 
+  if (!help) return null;
+  const keys: Array<[string, string]> = [...ENTRIES.map((e): [string, string] => [`G ${e.key.toUpperCase()}`, e.name]), ["Ctrl K", "Search everything"], ["/", "Search on this page"], ["?", "These keys"]];
   return (
-    <ShortcutHelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
+    <div className="fixed inset-0 z-90 grid place-items-center bg-ink/20" onClick={() => setHelp(false)}>
+      <dl role="dialog" aria-label="Keys" className="grid w-[300px] grid-cols-[72px_1fr] gap-y-1.5 border border-ink bg-paper p-5 text-[14px]">
+        {keys.map(([key, does]) => (
+          <div key={key} className="contents"><dt className="mono text-dim">{key}</dt><dd className="text-ink">{does}</dd></div>
+        ))}
+      </dl>
+    </div>
   );
 }

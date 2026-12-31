@@ -1,121 +1,68 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { loadCustomers, loadOrganizations } from "@/lib/data";
-import CustomerTableClient from "@/components/CustomerTableClient";
+import Page, { Empty } from "@/components/Page";
+import { ago } from "@/lib/ago";
+import { customerLines, type CustomerLine } from "@/lib/desk/customers";
+import { deskOfPage } from "@/lib/desk/page";
 
-const sourceColor: Record<string, string> = {
-  zendesk: "bg-emerald-100 text-emerald-800",
-  helpcrunch: "bg-blue-100 text-blue-800",
-  freshdesk: "bg-purple-100 text-purple-800",
-  groove: "bg-orange-100 text-orange-800",
-};
-
+export const metadata: Metadata = { title: "Customers" };
 export const dynamic = "force-dynamic";
 
-export default async function CustomersPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | undefined>>;
-}) {
-  const sp = await searchParams;
-  const q = sp.q?.toLowerCase() ?? "";
-  const sourceFilter = sp.source ?? "";
+const PER_PAGE = 100;
 
-  let customers = await loadCustomers();
-  const organizations = await loadOrganizations();
-
-  if (sourceFilter) {
-    customers = customers.filter(c => c.source === sourceFilter);
-  }
-  if (q) {
-    customers = customers.filter(
-      c =>
-        c.name?.toLowerCase().includes(q) ||
-        c.email?.toLowerCase().includes(q)
-    );
-  }
-
-  // Group by source
-  const sources = [...new Set(customers.map(c => c.source))];
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+  const { q = "", page = "1" } = await searchParams;
+  const desk = await deskOfPage();
+  const [customers, rows] = await Promise.all([desk.store.customers(), desk.rows()]);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = customerLines(customers, rows)
+    .filter((c) => words.every((w) => `${c.name}\n${c.email ?? ""}\n${c.company ?? ""}`.toLowerCase().includes(w)))
+    // Whoever waits comes first, then whoever wrote last.
+    .sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || a.name.localeCompare(b.name));
+  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const at = Math.min(Math.max(1, Math.floor(Number(page)) || 1), pages);
+  const shown = all.slice((at - 1) * PER_PAGE, at * PER_PAGE);
+  const link = (n: number) => `/customers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(n) })}`;
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-6xl px-6 py-12 text-zinc-950">
-      {/* HEADER */}
-      <header className="border-2 border-zinc-950 bg-white p-8 sm:p-12">
-        <nav className="mb-6 flex items-center gap-2 font-mono text-xs text-zinc-500">
-          <Link href="/dashboard" className="hover:underline">Dashboard</Link>
-          <span>/</span>
-          <span className="font-bold text-zinc-950">Customers</span>
-        </nav>
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-          Customers
-        </p>
-        <h1 className="mt-4 text-4xl font-bold">
-          {customers.length} Customer{customers.length !== 1 ? "s" : ""}
-        </h1>
-        <p className="mt-4 text-lg font-medium text-zinc-600">
-          Contacts aggregated from all connected helpdesk platforms.
-        </p>
-      </header>
-
-      {/* FILTERS */}
-      <section className="mt-8 border-2 border-zinc-950 bg-white p-6">
-        <form className="flex flex-wrap items-center gap-4">
-          <input
-            name="q"
-            type="text"
-            defaultValue={q}
-            placeholder="Search by name or email..."
-            className="border-2 border-zinc-300 px-3 py-2 font-mono text-sm focus:border-zinc-950 focus:outline-none sm:w-80"
-          />
-          <select
-            name="source"
-            defaultValue={sourceFilter}
-            className="border-2 border-zinc-300 px-3 py-2 font-mono text-sm focus:border-zinc-950 focus:outline-none"
-          >
-            <option value="">All Sources</option>
-            {sources.map(s => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            className="border-2 border-zinc-950 bg-zinc-950 px-4 py-2 font-mono text-xs font-bold uppercase text-white hover:bg-zinc-800"
-          >
-            Filter
-          </button>
-        </form>
-      </section>
-
-      {/* ORGANIZATIONS */}
-      {organizations.length > 0 && (
-        <section className="mt-8 border-2 border-zinc-950 bg-white p-6">
-          <h2 className="text-lg font-bold">Organizations ({organizations.length})</h2>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {organizations.map((org) => (
-              <span
-                key={org.id}
-                className="flex items-center gap-2 border border-zinc-300 bg-zinc-50 px-3 py-1 font-mono text-xs font-bold"
-              >
-                {org.name}
-                <span className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${sourceColor[org.source] ?? "bg-zinc-200 text-zinc-700"}`}>
-                  {org.source}
-                </span>
-              </span>
-            ))}
-          </div>
-        </section>
+    <Page title="Customers" actions={customers.length > 0 && (
+      <form className="w-full sm:w-72"><input className="input" type="search" name="q" defaultValue={q} placeholder="Name, address or company" aria-label="Search customers" /></form>
+    )}>
+      {!customers.length ? (
+        <Empty title="No customers yet" action={<Link className="btn" href="/import">Import tickets</Link>}>
+          Everybody who writes to you is listed here with their tickets.
+        </Empty>
+      ) : (
+        <>
+          <p className="mt-1 text-dim">{all.length.toLocaleString("en")} {q ? `found for “${q}”` : all.length === 1 ? "customer" : "customers"}</p>
+          {shown.length > 0 && <List customers={shown} />}
+          {pages > 1 && (
+            <nav className="mt-5 flex items-center gap-2" aria-label="More customers">
+              {at > 1 && <Link className="btn" href={link(at - 1)}>Previous</Link>}
+              {at < pages && <Link className="btn" href={link(at + 1)}>Next</Link>}
+              <span className="text-dim">{at} of {pages}</span>
+            </nav>
+          )}
+        </>
       )}
+    </Page>
+  );
+}
 
-      {/* CUSTOMER TABLE */}
-      <CustomerTableClient
-        customers={customers.map((c) => ({
-          id: c.id,
-          name: c.name,
-          email: c.email,
-          source: c.source,
-          createdAt: c.createdAt,
-        }))}
-      />
-    </main>
+function List({ customers }: { customers: CustomerLine[] }) {
+  return (
+    <ul className="list items mt-4">
+      {customers.map((c) => (
+        <li key={c.ref}>
+          <Link href={`/customers/${encodeURIComponent(c.ref)}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_88px_96px] sm:items-baseline sm:py-[7px]">
+            <span className="truncate font-medium text-ink">{c.name}</span>
+            <span className="row-start-2 truncate text-dim sm:row-start-auto">{c.company}<span className="sm:hidden">{c.company && c.email ? ", " : ""}{c.email}</span></span>
+            <span className="hidden truncate text-dim sm:block">{c.email}</span>
+            <span className={`text-right sm:text-left ${c.waiting ? "text-wait" : "text-dim"}`}>{c.waiting ? "waits" : c.open ? `${c.open} open` : ""}</span>
+            <span className="mono row-start-2 text-right text-dim sm:row-start-auto">{c.lastAt ? ago(c.lastAt) : "no ticket"}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

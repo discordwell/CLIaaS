@@ -6,6 +6,8 @@
  * go through `Desk` (desk.ts), so an answer means the same thing everywhere.
  */
 
+import type { Rule } from '../automation/engine';
+
 export type Status = 'open' | 'pending' | 'on_hold' | 'solved' | 'closed';
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 
@@ -228,13 +230,30 @@ export interface Article {
   title: string;
   body: string;
   category: string;
+  /** Customers read `public` ones (also when nothing is said), agents answer from both, a draft is for nobody yet. */
+  visibility?: 'public' | 'internal' | 'draft';
+  updatedAt?: string;
 }
+
+/** What happened on the desk since a given moment, for the reports. */
+export interface Activity {
+  /** Replies and notes of every ticket on which something was written since then: also the older ones, without their text. */
+  messages: Array<Pick<DeskMessage, 'ticketId' | 'at' | 'from' | 'kind' | 'approvedBy'>>;
+  events: DeskEvent[];
+  /** Written or decided since then. */
+  proposals: Proposal[];
+}
+
+/** Category of the articles that tell the team, people and agents, how to answer. Not for customers, never a source. */
+export const HOUSE_RULES = 'House rules';
 
 /** May agents send by themselves? */
 export interface Policy {
   mode: 'propose' | 'send';
   /** With `send`: below this an agent's reply waits for a person. */
   minConfidence: number;
+  /** Minutes in which a customer should have an answer. */
+  replyWithin?: Record<Priority, number>;
 }
 
 export interface Changes {
@@ -260,4 +279,16 @@ export interface DeskStore {
   policy(): Promise<Policy>;
   setPolicy(policy: Policy): Promise<void>;
   changes(cursor: string | null): Promise<Changes>;
+  /** Everybody who can write to us, also those without a ticket. */
+  customers(): Promise<Requester[]>;
+  /** Every article, drafts too. `articles` leaves those out. */
+  library(): Promise<Article[]>;
+  /** Writes a new one or changes the one with this id. */
+  saveArticle(article: Article): Promise<void>;
+  removeArticle(id: string): Promise<void>;
+  /** In the order in which they run. */
+  rules(): Promise<Rule[]>;
+  saveRule(rule: Rule): Promise<void>;
+  removeRule(id: string): Promise<void>;
+  activity(since: Date): Promise<Activity>;
 }

@@ -61,7 +61,7 @@ const PUBLIC_PATHS = [
  * What a visitor of the sample desk may reach. Everything else belongs to real
  * workspaces: the sample desk is a file of its own and must never touch them.
  */
-const SAMPLE_PAGES = ['/tickets', '/customers', '/kb'];
+const SAMPLE_PAGES = ['/tickets', '/customers', '/kb', '/reports'];
 const SAMPLE_API = ['/api/desk'];
 
 const API_KEY_PREFIX = 'cliaas_';

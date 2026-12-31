@@ -26,11 +26,14 @@ export interface AuthUser {
   scopes?: string[];
 }
 
+/** The one workspace of a desk that is kept in files. */
+export const FILES_WORKSPACE = 'demo-workspace';
+
 const DEMO_USER: AuthUser = {
   id: 'demo-user',
   email: 'demo@cliaas.local',
   role: 'owner',
-  workspaceId: 'demo-workspace',
+  workspaceId: FILES_WORKSPACE,
   authType: 'session',
 };
 

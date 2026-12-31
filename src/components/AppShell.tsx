@@ -1,66 +1,63 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import Sidebar from "./Sidebar";
-import PublicNav from "./PublicNav";
-import CommandPalette from "./CommandPalette";
-import KeyboardShortcuts from "./KeyboardShortcuts";
-import TicketDrawerProvider from "./TicketDrawerProvider";
 import { DensityProvider } from "./DensityProvider";
+import KeyboardShortcuts from "./KeyboardShortcuts";
+import PublicNav from "./PublicNav";
+import SampleBar from "./sample/SampleBar";
+import TicketDrawerProvider from "./TicketDrawerProvider";
+import Menu, { type Me } from "./shell/Menu";
+import Search from "./shell/Search";
+import { isUnder } from "./shell/entries";
+import "./shell/shell.css";
 
-/** Routes that render NO nav at all (they have their own or need none). */
-const NO_NAV_PREFIXES = ["/portal", "/sign-in", "/sign-up", "/chat/embed", "/demo-recording"];
+/** Pages without the menu: what customers and visitors see, and the way in. */
+const NO_NAV_PREFIXES = ["/portal", "/try", "/sign-in", "/sign-up", "/onboarding", "/offline", "/demo", "/demo-recording"];
 const NO_NAV_EXACT = ["/"];
-
-/** Public pages — show PublicNav when logged out, sidebar when logged in. */
+/** For everybody: with the menu for those who are signed in, otherwise with the public one. */
 const PUBLIC_NAV_PREFIXES = ["/docs"];
+
+const ME = "cliaas-me";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [visitor, setVisitor] = useState(false);
+  const bare = NO_NAV_EXACT.includes(pathname) || NO_NAV_PREFIXES.some((p) => isUnder(pathname, p));
+  const open = PUBLIC_NAV_PREFIXES.some((p) => isUnder(pathname, p));
 
   useEffect(() => {
-    setLoggedIn(
-      document.cookie.split(";").some((c) => {
-        const trimmed = c.trim();
-        return trimmed.startsWith("cliaas-logged-in=") && trimmed !== "cliaas-logged-in=" && trimmed !== "cliaas-logged-in=0" && trimmed !== "cliaas-logged-in=false";
-      })
-    );
-  }, [pathname]);
+    if (bare || me) return;
+    // The last answer first: the menu is whole at once, and put right a moment later if somebody else sits here now.
+    try { setMe(JSON.parse(sessionStorage.getItem(ME) ?? "null") as Me | null); } catch { /* start without */ }
+    void fetch("/api/desk/me").then(async (res) => {
+      if (!res.ok) return setVisitor(true);
+      const now = (await res.json()) as Me;
+      setMe(now);
+      try { sessionStorage.setItem(ME, JSON.stringify(now)); } catch { /* private window */ }
+    }).catch(() => setVisitor(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per way into the program, not for each answer
+  }, [bare]);
 
-  // No-nav routes: render children only, no shell
-  if (NO_NAV_EXACT.includes(pathname)) {
-    return <>{children}</>;
-  }
-  if (NO_NAV_PREFIXES.some((p) => pathname.startsWith(p))) {
-    return <>{children}</>;
-  }
+  if (bare) return <>{children}</>;
+  if (open && (visitor || !me)) return <><PublicNav />{children}</>;
 
-  // Public pages when logged out: PublicNav (topbar) above content
-  if (PUBLIC_NAV_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
-    if (!loggedIn) {
-      return (
-        <>
-          <PublicNav />
-          {children}
-        </>
-      );
-    }
-  }
-
-  // Authenticated layout: sidebar + content in a flex row
+  const inbox = isUnder(pathname, "/tickets");
   return (
     <DensityProvider>
       <TicketDrawerProvider>
-        <div className="flex h-screen overflow-hidden">
-          <Sidebar />
-          <CommandPalette />
-          <KeyboardShortcuts />
-          <main className="flex-1 overflow-y-auto">
-            {children}
-          </main>
+        <div className="shell">
+          <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-90 focus:bg-paper focus:p-3">Skip the menu</a>
+          <Menu me={me} />
+          <div className="body">
+            {/* The inbox shows it itself: there it knows which ticket is open. */}
+            {me?.sample && !inbox && <SampleBar />}
+            <main id="content" tabIndex={-1}>{children}</main>
+          </div>
         </div>
+        <Search sample={!!me?.sample} />
+        <KeyboardShortcuts />
       </TicketDrawerProvider>
     </DensityProvider>
   );

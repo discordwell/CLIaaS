@@ -1,14 +1,16 @@
 /** The desk in Postgres: one workspace of a hosted or self-run installation. */
 
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import type { AppDb } from '@/db';
 import * as schema from '@/db/schema';
 import { DEFAULT_POLICY } from './file-store';
 import { snippetOf } from './fold';
 import { liveClaim, newId, planReceived } from './plan';
+import type { Rule } from '../automation/engine';
+import { HOUSE_RULES, PRIORITIES } from './types';
 import type {
-  ActResult, Actor, Article, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
-  NewTicket, Policy, Priority, Proposal, Source, Status,
+  ActResult, Activity, Actor, Article, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
+  NewTicket, Policy, Priority, Proposal, Requester, Source, Status,
 } from './types';
 
 type Tx = Parameters<Parameters<AppDb['transaction']>[0]>[0];
@@ -74,6 +76,42 @@ function toRow(r: RowRecord, now: Date): DeskRow {
     handoff: r.handoff,
   };
 }
+
+interface Author {
+  authorType: string; authorId: string | null; authorName: string | null;
+  userName: string | null; userEmail: string | null; customerName: string | null; customerEmail: string | null;
+}
+
+function authorOf(m: Author, requester = 'Customer'): Actor {
+  switch (m.authorType) {
+    case 'customer': return { kind: 'customer', name: m.customerName || m.customerEmail || requester, ...(m.authorId ? { id: m.authorId } : {}) };
+    case 'bot': return { kind: 'agent', name: m.authorName ?? DEFAULT_AGENT.name };
+    case 'system': return m.authorName ? { kind: 'rule', name: m.authorName } : { kind: 'system', name: 'System' };
+    default: return { kind: 'person', name: m.userName || m.userEmail || 'Teammate', ...(m.authorId ? { id: m.authorId } : {}) };
+  }
+}
+
+function toProposal(r: typeof schema.aiResolutions.$inferSelect): Proposal {
+  const detail = (r.actionsTaken ?? {}) as ProposalDetail;
+  return {
+    id: r.id, ticketId: r.ticketId, at: iso(r.createdAt), actor: detail.actor ?? DEFAULT_AGENT, body: r.suggestedReply,
+    reasons: detail.reasons ?? (r.reasoning ? [r.reasoning] : []),
+    sources: detail.sources ?? r.kbArticlesUsed.map((a) => ({ id: a, title: a })),
+    confidence: r.confidence,
+    ...(detail.doubt ? { doubt: detail.doubt } : {}),
+    ...(detail.edits ? { edits: detail.edits } : {}),
+    state: r.status === 'pending' ? 'waiting' : r.status === 'rejected' ? (detail.replaced ? 'replaced' : 'rejected') : 'sent',
+    ...(detail.decidedBy ? { decidedBy: detail.decidedBy } : r.reviewedBy ? { decidedBy: { kind: 'person', name: r.reviewedBy } } : {}),
+    ...(r.reviewedAt ? { decidedAt: iso(r.reviewedAt) } : {}),
+    ...(r.finalReply && r.finalReply !== r.suggestedReply ? { sentBody: r.finalReply } : {}),
+    ...(detail.why ? { rejectedBecause: detail.why } : {}),
+  };
+}
+
+const toEvent = (e: typeof schema.deskEvents.$inferSelect): DeskEvent =>
+  ({ id: e.id, ticketId: e.ticketId, at: iso(e.at), type: e.type, actor: e.actor, ...(e.detail as object) }) as DeskEvent;
+
+const DECIDED = ['pending', 'approved', 'edited', 'auto_resolved', 'rejected'] as const;
 
 class UnknownPerson extends Error {}
 
@@ -142,7 +180,7 @@ export class DbStore implements DeskStore {
       db.select().from(schema.deskEvents).where(eq(schema.deskEvents.ticketId, id)).orderBy(asc(schema.deskEvents.seq)),
       db.select().from(schema.aiResolutions)
         .where(and(eq(schema.aiResolutions.ticketId, id), eq(schema.aiResolutions.workspaceId, this.workspaceId),
-          inArray(schema.aiResolutions.status, ['pending', 'approved', 'edited', 'auto_resolved', 'rejected']))),
+          inArray(schema.aiResolutions.status, [...DECIDED]))),
       ticket.requester.id
         ? this.select(db, sql`and t.requester_id = ${ticket.requester.id} and t.id <> ${id}`, 20)
         : Promise.resolve([]),
@@ -151,34 +189,15 @@ export class DbStore implements DeskStore {
     return {
       ticket,
       messages: messages.map((m): DeskMessage => {
-        const from: Actor =
-          m.authorType === 'customer' ? { kind: 'customer', name: m.customerName || m.customerEmail || ticket.requester.name, ...(m.authorId ? { id: m.authorId } : {}) }
-            : m.authorType === 'bot' ? { kind: 'agent', name: m.authorName ?? DEFAULT_AGENT.name }
-              : m.authorType === 'system' ? { kind: 'system', name: 'System' }
-                : { kind: 'person', name: m.userName || m.userEmail || 'Teammate', ...(m.authorId ? { id: m.authorId } : {}) };
+        const from = authorOf(m, ticket.requester.name);
         return {
           id: m.id, ticketId: id, at: iso(m.at), from, body: m.body,
-          kind: m.authorType === 'system' ? 'system' : m.visibility === 'internal' ? 'note' : 'reply',
+          kind: from.kind === 'system' ? 'system' : m.visibility === 'internal' ? 'note' : 'reply',
           ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
         };
       }),
-      events: events.map((e) => ({ id: e.id, ticketId: id, at: iso(e.at), type: e.type, actor: e.actor, ...(e.detail as object) }) as DeskEvent),
-      proposals: proposals.map((r): Proposal => {
-        const detail = (r.actionsTaken ?? {}) as ProposalDetail;
-        return {
-          id: r.id, ticketId: id, at: iso(r.createdAt), actor: detail.actor ?? DEFAULT_AGENT, body: r.suggestedReply,
-          reasons: detail.reasons ?? (r.reasoning ? [r.reasoning] : []),
-          sources: detail.sources ?? r.kbArticlesUsed.map((a) => ({ id: a, title: a })),
-          confidence: r.confidence,
-          ...(detail.doubt ? { doubt: detail.doubt } : {}),
-          ...(detail.edits ? { edits: detail.edits } : {}),
-          state: r.status === 'pending' ? 'waiting' : r.status === 'rejected' ? (detail.replaced ? 'replaced' : 'rejected') : 'sent',
-          ...(detail.decidedBy ? { decidedBy: detail.decidedBy } : r.reviewedBy ? { decidedBy: { kind: 'person', name: r.reviewedBy } } : {}),
-          ...(r.reviewedAt ? { decidedAt: iso(r.reviewedAt) } : {}),
-          ...(r.finalReply && r.finalReply !== r.suggestedReply ? { sentBody: r.finalReply } : {}),
-          ...(detail.why ? { rejectedBecause: detail.why } : {}),
-        };
-      }).sort((a, b) => (a.at < b.at ? 1 : -1)),
+      events: events.map(toEvent),
+      proposals: proposals.map(toProposal).sort((a, b) => (a.at < b.at ? 1 : -1)),
       others: others.map(({ id: other, number, subject, status, createdAt }) => ({ id: other, number, subject, status, createdAt }))
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
     };
@@ -280,7 +299,7 @@ export class DbStore implements DeskStore {
       id: message.id, conversationId, workspaceId: this.workspaceId, body: message.body, createdAt: at,
       authorType: from.kind === 'customer' ? 'customer' : from.kind === 'person' ? 'user' : from.kind === 'agent' ? 'bot' : 'system',
       authorId: from.kind === 'person' ? await this.userId(tx, from) : from.id && UUID.test(from.id) ? from.id : null,
-      authorName: from.kind === 'agent' ? from.name : null,
+      authorName: from.kind === 'agent' || from.kind === 'rule' ? from.name : null,
       approvedBy: message.approvedBy ?? null,
       visibility: message.kind === 'note' ? 'internal' : 'public',
     });
@@ -351,21 +370,119 @@ export class DbStore implements DeskStore {
   }
 
   async articles(): Promise<Article[]> {
-    const rows = await this.db.select({ id: schema.kbArticles.id, title: schema.kbArticles.title, body: schema.kbArticles.body, path: schema.kbArticles.categoryPath, visibility: schema.kbArticles.visibility })
-      .from(schema.kbArticles).where(eq(schema.kbArticles.workspaceId, this.workspaceId));
-    return rows.filter((a) => a.visibility !== 'draft').map((a) => ({ id: a.id, title: a.title, body: a.body, category: a.path?.join(' / ') ?? '' }));
+    return (await this.library()).filter((a) => a.visibility !== 'draft');
+  }
+
+  async library(): Promise<Article[]> {
+    const t = schema.kbArticles;
+    const rows = await this.db.select({ id: t.id, title: t.title, body: t.body, path: t.categoryPath, visibility: t.visibility, status: t.status, updatedAt: t.updatedAt })
+      .from(t).where(eq(t.workspaceId, this.workspaceId));
+    return rows.map((a): Article => ({
+      id: a.id, title: a.title, body: a.body, category: a.path?.join(' / ') ?? '', updatedAt: iso(a.updatedAt),
+      visibility: a.status === 'draft' || a.visibility === 'draft' ? 'draft' : a.visibility === 'internal' || a.path?.[0] === HOUSE_RULES ? 'internal' : 'public',
+    }));
+  }
+
+  async saveArticle(a: Article): Promise<void> {
+    const t = schema.kbArticles;
+    const values = {
+      title: a.title, body: a.body, categoryPath: a.category ? a.category.split(' / ') : [], updatedAt: new Date(),
+      visibility: a.visibility ?? 'public', status: a.visibility === 'draft' ? 'draft' : 'published',
+    };
+    await this.db.insert(t).values({ id: a.id, workspaceId: this.workspaceId, source: null, ...values })
+      .onConflictDoUpdate({ target: t.id, set: values, setWhere: eq(t.workspaceId, this.workspaceId) });
+  }
+
+  async removeArticle(id: string): Promise<void> {
+    if (!UUID.test(id)) return;
+    await this.db.delete(schema.kbArticles).where(and(eq(schema.kbArticles.id, id), eq(schema.kbArticles.workspaceId, this.workspaceId)));
+  }
+
+  async customers(): Promise<Requester[]> {
+    const t = schema.customers;
+    const rows = await this.db.select({ id: t.id, name: t.name, email: t.email, plan: t.plan, company: schema.organizations.name })
+      .from(t).leftJoin(schema.organizations, eq(schema.organizations.id, t.orgId)).where(eq(t.workspaceId, this.workspaceId));
+    return rows.map((c): Requester => ({
+      id: c.id, name: c.name || c.email || 'Unknown',
+      ...(c.email ? { email: c.email } : {}), ...(c.company ? { company: c.company } : {}), ...(c.plan ? { plan: c.plan } : {}),
+    }));
+  }
+
+  async rules(): Promise<Rule[]> {
+    const t = schema.rules;
+    const rows = await this.db.select().from(t).where(eq(t.workspaceId, this.workspaceId)).orderBy(asc(t.executionOrder), asc(t.createdAt));
+    return rows.map((r): Rule => ({
+      id: r.id, type: r.type, name: r.name, enabled: r.enabled, workspaceId: r.workspaceId,
+      conditions: (r.conditions ?? {}) as Rule['conditions'], actions: (r.actions ?? []) as Rule['actions'],
+    }));
+  }
+
+  async saveRule(r: Rule): Promise<void> {
+    const t = schema.rules;
+    const values = { name: r.name, type: r.type, enabled: r.enabled, conditions: r.conditions, actions: r.actions, updatedAt: new Date() };
+    await this.db.insert(t).values({ id: r.id, workspaceId: this.workspaceId, source: null, ...values })
+      .onConflictDoUpdate({ target: t.id, set: values, setWhere: eq(t.workspaceId, this.workspaceId) });
+  }
+
+  async removeRule(id: string): Promise<void> {
+    if (!UUID.test(id)) return;
+    await this.db.delete(schema.rules).where(and(eq(schema.rules.id, id), eq(schema.rules.workspaceId, this.workspaceId)));
+  }
+
+  async activity(since: Date): Promise<Activity> {
+    const { messages: m, conversations: c, tickets: t, users, customers, aiResolutions: p, deskEvents: e } = schema;
+    const [messages, events, proposals] = await Promise.all([
+      this.db.select({
+        ticketId: c.ticketId, at: m.createdAt, visibility: m.visibility, approvedBy: m.approvedBy, authorType: m.authorType, authorId: m.authorId, authorName: m.authorName,
+        userName: users.name, userEmail: users.email, customerName: customers.name, customerEmail: customers.email,
+      }).from(m)
+        .innerJoin(c, eq(c.id, m.conversationId)).innerJoin(t, eq(t.id, c.ticketId))
+        .leftJoin(users, eq(users.id, m.authorId)).leftJoin(customers, eq(customers.id, m.authorId))
+        .where(and(eq(t.workspaceId, this.workspaceId), eq(c.kind, 'primary'), inArray(t.id,
+          this.db.select({ id: c.ticketId }).from(c).innerJoin(m, eq(m.conversationId, c.id)).where(gte(m.createdAt, since)))))
+        .orderBy(asc(m.createdAt)),
+      this.db.select().from(e).where(and(eq(e.workspaceId, this.workspaceId), gte(e.at, since))).orderBy(asc(e.seq)),
+      this.db.select().from(p).where(and(eq(p.workspaceId, this.workspaceId), inArray(p.status, [...DECIDED]),
+        or(gte(p.createdAt, since), gte(p.reviewedAt, since.toISOString())))),
+    ]);
+    return {
+      messages: messages.map((r) => {
+        const from = authorOf(r);
+        return {
+          ticketId: r.ticketId, at: iso(r.at), from, kind: from.kind === 'system' ? 'system' : r.visibility === 'internal' ? 'note' : 'reply',
+          ...(r.approvedBy ? { approvedBy: r.approvedBy } : {}),
+        };
+      }),
+      events: events.map(toEvent),
+      proposals: proposals.map(toProposal),
+    };
   }
 
   async policy(): Promise<Policy> {
-    const [config] = await this.db.select({ mode: schema.aiAgentConfigs.mode, threshold: schema.aiAgentConfigs.confidenceThreshold })
-      .from(schema.aiAgentConfigs).where(eq(schema.aiAgentConfigs.workspaceId, this.workspaceId)).limit(1);
-    return config ? { mode: config.mode === 'auto' ? 'send' : 'propose', minConfidence: config.threshold } : DEFAULT_POLICY;
+    const [[config], targets] = await Promise.all([
+      this.db.select({ mode: schema.aiAgentConfigs.mode, threshold: schema.aiAgentConfigs.confidenceThreshold })
+        .from(schema.aiAgentConfigs).where(eq(schema.aiAgentConfigs.workspaceId, this.workspaceId)).limit(1),
+      this.db.select({ priority: schema.slaPolicies.priority, minutes: schema.slaPolicies.responseTime }).from(schema.slaPolicies)
+        .where(and(eq(schema.slaPolicies.workspaceId, this.workspaceId), eq(schema.slaPolicies.enabled, true))),
+    ]);
+    const replyWithin = { ...DEFAULT_POLICY.replyWithin };
+    for (const { priority, minutes } of targets) if (priority && minutes) replyWithin[priority] = minutes;
+    return { ...(config ? { mode: config.mode === 'auto' ? 'send' : 'propose', minConfidence: config.threshold } : DEFAULT_POLICY), replyWithin };
   }
 
-  async setPolicy(policy: Policy): Promise<void> {
-    const values = { mode: policy.mode === 'send' ? 'auto' as const : 'approve' as const, confidenceThreshold: policy.minConfidence };
-    await this.db.insert(schema.aiAgentConfigs).values({ workspaceId: this.workspaceId, ...values })
-      .onConflictDoUpdate({ target: schema.aiAgentConfigs.workspaceId, set: values });
+  async setPolicy({ mode, minConfidence, replyWithin }: Policy): Promise<void> {
+    const values = { mode: mode === 'send' ? 'auto' as const : 'approve' as const, confidenceThreshold: minConfidence };
+    await this.db.transaction(async (tx) => {
+      await tx.insert(schema.aiAgentConfigs).values({ workspaceId: this.workspaceId, ...values })
+        .onConflictDoUpdate({ target: schema.aiAgentConfigs.workspaceId, set: values });
+      if (!replyWithin) return;
+      const t = schema.slaPolicies;
+      for (const priority of PRIORITIES) {
+        const target = { responseTime: replyWithin[priority], targets: { firstResponse: replyWithin[priority] }, updatedAt: new Date() };
+        const known = await tx.update(t).set(target).where(and(eq(t.workspaceId, this.workspaceId), eq(t.priority, priority))).returning({ id: t.id });
+        if (!known.length) await tx.insert(t).values({ workspaceId: this.workspaceId, name: priority, priority, schedules: { conditions: { priority: [priority] } }, ...target });
+      }
+    });
   }
 
   /** Follows both the desk's own events and tickets that other parts (sync, portal) touched. */

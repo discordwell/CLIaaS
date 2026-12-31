@@ -9,6 +9,7 @@ import { join } from 'path';
 import { Desk } from '../desk/desk';
 import { localDesk, type FileStore } from '../desk/file-store';
 import { openLocalStore } from '../desk/open';
+import { newId } from '../desk/plan';
 import { sampleFolder } from '../desk/sample';
 import type { Action, DeskMessage, DeskRow, Priority, Status } from '../desk/types';
 import type {
@@ -87,7 +88,11 @@ export class JsonlProvider implements DataProvider {
   }
 
   async loadKBArticles(): Promise<KBArticle[]> {
-    return readFolders<KBArticle>(this.folders(), 'kb_articles.jsonl');
+    const imported = new Map(readFolders<KBArticle>(this.folders(), 'kb_articles.jsonl').map((a) => [a.id, a]));
+    return (await this.store.library()).map(({ id, title, body, category, visibility, updatedAt }) => ({
+      ...imported.get(id), id, title, body, visibility, status: visibility === 'draft' ? 'draft' : 'published',
+      categoryPath: category ? category.split(' / ') : [], ...(updatedAt ? { updatedAt } : {}),
+    }));
   }
 
   async loadCustomers(): Promise<Customer[]> {
@@ -99,7 +104,7 @@ export class JsonlProvider implements DataProvider {
   }
 
   async loadRules(): Promise<RuleRecord[]> {
-    return readFolders<RuleRecord>(this.folders(), 'rules.jsonl');
+    return this.store.rules();
   }
 
   async loadCSATRatings(): Promise<CSATRating[]> {
@@ -147,8 +152,13 @@ export class JsonlProvider implements DataProvider {
     return { id: id! };
   }
 
-  async createKBArticle(_params: KBArticleCreateParams): Promise<{ id: string }> {
-    return needsDatabase('An article');
+  async createKBArticle({ title, body, categoryPath, status, visibility }: KBArticleCreateParams): Promise<{ id: string }> {
+    const id = newId();
+    await this.store.saveArticle({
+      id, title, body, category: categoryPath?.join(' / ') ?? '', updatedAt: new Date().toISOString(),
+      visibility: status === 'draft' ? 'draft' : visibility ?? 'public',
+    });
+    return { id };
   }
 
   async mergeTickets(_params: TicketMergeParams): Promise<TicketMergeResult> {

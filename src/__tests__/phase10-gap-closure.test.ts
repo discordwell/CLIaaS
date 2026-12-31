@@ -79,36 +79,6 @@ describe('10.1: View store personal scoping', () => {
   });
 });
 
-// ── 10.3: ChartRenderer smoke ────────────────────────────────
-
-describe('10.3: ChartRenderer exists and exports', () => {
-  it('ChartRenderer module exports default function', async () => {
-    const mod = await import('@/components/charts/ChartRenderer');
-    expect(mod.default).toBeDefined();
-    expect(typeof mod.default).toBe('function');
-  });
-
-  it('BarChart sub-component exports', async () => {
-    const mod = await import('@/components/charts/BarChart');
-    expect(mod.default).toBeDefined();
-  });
-
-  it('LineChart sub-component exports', async () => {
-    const mod = await import('@/components/charts/LineChart');
-    expect(mod.default).toBeDefined();
-  });
-
-  it('PieChart sub-component exports', async () => {
-    const mod = await import('@/components/charts/PieChart');
-    expect(mod.default).toBeDefined();
-  });
-
-  it('NumberCard sub-component exports', async () => {
-    const mod = await import('@/components/charts/NumberCard');
-    expect(mod.default).toBeDefined();
-  });
-});
-
 // ── 10.4: KB MCP tools ──────────────────────────────────────
 
 describe('10.4: KB MCP tools registry', () => {

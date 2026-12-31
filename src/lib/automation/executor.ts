@@ -1,12 +1,9 @@
 /**
- * Automation executor: wraps the engine's rule evaluation with audit trail,
- * dry-run capability, and integration with the event dispatcher.
+ * Rules of workflows and of the queue's scheduler, held in memory, with an audit trail.
+ * The rules people write on /automation run inside the desk: lib/desk/rules.ts.
  */
 
 import { runRules, type Rule, type TicketContext, type ExecutionResult } from './engine';
-import { buildBaseTicketFromEvent } from './ticket-from-event';
-import { bootstrapWorkflows } from '@/lib/workflow/bootstrap';
-import { bootstrapRules } from './bootstrap';
 import { dispatchSideEffects } from './side-effects';
 import { persistAuditEntry } from './audit-store';
 
@@ -162,49 +159,5 @@ export async function applyExecutionResults(
     return { ticket: updated, ...report };
   } finally {
     global.__cliaasAutomationDepth = depth;
-  }
-}
-
-// ---- Integration point for the dispatcher ----
-
-export async function evaluateAutomation(
-  event: string,
-  data: Record<string, unknown>,
-  triggerType: 'trigger' | 'sla',
-): Promise<void> {
-  // Ensure workflow-generated rules are loaded into the engine
-  await bootstrapWorkflows();
-
-  // Ensure DB rules are loaded into the engine
-  const workspaceId = data.workspaceId != null ? String(data.workspaceId) : undefined;
-  await bootstrapRules(workspaceId);
-
-  // Build a TicketContext from the event data
-  const base = buildBaseTicketFromEvent(data);
-  const ticket: TicketContext = {
-    ...base,
-    source: data.source != null ? String(data.source) : undefined,
-    event: mapEventToContext(event),
-    previousStatus: data.previousStatus != null ? String(data.previousStatus) : undefined,
-    previousPriority: data.previousPriority != null ? String(data.previousPriority) : undefined,
-    previousAssignee: data.previousAssignee != null ? String(data.previousAssignee) : undefined,
-    messageBody: data.messageBody != null ? String(data.messageBody) : undefined,
-  };
-
-  if (!ticket.id) return;
-
-  executeRules({ ticket, event, triggerType });
-}
-
-function mapEventToContext(event: string): TicketContext['event'] {
-  switch (event) {
-    case 'ticket.created': return 'create';
-    case 'ticket.updated': return 'update';
-    case 'message.created': return 'reply';
-    case 'ticket.resolved': return 'status_change';
-    case 'ticket.merged': return 'merge';
-    case 'ticket.split': return 'split';
-    case 'ticket.unmerged': return 'unmerge';
-    default: return undefined;
   }
 }
