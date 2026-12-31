@@ -189,60 +189,13 @@ pnpm cliaas sync run --connector zendesk
 
 ## MCP Server Not Starting
 
-### "Cannot find module 'cli/mcp/server.ts'"
+`pnpm cliaas mcp test` starts the server as Claude Code does, lists its tools and asks the desk one question. What it prints is what is wrong.
 
-**Cause:** Wrong working directory or missing dependencies.
-
-**Fix:**
-```bash
-# Ensure you're in the project root:
-cd /path/to/CLIaaS
-
-# Reinstall dependencies:
-pnpm install
-
-# Test the MCP server:
-pnpm cliaas mcp test
-```
-
-### "JSON-RPC parse error" or garbled output
-
-**Cause:** Something is writing to stdout (console.log) in the MCP server code. The MCP stdio transport requires clean JSON-RPC on stdout.
-
-**Fix:**
-- Never use `console.log` in MCP code — use `process.stderr.write()` or the `log()` helper from `cli/mcp/util.ts`
-- Check that no dependency is printing to stdout during import
-
-### ".mcp.json not found"
-
-**Cause:** The MCP config file is missing.
-
-**Fix:**
-```bash
-# Generate from template:
-cp .mcp.json.example .mcp.json
-
-# Or install via CLI:
-pnpm cliaas mcp install
-
-# Edit .mcp.json to set your DATABASE_URL
-```
-
-### "MCP server timeout" or "no tools registered"
-
-**Cause:** The MCP server is failing during startup.
-
-**Fix:**
-```bash
-# Run the server directly to see errors:
-npx tsx cli/mcp/server.ts 2>&1
-
-# Check stderr for error messages
-# Common causes:
-# - Missing DATABASE_URL (set in .mcp.json env block)
-# - Missing dependencies (run pnpm install)
-# - Port conflict (MCP uses stdio, not a port)
-```
+- **"The database cannot be reached"**: check `DATABASE_URL` in `.env`.
+- **"The database has no workspace yet"**: sign up in the web app first.
+- **Claude Code shows no tools**: it asks once whether to allow the server of a folder. `/mcp` in Claude Code shows its state.
+- **`.mcp.json` lists variables that you have not set**: remove them. They would arrive as the text `${NAME}`. `cliaas init` writes the file without them.
+- **"JSON-RPC parse error"**: something writes to stdout, which carries the protocol. Never use `console.log` in MCP code.
 
 ---
 

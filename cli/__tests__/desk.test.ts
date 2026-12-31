@@ -14,7 +14,7 @@ const home = mkdtempSync(join(tmpdir(), 'cliaas-test-'));
 const base: Record<string, string> = { PATH: process.env.PATH!, HOME: home, CLIAAS_DATA_DIR: join(home, 'desk'), NO_COLOR: '1' };
 
 const cli = (args: string[], env: Record<string, string> = {}, input = '') => {
-  const { status, stdout, stderr } = spawnSync(tsx, [entry, ...args], { env: { ...base, ...env }, encoding: 'utf-8', input, timeout: 20_000 });
+  const { status, stdout, stderr } = spawnSync(tsx, [entry, ...args], { env: { ...base, ...env } as unknown as NodeJS.ProcessEnv, encoding: 'utf-8', input, timeout: 20_000 });
   return { status, stdout, stderr };
 };
 
@@ -76,7 +76,7 @@ describe('the command line', () => {
 
   it('is not kept alive by the stores it imports', () => {
     const files = ['routing/availability', 'wfm/volume-tracker', 'realtime/presence', 'presence/store'].map((f) => `import('./src/lib/${f}')`);
-    const { status } = spawnSync(tsx, ['-e', `void Promise.all([${files.join(',')}])`], { env: base, timeout: 20_000 });
+    const { status } = spawnSync(tsx, ['-e', `void Promise.all([${files.join(',')}])`], { env: base as unknown as NodeJS.ProcessEnv, timeout: 20_000 });
     expect(status).toBe(0);
   }, 30_000);
 });

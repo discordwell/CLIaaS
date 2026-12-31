@@ -107,9 +107,8 @@ export function registerConfigCommand(program: Command): void {
       if (opts.apiKey) cfg.hostedApiKey = opts.apiKey;
       saveConfig(cfg);
 
-      console.log(chalk.green(`Data mode set to ${mode}`));
-      if (opts.url) console.log(chalk.green(`Hosted URL: ${opts.url}`));
-      if (opts.apiKey) console.log(chalk.green(`API key saved`));
+      console.log(mode === 'remote' ? `The desk is on ${cfg.hostedApiUrl} now.${cfg.hostedApiKey ? '' : ' A key is missing: --api-key, or CLIAAS_API_KEY.'}`
+        : 'The desk is on this machine now: in Postgres when DATABASE_URL is set, else in files.');
     });
 }
 

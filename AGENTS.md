@@ -13,273 +13,79 @@
 
 ---
 
-# CLIaaS MCP Agent Guide
+# Working the desk as an agent
 
-CLIaaS exposes 60 MCP tools, 6 resources, and 4 prompts for AI-powered helpdesk management.
+CLIaaS is a support desk that people and agents share. An agent takes a ticket, writes a draft and says why; a person approves it in the web inbox or with `cliaas approve`. Everything goes through one write path, `src/lib/desk`, whether the desk is kept in files or in Postgres.
 
-## Quick Start
+## Start
 
 ```bash
-# Install globally
-npm install -g cliaas
-
-# Initialize in any project (writes .mcp.json + agent instructions + demo data)
-cliaas init
-
-# Verify MCP server
-cliaas mcp test
+pnpm install
+pnpm cliaas demo        # a sample company with 46 tickets in ~/.cliaas/data
+pnpm cliaas mcp test    # starts the MCP server and lists its tools
 ```
 
-Or for full BYOC setup: `cliaas setup`
+`.mcp.json` in this folder gives Claude Code the server `cliaas`. In any other folder `cliaas init` writes it, together with the command `/clear-queue` and a section with house rules in `CLAUDE.md`.
 
-## Tool Catalog
+## The tools
 
-### Tickets (3 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `tickets_list` | List tickets with filters | status?, priority?, assignee?, tag?, limit=25, dir? |
-| `tickets_show` | Show ticket + full conversation thread | ticketId, dir? |
-| `tickets_search` | Full-text search across tickets and messages | query, limit=20, dir? |
+These 15 are there without any setting. Together they take about 2,400 tokens.
 
-### Analysis (6 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `triage_ticket` | AI triage: priority, category, assignee suggestion | ticketId, dir? |
-| `triage_batch` | Batch triage multiple tickets | status=open, limit=10, dir? |
-| `draft_reply` | AI-generated reply with optional RAG context | ticketId, tone=professional, useRag?, ragTopK=5, dir? |
-| `sentiment_analyze` | Customer sentiment analysis via LLM | ticketId?, status=open, limit=10, dir? |
-| `detect_duplicates` | Find duplicate tickets by subject similarity | threshold=70, status?, limit=20, dir? |
-| `summarize_queue` | AI-powered queue summary | period=today, dir? |
+| Tool | What it does |
+|------|--------------|
+| `desk_overview` | What waits, who works on what, and whether replies go out or wait for a person |
+| `next_ticket` | Takes the next ticket for 10 minutes and returns all of it: conversation, customer, other tickets, fitting articles in full, house rules |
+| `read_ticket` | The same for one ticket, without taking it |
+| `find_tickets` | By words (messages too), status, assignee, tag |
+| `draft_reply` | Stores an answer that a person approves; with reasons, sources, confidence, doubt and what else changes |
+| `send_reply` | Answers directly where the desk allows it, otherwise it becomes a draft; the result says which |
+| `hand_over` | Gives the ticket to a person, with the reason |
+| `release_ticket` | Gives it back unanswered |
+| `add_note` | Internal note |
+| `update_ticket` | Status, priority, assignee, tags, each with a why |
+| `undo` | Takes back the last such change |
+| `create_ticket` | Opens a ticket for a customer |
+| `search_articles`, `read_article` | The knowledge base |
+| `whats_new` | What others did since the last call: approvals, rejections with their reason, new messages |
 
-### Knowledge Base (2 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `kb_search` | Text search across KB articles | query, limit=10, dir? |
-| `kb_suggest` | LLM-powered KB suggestions for a ticket | ticketId, top=3, useRag?, dir? |
+One prompt, `clear-queue`, works through the queue. Tickets can be mentioned as `@cliaas:ticket://1024`.
 
-### RAG (3 tools) — requires pgvector database
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `rag_search` | Semantic search over the vector store | query, topK=5, sourceType? |
-| `rag_ask` | Ask a question with RAG-retrieved context | question, topK=5 |
-| `rag_status` | Show RAG store statistics | (none) |
+More tools load on request: `cliaas mcp --tools kb,reports`, or `CLIAAS_TOOLS=all`. The groups are `tickets`, `kb`, `automation`, `people`, `reports` and `connect`; `cliaas mcp --help` says what is in them.
 
-### Queue (2 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `queue_stats` | Queue metrics: by status, priority, assignee | dir? |
-| `sla_report` | SLA compliance: breaches, at-risk, compliant | status?, dir? |
+## Rules the desk enforces
 
-### Config (2 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `config_show` | Show current config (keys masked) | (none) |
-| `config_set_provider` | Switch LLM provider | provider: claude\|openai\|openclaw |
+- **Claims are exclusive.** Two sessions never get the same ticket, also when both are called "Claude Code". A claim ends after 10 minutes, with the draft, or when the session ends.
+- **A person approves.** `cliaas policy send 0.9` lets agents send what they are at least 90 % sure of. Only a person can change this.
+- **No answer to half a conversation.** If a message arrived after the agent read the ticket, the draft is refused and the new message comes back with the refusal.
+- **Quotes are checked.** A source has to exist, and its quote has to be in it word for word.
+- **An agent with a shell is still an agent.** Inside Claude Code the CLI writes drafts and cannot approve. `CLIAAS_USER=Name` says that a person is typing.
 
-### Write Actions (7 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `ticket_update` | Update ticket fields | ticketId, status?, priority?, assignee?, confirm=true |
-| `ticket_reply` | Send reply to ticket | ticketId, body, confirm=true |
-| `ticket_note` | Add internal note | ticketId, body, confirm=true |
-| `ticket_create` | Create new ticket | subject, description?, priority?, confirm=true |
-| `ai_resolve` | AI resolution for ticket | ticketId, confirm=true |
-| `rule_create` | Create automation rule | name, type, conditions?, actions?, confirm=true |
-| `rule_toggle` | Enable/disable rule | ruleId, enabled, confirm=true |
+House rules for every agent live in `house-rules.md` in the data folder, or in Postgres in an article with the category "House rules". They come with every ticket.
 
-### Sync (8 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `sync_trigger` | Trigger sync for connector | connector, fullSync? |
-| `sync_status` | Check sync status | connector? |
-| `sync_pull` | Pull from hosted to local | (none) |
-| `sync_push` | Push local changes to hosted | (none) |
-| `sync_conflicts` | List sync conflicts | (none) |
-| `upstream_push` | Push changes to source platform | connector? |
-| `upstream_status` | Upstream push status | connector? |
-| `upstream_retry` | Retry failed upstream pushes | connector? |
+## Settings
 
-### Surveys (3 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `survey_config` | Configure CSAT surveys | type, trigger, enabled? |
-| `survey_send` | Send survey to customer | ticketId, confirm=true |
-| `survey_stats` | Survey response statistics | period? |
+| Variable | Meaning |
+|----------|---------|
+| `CLIAAS_DATA_DIR` | Folder of a desk in files. Default `~/.cliaas/data` |
+| `DATABASE_URL` | The desk is in Postgres |
+| `CLIAAS_API_URL`, `CLIAAS_API_KEY` | The desk is on a server. A key counts as an agent |
+| `CLIAAS_AGENT` | Name of the agent in the inbox. Default: the MCP client's name |
+| `CLIAAS_USER` | Name of the person at the command line |
+| `CLIAAS_TOOLS` | Tool groups to load besides the default ones |
 
-### Chatbots (4 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `chatbot_list` | List chatbots | (none) |
-| `chatbot_create` | Create chatbot | name, flow, confirm=true |
-| `chatbot_toggle` | Enable/disable chatbot | chatbotId, enabled, confirm=true |
-| `chatbot_delete` | Delete chatbot | chatbotId, confirm=true |
+A checkout reads them from `.env`, the npm package from `~/.cliaas/.env`.
 
-### Workflows (6 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `workflow_list` | List workflows | (none) |
-| `workflow_get` | Get workflow details | workflowId |
-| `workflow_create` | Create workflow | name, nodes, transitions, confirm=true |
-| `workflow_toggle` | Enable/disable workflow | workflowId, enabled, confirm=true |
-| `workflow_delete` | Delete workflow | workflowId, confirm=true |
-| `workflow_export` | Export workflow definition | workflowId |
-
-### Customers (4 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `customer_list` | List customers | limit?, offset? |
-| `customer_show` | Show customer details + timeline | customerId |
-| `customer_search` | Search customers | query |
-| `customer_merge` | Merge duplicate customers | sourceId, targetId, confirm=true |
-
-### Time Tracking (2 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `time_report` | Time tracking report | period?, groupBy? |
-| `time_log` | Log time on ticket | ticketId, minutes, billable?, confirm=true |
-
-### Forums (3 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `forum_categories` | List forum categories | (none) |
-| `forum_threads` | List threads in category | categoryId, limit? |
-| `forum_thread_to_ticket` | Convert thread to ticket | threadId, confirm=true |
-
-### QA (2 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `qa_reviews` | List QA reviews | period?, agent? |
-| `qa_scorecard` | Get QA scorecard metrics | period? |
-
-### Campaigns (3 tools)
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `campaign_list` | List campaigns | status? |
-| `campaign_create` | Create outbound campaign | name, template, recipients, confirm=true |
-| `campaign_stats` | Campaign analytics | campaignId |
-
-## Resources (6)
-| URI | Description |
-|-----|-------------|
-| `cliaas://tickets` | Full ticket list JSON |
-| `cliaas://tickets/{id}` | Single ticket + conversation thread |
-| `cliaas://kb-articles` | All KB articles |
-| `cliaas://stats` | Queue statistics snapshot |
-| `cliaas://rag/status` | RAG store chunk counts |
-| `cliaas://config` | Current config (keys masked) |
-
-## Prompts (4)
-| Prompt | Description | Args |
-|--------|-------------|------|
-| `triage-workflow` | Load queue, triage, draft top-priority replies | status?, limit? |
-| `draft-reply` | Show ticket, find KB, draft context-aware reply | ticketId, tone? |
-| `shift-handoff` | Queue summary + SLA + sentiment for handoff | period? |
-| `investigate-customer` | Search tickets, show threads, analyze history | query |
-
-## Domain Model
-
-### Ticket
-- **Statuses**: open, pending, on_hold, solved, closed
-- **Priorities**: low, normal, high, urgent
-- **Sources**: zendesk, kayako, kayako-classic, helpcrunch, freshdesk, groove, intercom, helpscout, zoho-desk, hubspot
-- **Fields**: id, externalId, subject, status, priority, assignee, requester, tags, createdAt, updatedAt
-
-### Message
-- **Types**: reply, note, system
-- **Fields**: id, ticketId, author, body, type, createdAt
-
-### KBArticle
-- **Fields**: id, externalId, title, body, categoryPath
-
-## Data Modes
-
-### JSONL File Mode (no database needed)
-All ticket/message/KB tools work with JSONL files in `./exports/`. Generate demo data:
-```bash
-pnpm cliaas demo
-```
-
-### Postgres Mode (full features + RAG)
-Set `DATABASE_URL` and/or `RAG_DATABASE_URL` for RAG features:
-```bash
-# Self-hosted
-docker compose up -d
-pnpm cliaas rag init
-pnpm cliaas rag import source --type kb
-pnpm cliaas rag import source --type tickets
-```
-
-## Workflow Recipes
-
-### Morning Triage
-1. `queue_stats` — overview of queue volume
-2. `sla_report` — check for breaches
-3. `triage_batch` with status=open — AI-powered prioritization
-4. `draft_reply` for urgent tickets — prepare responses
-
-### Customer Investigation
-1. `tickets_search` with customer name/email
-2. `tickets_show` for each relevant ticket
-3. `sentiment_analyze` on the customer's tickets
-4. `detect_duplicates` to find related issues
-
-### KB-Augmented Reply
-1. `tickets_show` — read the full conversation
-2. `kb_suggest` with useRag=true — find relevant articles
-3. `draft_reply` with useRag=true — generate context-aware draft
-
-### Shift Handoff
-1. `summarize_queue` — AI summary of queue state
-2. `sla_report` — compliance status
-3. `sentiment_analyze` — frustrated customers
-4. Compile into handoff notes
-
-### Duplicate Cleanup
-1. `detect_duplicates` with threshold=70
-2. `tickets_show` for each group to verify
-3. Tag or merge as appropriate
-
-## Error Patterns
-
-| Error | Meaning | Fix |
-|-------|---------|-----|
-| "No ticket data found" | No JSONL export files | Run `cliaas demo` or export from a connector |
-| "No RAG database configured" | RAG_DATABASE_URL and DATABASE_URL both unset | Set env var or run `docker compose up -d` |
-| "No Claude/OpenAI API key" | LLM provider not configured | Set ANTHROPIC_API_KEY or OPENAI_API_KEY |
-| "RAG not initialized" | pgvector tables not created | Run `cliaas rag init` |
-| Tool returns `isError: true` | Tool-specific failure | Check the error message for details |
-
-## Architecture
+## Where things are
 
 ```
-cli/mcp/
-├── server.ts           # Entry point (stdio transport, `cliaas mcp serve`)
-├── util.ts             # Safe wrappers, result helpers
-├── tools/
-│   ├── tickets.ts      # 3 tools: list, show, search
-│   ├── analysis.ts     # 6 tools: triage, draft, sentiment, duplicates, summarize
-│   ├── kb.ts           # 2 tools: search, suggest
-│   ├── rag.ts          # 3 tools: search, ask, status
-│   ├── queue.ts        # 2 tools: stats, sla
-│   ├── config.ts       # 2 tools: show, set-provider
-│   ├── actions.ts      # 7 tools: ticket CRUD, rules, ai_resolve
-│   ├── sync.ts         # 8 tools: sync trigger/status/pull/push/conflicts, upstream
-│   ├── surveys.ts      # 3 tools: config, send, stats
-│   ├── chatbots.ts     # 4 tools: list, create, toggle, delete
-│   ├── workflows.ts    # 6 tools: list, get, create, toggle, delete, export
-│   ├── customers.ts    # 4 tools: list, show, search, merge
-│   ├── time.ts         # 2 tools: report, log
-│   ├── forums.ts       # 3 tools: categories, threads, thread_to_ticket
-│   ├── qa.ts           # 2 tools: reviews, scorecard
-│   └── campaigns.ts    # 3 tools: list, create, stats
-├── resources/
-│   └── index.ts        # 6 resources
-└── prompts/
-    └── index.ts        # 4 prompts
+cli/index.ts            the command line; other commands load when they are used
+cli/desk.ts             opens the desk, finds the next ticket and fitting articles
+cli/commands/           everyday.ts, approve.ts, watch.ts, init.ts, and the rest
+cli/mcp/desk-tools.ts   the default tools
+cli/mcp/text.ts         what a ticket looks like for a model
+cli/mcp/groups.ts       the tool groups
+src/lib/desk/           rules, both stores, and remote.ts for a desk on a server
+scripts/play-queue.ts   plays the whole scene without a model and counts calls and tokens
 ```
 
-The MCP server reuses existing CLI infrastructure:
-- `cli/data.ts` — JSONL file loading
-- `cli/providers/` — LLM provider abstraction (Claude, OpenAI, OpenClaw)
-- `cli/rag/` — pgvector retrieval pipeline
-- `cli/config.ts` — config management
+Never write to stdout in MCP code: it carries the protocol.

@@ -30,12 +30,14 @@ config({ path: process.env.DOTENV_CONFIG_PATH, quiet: true });
 
 process.env.CLIAAS_CLI = '1';
 
-// `cliaas config set-mode` is remembered; the environment has the last word.
+// Where the desk is follows from the addresses alone: a server, else Postgres, else files.
+// The installer writes CLIAAS_MODE=local next to DATABASE_URL and means "on this machine".
+if (process.env.CLIAAS_MODE !== 'hybrid') delete process.env.CLIAAS_MODE;
 const saved = loadConfig();
 if (saved.mode === 'remote' && saved.hostedApiUrl && !process.env.DATABASE_URL) {
   process.env.CLIAAS_API_URL ??= saved.hostedApiUrl;
   if (saved.hostedApiKey) process.env.CLIAAS_API_KEY ??= saved.hostedApiKey;
-} else if (saved.mode && saved.mode !== 'remote') process.env.CLIAAS_MODE ??= saved.mode;
+}
 
 const sample = join(HOME, 'fixtures', 'demo-desk');
 if (existsSync(sample)) process.env.CLIAAS_SAMPLE_DIR ??= sample;

@@ -1,6 +1,5 @@
 /** The desk for programs at a terminal: where it is, who is asking, and what both the CLI and the MCP server look up. */
 
-import { basename } from 'path';
 import { HOUSE_RULES, byUrgency, needsReply, openDesk } from '@/lib/desk';
 import type { Actor, Article, DeskEvent, DeskRow, DeskThread } from '@/lib/desk';
 import { RemoteDesk, type DeskClient } from '@/lib/desk/remote';
@@ -22,7 +21,7 @@ export function whoAmI(): Actor {
 /** On a server when CLIAAS_API_URL is set, else in Postgres when DATABASE_URL is, else in files. */
 export async function openHere(me: Actor = whoAmI()): Promise<DeskClient> {
   const url = process.env.CLIAAS_API_URL;
-  if (url && process.env.CLIAAS_MODE !== 'local' && process.env.CLIAAS_MODE !== 'db') {
+  if (url) {
     const key = process.env.CLIAAS_API_KEY;
     if (!key) throw new Error(`CLIAAS_API_URL is ${url}, but CLIAAS_API_KEY is not set. Make a key in the web app.`);
     // A key is software to the server, whoever types.
@@ -30,9 +29,6 @@ export async function openHere(me: Actor = whoAmI()): Promise<DeskClient> {
   }
   return openDesk({ me: me.name === 'You' ? undefined : me });
 }
-
-export const deskPlace = (): string =>
-  process.env.CLIAAS_API_URL ?? (process.env.DATABASE_URL ? `Postgres, ${basename(new URL(process.env.DATABASE_URL).pathname)}` : 'files');
 
 export class Unknown extends Error {}
 
