@@ -108,11 +108,19 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
       if (edits.assignee === undefined && !ticket.assignee && actor.kind === 'person') edits.assignee = actor;
       const done = applyEdits(thread, edits, event);
       if (done.error) return refuse('invalid', done.error);
+      // What an agent sent by itself keeps its reasons, like a draft that was approved.
+      const sent: Proposal[] = actor.kind === 'agent' ? [{
+        id: newId(), ticketId: ticket.id, at, actor, body, state: 'sent', decidedAt: at, confidence: action.confidence ?? 0,
+        reasons: action.reasons ?? [], sources: action.sources ?? [], ...(action.doubt?.trim() ? { doubt: action.doubt.trim() } : {}),
+        ...(action.edits ? { edits: action.edits } : {}),
+      }] : [];
       return change({
         message,
-        events: [event({ type: 'reply', messageId: message.id }), ...done.events],
-        proposals: thread.proposals.filter((p) => p.state === 'waiting')
-          .map((p): Proposal => ({ ...p, state: 'replaced', decidedBy: actor, decidedAt: at })),
+        events: [event({ type: 'reply', messageId: message.id, ...(sent[0] ? { proposalId: sent[0].id } : {}) }), ...done.events],
+        proposals: [
+          ...thread.proposals.filter((p) => p.state === 'waiting').map((p): Proposal => ({ ...p, state: 'replaced', decidedBy: actor, decidedAt: at })),
+          ...sent,
+        ],
         patch: { ...done.patch, claim: null, handoff: null },
       });
     }
@@ -190,7 +198,8 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
       if (held && (action.alone || !samePerson(held.actor, actor))) return refuse('conflict', `${held.actor.name} is working on this ticket.`);
       const minutes = Math.min(Math.max(action.minutes ?? CLAIM_MINUTES, 1), 60);
       return change({
-        events: held ? [] : [event({ type: 'claim' })],
+        // Also when it is only prolonged: the event is what tells other screens about the new time.
+        events: [event({ type: 'claim' })],
         patch: { claim: { actor, until: new Date(now.getTime() + minutes * 60_000).toISOString() } },
       });
     }
