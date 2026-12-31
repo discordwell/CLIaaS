@@ -6,6 +6,7 @@
 
 import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Policy } from '@/lib/desk/types';
 import { Memory, type TextKind } from './memory';
+import { newest } from './views';
 
 export interface Step { ref: string; action: Action }
 type Failure = { ok: false; code: 'not_found' | 'invalid' | 'conflict' | 'offline' | 'signed_out'; error: string; newer?: unknown[] };
@@ -95,15 +96,17 @@ export class DeskClient {
   private claimed = new Map<string, number>();
   watching: string | null = null;
 
-  constructor(private readonly changed: () => void) {}
+  constructor(private readonly changed: () => void, /** Text that did not go out is unsent again. */ private readonly returned: (ids: string[]) => void) {}
 
   get now(): number { return Date.now() + this.skew; }
 
   // ---- reading ----
 
+  /** Newest first. */
   all(): DeskRow[] {
     if (!this.shownRows) {
-      this.shownRows = [...this.rows.values()].map((row) => this.over(row));
+      // Nearly in order already, which makes this sort cheap.
+      this.shownRows = Array.from(this.rows.values(), (row) => this.over(row)).sort(newest);
       this.shownById = new Map(this.shownRows.map((r) => [r.id, r]));
     }
     return this.shownRows;
@@ -144,6 +147,7 @@ export class DeskClient {
   // ---- loading and listening ----
 
   async start(): Promise<void> {
+    this.stopped = false;
     this.listenToPage(true);
     await this.load();
   }
@@ -166,13 +170,14 @@ export class DeskClient {
       const date = Date.parse(res.headers.get('date') ?? '');
       // The header has whole seconds only.
       if (date && Math.abs(date - Date.now()) > 5_000) this.skew = date - Date.now();
-      this.rows = new Map(body.rows.map((r) => [r.id, r]));
+      this.rows = new Map(body.rows.sort(newest).map((r) => [r.id, r]));
       this.me = body.me;
       this.sample = body.sample;
       this.people = body.people;
       this.policy = body.policy;
       this.cursor = body.cursor;
-      this.memory ??= new Memory(body.sample ? `sample-${body.rows[0]?.createdAt ?? ''}` : body.me.id ?? 'local');
+      // Every sample desk begins at a moment of its own; its oldest ticket tells them apart.
+      this.memory ??= new Memory(body.sample ? `sample-${body.rows.reduce((first, r) => (r.createdAt < first ? r.createdAt : first), '9')}` : body.me.id ?? 'local');
       for (const t of this.threads.values()) t.stale = true;
       this.state = 'ready';
       this.touch();
@@ -251,8 +256,9 @@ export class DeskClient {
       return;
     }
     this.cursor = changes.cursor;
-    if (!changes.rows.length) return;
+    if (!changes.rows.length && !changes.gone) return;
     for (const row of changes.rows) this.put(row);
+    for (const id of changes.gone ?? []) this.rows.delete(id);
     this.touch();
   }
 
@@ -310,22 +316,23 @@ export class DeskClient {
 
   // ---- doing ----
 
-  private async run(steps: Step[], leaving = false): Promise<Outcome[]> {
+  private async run(steps: Step[]): Promise<Outcome[]> {
     const outcomes: Outcome[] = [];
     for (let i = 0; i < steps.length; i += AT_ONCE) {
       const part = steps.slice(i, i + AT_ONCE);
       const [url, body] = part.length === 1
         ? [`/api/desk/tickets/${encodeURIComponent(part[0].ref)}`, part[0].action]
         : ['/api/desk/bulk', { steps: part }];
-      outcomes.push(...await this.post(url, body, part.length, leaving));
+      outcomes.push(...await this.post(url, body, part.length));
     }
     return outcomes;
   }
 
-  private async post(url: string, body: unknown, expect: number, leaving = false): Promise<Outcome[]> {
+  private async post(url: string, body: unknown, expect: number): Promise<Outcome[]> {
     try {
       const text = JSON.stringify(body);
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text, keepalive: leaving && text.length < 60_000 });
+      // `keepalive`: what was sent arrives also when the page is closed in the same moment.
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text, keepalive: text.length < 30_000 });
       if (res.status === 401) {
         this.endSession();
         return Array<Outcome>(expect).fill({ ok: false, code: 'signed_out', error: 'You are signed out.' });
@@ -375,7 +382,10 @@ export class DeskClient {
   async note(id: string, body: string): Promise<boolean> {
     const [result] = await this.run([{ ref: id, action: { type: 'note', body } }]);
     this.report([result], [id]);
-    if (result.ok) this.memory.keep(id, 'note', '');
+    if (result.ok) {
+      this.memory.keep(id, 'note', '');
+      this.release(id);
+    }
     this.touch();
     return result.ok;
   }
@@ -431,14 +441,24 @@ export class DeskClient {
       return row && row.lastFrom === 'customer' && row.lastAt > out.lastAt.get(s.ref)!;
     });
     const steps = out.steps.filter((s) => !held.includes(s));
-    const results = steps.length ? await this.run(steps) : [];
-    steps.forEach((s, i) => { if (results[i].ok && out.kind !== 'approve') this.memory.keep(s.ref, out.kind, ''); });
+    const results = steps.length ? await this.deliver(out, steps) : [];
     this.drop(out);
+    const back = [...held, ...steps.filter((_, i) => !results[i].ok)].map((s) => s.ref);
+    if (back.length) this.returned(back);
     if (held.length) {
       const id = held[0].ref;
       this.say({ text: `Not sent: ${this.rows.get(id)!.requester.name} wrote again meanwhile.`, tone: 'bad', ticketId: id }, 0);
     }
     this.report(results, steps.map((s) => s.ref), 'Not sent: ');
+  }
+
+  /** The text is forgotten only when it has arrived; if the page closes before that, the next visit looks (`checkLeft`). */
+  private async deliver(out: Outgoing, steps: Step[]): Promise<Outcome[]> {
+    const { kind, text } = out;
+    if (kind !== 'approve') for (const s of steps) this.memory.leaving(s.ref, kind);
+    const results = await this.run(steps);
+    if (kind !== 'approve') steps.forEach((s, i) => this.memory.keep(s.ref, kind, results[i].ok ? '' : text ?? ''));
+    return results;
   }
 
   /** Says what did not work. Quiet when everything did. */
@@ -512,9 +532,9 @@ export class DeskClient {
     void this.post(`/api/desk/tickets/${encodeURIComponent(id)}`, { type: 'claim' }, 1);
   }
 
-  release(id: string, leaving = false): void {
+  release(id: string): void {
     if (!this.claimed.delete(id)) return;
-    void this.post(`/api/desk/tickets/${encodeURIComponent(id)}`, { type: 'release' }, 1, leaving);
+    void this.post(`/api/desk/tickets/${encodeURIComponent(id)}`, { type: 'release' }, 1);
   }
 
   // ---- messages to the person ----
@@ -558,9 +578,7 @@ export class DeskClient {
     for (const out of this.outgoing.splice(0)) {
       clearTimeout(out.timer);
       this.undoables = this.undoables.filter((u) => u.out !== out);
-      if (out.kind !== 'approve') for (const s of out.steps) this.memory.leaving(s.ref, out.kind);
-      void this.run(out.steps, true).then((results) => {
-        out.steps.forEach((s, i) => { if (results[i].ok && out.kind !== 'approve') this.memory.keep(s.ref, out.kind, ''); });
+      void this.deliver(out, out.steps).then((results) => {
         this.lift(out.overlay);
         this.report(results, out.steps.map((s) => s.ref), 'Not sent: ');
       });
@@ -569,7 +587,7 @@ export class DeskClient {
 
   private leave(): void {
     this.flush();
-    for (const id of [...this.claimed.keys()]) this.release(id, true);
+    for (const id of [...this.claimed.keys()]) this.release(id);
   }
 
   /** Replies that were on their way when the page was closed: did they arrive? */

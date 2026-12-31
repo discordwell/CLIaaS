@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
           try {
             const next = await desk.changes(cursor);
             if (request.signal.aborted) return;
-            if (next.rows.length || next.reset || cursor === null) {
+            if (next.rows.length || next.gone || next.reset || cursor === null) {
               controller.enqueue(encoder.encode(`id: ${next.cursor}\ndata: ${JSON.stringify(next)}\n\n`));
               quiet = 0;
             } else if (++quiet % 20 === 0) {

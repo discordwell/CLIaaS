@@ -7,9 +7,10 @@ import SampleBar from "@/components/sample/SampleBar";
 import List from "./List";
 import Menus from "./Menus";
 import { InboxModel } from "./model";
+import { Notice } from "./Notice";
 import Side from "./Side";
 import Ticket from "./Ticket";
-import { VIEWS, type ViewId } from "./views";
+import { isQueue, VIEWS, type ViewId } from "./views";
 import { count, many } from "./words";
 import "./inbox.css";
 
@@ -36,7 +37,7 @@ export default function Inbox() {
   return (
     <div
       ref={root}
-      className={`ib${m.opened || m.selected.size > 1 ? " open" : ""}${m.side ? " cust" : ""}${folded ? " fold" : ""}`}
+      className={`ib${m.opened ? " open" : ""}${m.side ? " cust" : ""}${folded ? " fold" : ""}`}
     >
       {desk.sample && <SampleBar openTicket={row ? { id: row.id, number: row.number } : null} version={desk.version} sending={desk.outgoing.length > 0} />}
       <Top m={m} />
@@ -122,8 +123,9 @@ function Bulk({ m }: { m: InboxModel }) {
   return (
     <div className="bulk">
       <b>{count(m.selected.size)} selected</b>
+      {drafts > 0 && <button className="only-phone" onClick={() => m.readSelected()}>Read {many(drafts, "draft")}</button>}
       {button("Assign", "I", "assign")}{button("Status", "S", "status")}{button("Priority", "P", "priority")}{button("Tags", "T", "tags")}
-      {drafts > 0 && <span className="m ag">{many(drafts, "draft")}</span>}
+      {drafts > 0 && <span className="m ag not-phone">{many(drafts, "draft")}</span>}
       <button onClick={() => m.select(new Set())}>Clear<kbd>Esc</kbd></button>
     </div>
   );
@@ -136,23 +138,12 @@ function Foot({ m }: { m: InboxModel }) {
   const writing = ready ? desk.all().filter((t) => t.claim?.actor.kind === "agent" && Date.parse(t.claim.until) > m.now) : [];
   const names = new Set(writing.map((t) => t.claim!.actor.name));
   const { togo, done } = ready ? m.layout() : { togo: 0, done: [] };
-  const queue = m.view !== "all" && m.view !== "solved" && !m.query;
+  const queue = isQueue(m.view) && !m.query && desk.all().length > 0;
   const { policy } = desk;
   return (
     <footer className="stat">
       {ready && queue && done.length > 0 && <div className="bar" aria-hidden><i style={{ width: `${(100 * done.length) / (done.length + togo)}%` }} /></div>}
-      <div className={`say${notice ? "" : " idle-say"}`} role="status">
-        {!desk.live && !desk.signedOut && <span className="late">Not connected. Trying again.</span>}
-        {notice && (
-          <span className={`notice${notice.tone === "bad" ? " late" : ""}`}>
-            {notice.text}
-            {notice.undo && <button onClick={() => m.undo()}>Undo<kbd>Z</kbd></button>}
-            {notice.ticketId && <button onClick={() => { desk.hush(); m.openTicket(notice.ticketId!); }}>Open</button>}
-            {notice.href && <Link href={notice.href.to}>{notice.href.name}</Link>}
-            {notice.tone === "bad" && !notice.href && <button onClick={() => desk.hush()}>Close</button>}
-          </span>
-        )}
-      </div>
+      <div className="say" role="status"><Notice m={m} /></div>
       {!notice && desk.live && ready && (
         <span className="hints"><b>J K</b> move <b>X</b> select <b>/</b> search <b>?</b> all keys <b>Ctrl K</b> all commands</span>
       )}

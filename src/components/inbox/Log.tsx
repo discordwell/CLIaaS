@@ -60,7 +60,8 @@ export const Log = memo(function Log({ m, thread, now, unfolded, outgoing }: Log
   const messages = entries.filter((e) => e.kind === "message");
   const lastAsked = messages.findLastIndex((e) => e.message.from.kind === "customer");
   const all = unfolded.has("*");
-  const whole = new Set(messages.slice(messages.length <= WHOLE + 1 ? 0 : -WHOLE).map((e) => e.id));
+  const said = messages.filter((e) => e.message.kind !== "system");
+  const whole = new Set(said.slice(said.length <= WHOLE + 1 ? 0 : -WHOLE).map((e) => e.id));
   if (lastAsked >= 0) whole.add(messages[lastAsked].id);
   const firstWhole = entries.findIndex((e) => e.kind === "message" && whole.has(e.id));
   const hidden = all || firstWhole <= FOLDED ? 0 : firstWhole - FOLDED + 1;
@@ -76,7 +77,7 @@ export const Log = memo(function Log({ m, thread, now, unfolded, outgoing }: Log
           <div key={e.id}>
             {head}
             {e.kind === "history" ? <History m={m} e={e} open={unfolded.has(e.id)} />
-              : !all && !whole.has(e.id) && !unfolded.has(e.id) ? <Folded m={m} message={e.message} />
+              : !all && e.message.kind !== "system" && !whole.has(e.id) && !unfolded.has(e.id) ? <Folded m={m} message={e.message} />
                 : <Message m={m} message={e.message} sent={e.sent} why={unfolded.has(`why-${e.id}`)} asked={messages[lastAsked]?.id === e.id} />}
           </div>
         );
@@ -107,8 +108,9 @@ function Message({ m, message, sent, why, asked }: { m: InboxModel; message: Des
   const { me } = m.desk;
   const { from, kind } = message;
   const agent = from.kind === "agent";
+  if (kind === "system") return <div className="e h"><time dateTime={message.at}>{time(message.at)}</time><div>{message.body}</div></div>;
   return (
-    <div className={`e${kind === "note" ? " note" : ""}${kind === "system" ? " h" : ""}`} data-asked={asked || undefined}>
+    <div className={`e${kind === "note" ? " note" : ""}`} data-asked={asked || undefined}>
       <time dateTime={message.at}>{time(message.at)}</time>
       <div>
         <h3 className={agent ? "ag" : ""}>

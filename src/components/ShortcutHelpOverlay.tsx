@@ -40,15 +40,6 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     ],
   },
   {
-    title: "Ticket List",
-    accent: "#f59e0b",
-    shortcuts: [
-      { keys: ["J"], description: "Next ticket" },
-      { keys: ["K"], description: "Previous ticket" },
-      { keys: ["Enter"], description: "Open selected ticket" },
-    ],
-  },
-  {
     title: "General",
     accent: "#8b5cf6",
     shortcuts: [

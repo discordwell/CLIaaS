@@ -1,12 +1,13 @@
 "use client";
 
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { dueFor } from "@/lib/desk/due";
 import type { DeskRow } from "@/lib/desk/types";
 import type { InboxModel, Item } from "./model";
 import { PRIORITY_WORD, STATUS_WORD, count, firstName, isMe, span, spanWords } from "./words";
 
-const AHEAD = 14;
+const AHEAD = 8;
 
 /** Only what can be seen is in the page: ten thousand rows scroll like fifty. */
 export default function List({ m }: { m: InboxModel }) {
@@ -17,6 +18,7 @@ export default function List({ m }: { m: InboxModel }) {
   const box = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const [height, setHeight] = useState(900);
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; held: boolean }>({ held: false });
   const held = useRef<{ view: string; cur: string | null; top: number }>({ view: "", cur: null, top: 0 });
 
   const tops = topsOf(items, rowHeight, groupHeight);
@@ -64,19 +66,29 @@ export default function List({ m }: { m: InboxModel }) {
       role="listbox" aria-multiselectable aria-label="Tickets" aria-activedescendant={m.cur ? `t-${m.cur}` : undefined}
       onScroll={(e) => {
         const next = e.currentTarget.scrollTop;
-        if (Math.abs(next - top) >= rowHeight || firstAt(tops, next) !== first) setTop(next);
+        // At once, so that no frame shows an empty place.
+        if (firstAt(tops, next) !== first) flushSync(() => setTop(next));
       }}
+      // A long press on a phone selects; then every tap does, until none is selected.
+      onTouchStart={(e) => {
+        const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
+        press.current = { held: false, timer: setTimeout(() => { if (id) { press.current.held = true; m.toggle(id); } }, 450) };
+      }}
+      onTouchMove={() => clearTimeout(press.current.timer)}
+      onTouchEnd={() => clearTimeout(press.current.timer)}
+      onContextMenu={(e) => { if (m.narrow) e.preventDefault(); }}
       onClick={(e) => {
         const target = e.target as HTMLElement;
         const id = target.closest<HTMLElement>("[data-id]")?.dataset.id;
-        if (!id) return;
-        if (e.shiftKey && m.cur) m.selectRange(m.cur, id);
+        if (!id || press.current.held) { press.current.held = false; return; }
+        if (m.narrow && m.selected.size) m.toggle(id);
+        else if (e.shiftKey && m.cur) m.selectRange(m.cur, id);
         else if (e.metaKey || e.ctrlKey || target.closest(".ck")) m.toggle(id);
         else m.openTicket(id);
       }}
     >
       {group && items[0]?.kind === "group" && <div className="grp stuck" aria-hidden><GroupName item={group} /></div>}
-      <div className="all" style={{ height: tops[items.length] }}>
+      <div className="all" role="presentation" style={{ height: tops[items.length] }}>
         {items.slice(from, to).map((item, i) => {
           const y = tops[from + i];
           if (item.kind === "group") return <div key={`g-${item.name}`} className="grp" style={{ top: y }} aria-hidden><GroupName item={item} /></div>;

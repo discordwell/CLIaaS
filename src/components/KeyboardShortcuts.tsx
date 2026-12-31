@@ -37,20 +37,6 @@ function isEditableTarget(e: KeyboardEvent): boolean {
   return false;
 }
 
-/* ── Ticket list keyboard navigation (J/K/Enter) ─────────────── */
-
-/**
- * Custom event dispatched by KeyboardShortcuts so the ticket list can react.
- * Detail: { action: "next" | "prev" | "open" }
- */
-export type TicketNavAction = "next" | "prev" | "open";
-
-export function dispatchTicketNav(action: TicketNavAction) {
-  window.dispatchEvent(
-    new CustomEvent("cliaas-ticket-nav", { detail: { action } })
-  );
-}
-
 /* ── Component ────────────────────────────────────────────────── */
 
 export default function KeyboardShortcuts() {
@@ -147,37 +133,6 @@ export default function KeyboardShortcuts() {
         router.push("/tickets/new");
         return;
       }
-
-      // J — next ticket in list
-      if (key === "j" && !e.shiftKey) {
-        e.preventDefault();
-        dispatchTicketNav("next");
-        return;
-      }
-
-      // K — previous ticket in list
-      if (key === "k" && !e.shiftKey) {
-        e.preventDefault();
-        dispatchTicketNav("prev");
-        return;
-      }
-
-      // Enter — open selected ticket
-      if (e.key === "Enter") {
-        // Only fire when we're on a list page — don't hijack Enter globally
-        if (pathname === "/tickets") {
-          e.preventDefault();
-          dispatchTicketNav("open");
-        }
-        return;
-      }
-
-      // Escape — close panels, deselect
-      if (e.key === "Escape") {
-        // Dispatched as a custom event so any open panel can react
-        window.dispatchEvent(new CustomEvent("cliaas-escape"));
-        return;
-      }
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -185,7 +140,7 @@ export default function KeyboardShortcuts() {
       window.removeEventListener("keydown", onKeyDown);
       clearChord();
     };
-  }, [router, pathname, helpOpen, clearChord]);
+  }, [router, helpOpen, clearChord]);
 
   return (
     <ShortcutHelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />

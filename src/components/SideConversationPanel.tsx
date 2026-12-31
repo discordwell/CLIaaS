@@ -172,7 +172,7 @@ export default function SideConversationPanel({
     <section className="mt-8 border-2 border-zinc-950 bg-white">
       <div className="flex items-center justify-between border-b-2 border-zinc-950 p-6">
         <h3 className="text-lg font-bold">
-          Side Conversations ({conversations.length})
+          Side conversations
         </h3>
         <button
           type="button"
@@ -198,7 +198,7 @@ export default function SideConversationPanel({
               type="email"
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="External email (optional)"
+              placeholder="E-mail address, if it is somebody outside"
               className="w-full border-2 border-zinc-300 px-3 py-2 text-sm focus:border-zinc-950 focus:outline-none"
             />
             <textarea
@@ -216,7 +216,7 @@ export default function SideConversationPanel({
                   onChange={(e) => setSendEmail(e.target.checked)}
                   className="h-4 w-4"
                 />
-                Send email to external party
+                Send it by e-mail
               </label>
               <button
                 type="button"
@@ -228,7 +228,7 @@ export default function SideConversationPanel({
                 }
                 className="border-2 border-zinc-950 bg-zinc-950 px-4 py-1.5 font-mono text-xs font-bold uppercase text-white hover:bg-zinc-800 disabled:opacity-50"
               >
-                {createState === "creating" ? "Creating..." : "Create"}
+                {createState === "creating" ? "Sending" : "Start"}
               </button>
             </div>
           </div>
@@ -237,8 +237,8 @@ export default function SideConversationPanel({
 
       {/* Conversation list */}
       {conversations.length === 0 && !showCreate ? (
-        <div className="p-6 text-center font-mono text-xs text-zinc-400">
-          No side conversations yet
+        <div className="p-6 text-sm text-zinc-500">
+          None yet. Ask a colleague or a supplier here; the customer does not see it.
         </div>
       ) : (
         <div className="divide-y divide-zinc-200">
@@ -254,8 +254,8 @@ export default function SideConversationPanel({
                     {sc.subject || "Untitled"}
                   </p>
                   <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                    {sc.externalEmail || "Internal only"} &middot;{" "}
-                    {sc.messageCount} message(s) &middot;{" "}
+                    {sc.externalEmail || "Only inside"} &middot;{" "}
+                    {sc.messageCount} {sc.messageCount === 1 ? "message" : "messages"} &middot;{" "}
                     {new Date(sc.createdAt).toLocaleDateString()}
                   </p>
                 </div>
