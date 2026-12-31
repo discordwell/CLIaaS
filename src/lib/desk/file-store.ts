@@ -29,7 +29,11 @@ export interface FileDesk {
   seedLog?: string;
   /** Moves every date of the base: the sample desk always happens today. */
   shiftMs?: number;
+  /** The log may not grow beyond this. */
+  maxBytes?: number;
 }
+
+export class DeskFull extends Error {}
 
 interface RawTicket {
   id: string; externalId?: string; subject?: string; status?: string; priority?: string;
@@ -354,7 +358,9 @@ export class FileStore implements DeskStore {
   // ---- writing ----
 
   private write(desk: FileDesk, line: LogLine): void {
-    appendFileSync(desk.log, `${JSON.stringify(line)}\n`, 'utf-8');
+    const text = `${JSON.stringify(line)}\n`;
+    if (desk.maxBytes && this.logOffset + text.length > desk.maxBytes) throw new DeskFull('This sample desk is full. Start a new one.');
+    appendFileSync(desk.log, text, 'utf-8');
     this.refresh();
   }
 
