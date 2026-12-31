@@ -133,6 +133,8 @@ export interface DeskRow {
   /** Last message that the customer can see. */
   lastAt: string;
   lastFrom: 'customer' | 'us' | null;
+  /** The customer's first message after our last one: writing again does not make somebody wait less. Null when we spoke last. */
+  waitingSince: string | null;
   snippet: string;
   messages: number;
   proposal: { id: string; confidence: number; actor: Actor } | null;

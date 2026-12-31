@@ -411,7 +411,7 @@ export class DeskClient {
       const edits: Edits = { ...(action.type === 'approve' ? drafts.get(row.id)?.edits : undefined), ...asked };
       if (!edits.status && (row.status === 'open' || (action.type === 'reply' && row.status === 'on_hold'))) edits.status = 'pending';
       if (action.type === 'reply' && !row.assignee && edits.assignee === undefined) edits.assignee = this.me;
-      return { ...applyEdits(row, edits), proposal: null, handoff: null, claim: null, lastFrom: 'us', lastAt: now, snippet: text ?? drafts.get(row.id)?.body ?? row.snippet };
+      return { ...applyEdits(row, edits), proposal: null, handoff: null, claim: null, lastFrom: 'us', lastAt: now, waitingSince: null, snippet: text ?? drafts.get(row.id)?.body ?? row.snippet };
     });
     const out: Outgoing = { id: ++this.ids, steps, text, kind, at: this.now, goesAt: Date.now() + HOLD_BACK_MS, overlay, lastAt, timer: setTimeout(() => void this.go(out), HOLD_BACK_MS) };
     this.outgoing.push(out);

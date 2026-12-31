@@ -24,7 +24,7 @@ interface RowRecord extends Record<string, unknown> {
   user_id: string | null; user_name: string | null; user_email: string | null;
   customer_id: string | null; customer_name: string | null; customer_email: string | null; company: string | null; plan: string | null;
   tags: string[] | null; channel: string | null; messages: number;
-  last_body: string | null; last_at: string | null; last_author: string | null;
+  last_body: string | null; last_at: string | null; last_author: string | null; waiting_since: string | null;
   proposal_id: string | null; confidence: number | null; proposal_detail: ProposalDetail | null;
 }
 
@@ -67,6 +67,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
     updatedAt: iso(r.updated_at),
     lastAt: r.last_at ? iso(r.last_at) : createdAt,
     lastFrom: r.last_author ? (r.last_author === 'customer' ? 'customer' : 'us') : null,
+    waitingSince: r.waiting_since ? iso(r.waiting_since) : null,
     snippet: snippetOf(r.last_body ?? ''),
     messages: Number(r.messages),
     proposal: r.proposal_id ? { id: r.proposal_id, confidence: r.confidence ?? 0, actor: r.proposal_detail?.actor ?? DEFAULT_AGENT } : null,
@@ -90,6 +91,12 @@ export class DbStore implements DeskStore {
         c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.plan, o.name as company,
         tg.tags, cv.channel_type as channel, coalesce(mc.n, 0)::int as messages,
         lm.body as last_body, lm.created_at as last_at, lm.author_type as last_author,
+        case when lm.author_type is null then t.created_at when lm.author_type = 'customer' then greatest(
+          (select min(m.created_at) from messages m where m.conversation_id = cv.id and m.visibility = 'public' and m.author_type = 'customer'
+            and m.created_at > coalesce((select max(o.created_at) from messages o
+              where o.conversation_id = cv.id and o.visibility = 'public' and o.author_type not in ('customer', 'system')), '-infinity')),
+          (select max(e.at) from desk_events e where e.ticket_id = t.id and e.type = 'status' and e.actor->>'kind' = 'system'
+            and e.detail->>'to' = 'open' and e.detail->>'from' in ('solved', 'closed'))) end as waiting_since,
         p.id as proposal_id, p.confidence, p.actions_taken as proposal_detail
       from tickets t
       left join users u on u.id = t.assignee_id

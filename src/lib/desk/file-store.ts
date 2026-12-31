@@ -216,7 +216,7 @@ export class FileStore implements DeskStore {
         status: (t.status as Status) ?? 'open', priority: (t.priority as Priority) ?? 'normal',
         assignee, requester, tags: t.tags ?? [], source: t.source ?? null, channel: t.channel ?? 'email',
         createdAt, updatedAt: t.updatedAt ?? createdAt,
-        lastAt: createdAt, lastFrom: null, snippet: '', messages: 0, proposal: null, claim: null, handoff: null,
+        lastAt: createdAt, lastFrom: null, waitingSince: createdAt, snippet: '', messages: 0, proposal: null, claim: null, handoff: null,
       };
       this.add({ row, messages: [], events: [], proposals: [] });
     }
@@ -395,7 +395,7 @@ export class FileStore implements DeskStore {
       const row: DeskRow = {
         id, number: String(highest + 1), subject: input.subject.trim(), status: 'open', priority: input.priority ?? 'normal',
         assignee: input.assignee ?? null, requester, tags: input.tags ?? [], source: null, channel: input.channel ?? 'form',
-        createdAt: iso, updatedAt: iso, lastAt: iso, lastFrom: 'customer', snippet: '', messages: 0,
+        createdAt: iso, updatedAt: iso, lastAt: iso, lastFrom: 'customer', waitingSince: iso, snippet: '', messages: 0,
         proposal: null, claim: null, handoff: null,
       };
       this.write(desk, {

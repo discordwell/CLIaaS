@@ -75,7 +75,7 @@ function Row({ ticket: t, now, current }: { ticket: DeskRow; now: number; curren
 }
 
 function waited(t: DeskRow, now: number): string {
-  const minutes = Math.floor((now - Date.parse(t.lastAt)) / 60_000);
+  const minutes = Math.floor((now - Date.parse(t.waitingSince ?? t.lastAt)) / 60_000);
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`;
   return `${Math.floor(minutes / 1440)}d`;

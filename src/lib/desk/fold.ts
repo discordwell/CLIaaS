@@ -11,14 +11,24 @@ export interface TicketState {
 
 export const snippetOf = (body: string): string => body.replace(/\s+/g, ' ').trim().slice(0, 160);
 
+/** See `DeskRow.waitingSince`. The same in SQL: `select` in db-store.ts. */
+function waitingSince(visible: DeskMessage[], events: DeskEvent[]): string | null {
+  const asked = visible[visible.findLastIndex((m) => m.from.kind !== 'customer') + 1];
+  if (!asked) return null;
+  // What was solved without an answer ("Thanks!") has been dealt with: they wait since the message that opened it again.
+  const again = events.findLast((e) => e.type === 'status' && e.actor.kind === 'system' && e.to === 'open' && (e.from === 'solved' || e.from === 'closed'));
+  return again && again.at > asked.at ? again.at : asked.at;
+}
+
 /** Fill what the list shows from the messages. */
 export function summarize(state: TicketState): void {
-  const { row, messages, proposals } = state;
+  const { row, messages, events, proposals } = state;
   row.messages = messages.length;
   const visible = messages.filter((m) => m.kind === 'reply');
   const last = visible[visible.length - 1];
   row.lastAt = last?.at ?? row.createdAt;
   row.lastFrom = last ? (last.from.kind === 'customer' ? 'customer' : 'us') : null;
+  row.waitingSince = last ? waitingSince(visible, events) : row.createdAt;
   row.snippet = last ? snippetOf(last.body) : '';
   const waiting = proposals.find((p) => p.state === 'waiting');
   row.proposal = waiting ? { id: waiting.id, confidence: waiting.confidence, actor: waiting.actor } : null;
