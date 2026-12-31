@@ -27,7 +27,7 @@ export interface Layout {
 }
 
 export type Mode = 'read' | 'reply' | 'note' | 'edit' | 'reject';
-export type MenuKind = 'status' | 'priority' | 'assign' | 'tags' | 'policy' | 'canned' | 'palette' | 'help' | 'new' | 'article';
+export type MenuKind = 'status' | 'priority' | 'assign' | 'tags' | 'policy' | 'canned' | 'mention' | 'palette' | 'help' | 'new' | 'article';
 export type Place = 'list' | 'ticket' | 'composer' | 'search';
 
 export interface Command { name: string; keys?: string; group: 'Ticket' | 'List' | 'Views' | 'Desk' | 'Macros' | 'Go to'; run: () => void; /** Shown in the list of keys also when it cannot be done now. */ can: boolean }
@@ -79,7 +79,7 @@ export class InboxModel {
   private lastIndex = 0;
   private wantedRef: string | null = null;
   private cache: { key: string; layout: Layout } | null = null;
-  private sorted: { key: string; groups: Group[]; all: Group[] } | null = null;
+  private grouped: { key: string; groups: Group[] } | null = null;
   private counted: { version: number; counts: Counts } | null = null;
   private urlTimer: ReturnType<typeof setTimeout> | undefined;
   private clock: ReturnType<typeof setInterval> | undefined;
@@ -217,10 +217,8 @@ export class InboxModel {
     const key = `${base}|${this.handledVersion}|${this.query}`;
     if (this.cache?.key === key) return this.cache.layout;
     const test = matcher(this.query, desk.me, this.now);
-    if (this.sorted?.key !== base || (test && !this.sorted.all.length)) {
-      const groups = groupsOf(this.view, desk.all(), desk.me, this.now);
-      this.sorted = { key: base, groups, all: test ? groupsOf('all', desk.all(), desk.me, this.now) : [] };
-    }
+    if (this.grouped?.key !== base) this.grouped = { key: base, groups: groupsOf(this.view, desk.all(), desk.me, this.now) };
+    const { groups } = this.grouped;
     const items: Item[] = [];
     const ids: string[] = [];
     const at = new Map<string, number>();
@@ -236,9 +234,9 @@ export class InboxModel {
     const done = [...this.handled].map(([id, what]) => ({ id, what }))
       .filter(({ id }) => { const row = desk.row(id); return row && !inView(this.view, row, desk.me); });
     if (test) {
-      const here = this.sorted.groups.flatMap((g) => g.rows).filter(test);
+      const here = groups.flatMap((g) => g.rows).filter(test);
       const known = new Set(here.map((r) => r.id));
-      const rest = this.view === 'all' ? [] : this.sorted.all.flatMap((g) => g.rows).filter((t) => test(t) && !known.has(t.id));
+      const rest = this.view === 'all' ? [] : desk.all().filter((t) => test(t) && !known.has(t.id));
       if (here.length) add({ name: viewName(this.view), rows: here });
       if (rest.length) add({ name: 'Other tickets', rows: rest });
     } else {
@@ -250,9 +248,9 @@ export class InboxModel {
           ids.push(id);
         }
       }
-      for (const group of this.sorted.groups) add(group);
+      for (const group of groups) add(group);
     }
-    const layout: Layout = { items, ids, at, done, togo: this.sorted.groups.reduce((n, g) => n + g.rows.length, 0) };
+    const layout: Layout = { items, ids, at, done, togo: groups.reduce((n, g) => n + g.rows.length, 0) };
     this.cache = { key, layout };
     return layout;
   }
@@ -529,10 +527,10 @@ export class InboxModel {
       const draft = draftOf(thread);
       if (!draft) return;
       const edits = withoutTicks(thread, draft.edits, this.ticksOff);
-      this.finish([id], body === draft.body ? 'sent' : 'changed, sent', () => this.desk.hold('edit', [{ ref: id, action: { type: 'approve', proposalId: draft.id, body, ...(edits ? { edits } : {}) } }], body, to), true);
+      this.finish([id], body === draft.body ? 'sent' : 'edited', () => this.desk.hold('edit', [{ ref: id, action: { type: 'approve', proposalId: draft.id, body, ...(edits ? { edits } : {}) } }], body, to), true);
       return;
     }
-    this.finish([id], status === 'solved' ? 'sent, solved' : 'sent', () => this.desk.hold('reply', [{ ref: id, action: { type: 'reply', body, seen, ...(status ? { edits: { status } } : {}) } }], body, to), true);
+    this.finish([id], status === 'solved' ? 'solved' : 'sent', () => this.desk.hold('reply', [{ ref: id, action: { type: 'reply', body, seen, ...(status ? { edits: { status } } : {}) } }], body, to), true);
   }
 
   /** The customer wrote while somebody was writing here. */

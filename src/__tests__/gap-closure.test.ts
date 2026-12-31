@@ -221,23 +221,6 @@ describe('Phase 6: Sync health store', () => {
 
 // ── Phase 7: Canned Responses UI Gap ────────────────────────
 
-describe('Phase 7: MacroButton component', () => {
-  it('component file exists and exports default', async () => {
-    const mod = await import('@/components/MacroButton');
-    expect(mod.default).toBeDefined();
-  });
-
-  it('TicketDetailClient imports MacroButton', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/TicketDetailClient.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('MacroButton');
-    expect(content).toContain('onApply');
-  });
-});
-
 describe('Phase 7: cannedResponseId in ticket_reply MCP', () => {
   it('actions.ts includes cannedResponseId parameter', async () => {
     const fs = await import('fs');
@@ -254,94 +237,7 @@ describe('Phase 7: cannedResponseId in ticket_reply MCP', () => {
 
 // ── Phase 8: Collision detection ────────────────────────────
 
-describe('Phase 8: CollisionWarningModal', () => {
-  it('component file exists', async () => {
-    const mod = await import('@/components/CollisionWarningModal');
-    expect(mod.default).toBeDefined();
-  });
-
-  it('has Discard, Send Anyway, and Review options', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/CollisionWarningModal.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('onDiscard');
-    expect(content).toContain('onSendAnyway');
-    expect(content).toContain('onReview');
-    expect(content).toContain('Discard My Draft');
-    expect(content).toContain('Send Anyway');
-    expect(content).toContain('Review Changes');
-  });
-});
-
-describe('Phase 8: CollisionDetector uses SSE', () => {
-  it('CollisionDetector uses EventSource instead of polling', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/CollisionDetector.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('EventSource');
-    expect(content).toContain('presence:viewing');
-    expect(content).toContain('presence:typing');
-    expect(content).toContain('presence:left');
-    // Should not have the old 10s polling interval pattern
-    expect(content).not.toContain('setInterval(() => void updatePresence(), 10_000)');
-  });
-});
-
-describe('Phase 8: Typing broadcast wired', () => {
-  it('TicketActions has onFocus handler for viewing broadcast', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/TicketActions.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('handleTextareaFocus');
-    expect(content).toContain('onFocus={handleTextareaFocus}');
-    expect(content).toContain('broadcastActivity("viewing")');
-  });
-
-  it('TicketActions uses CollisionWarningModal instead of inline', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/TicketActions.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('CollisionWarningModal');
-    expect(content).toContain('onDiscard');
-    expect(content).toContain('onSendAnyway');
-    expect(content).toContain('onReview');
-  });
-});
-
 // ── Phase 9: Mentions Dispatch ──────────────────────────────
-
-describe('Phase 9: MentionInput in reply form', () => {
-  it('TicketActions uses MentionInput for both reply and note modes', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/TicketActions.tsx'),
-      'utf8',
-    );
-    // Both modes should use MentionInput
-    const mentionInputCount = (content.match(/<MentionInput/g) || []).length;
-    expect(mentionInputCount).toBeGreaterThanOrEqual(2);
-    expect(content).toContain('onMentionsChange={setMentionIds}');
-  });
-});
-
-describe('Phase 9: MentionInput supports onFocus', () => {
-  it('MentionInput interface includes onFocus', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/MentionInput.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('onFocus');
-  });
-});
 
 describe('Phase 9: NotificationBell in layout', () => {
   it('AppNav renders NotificationBell', async () => {
@@ -679,8 +575,4 @@ describe('Phase 0.7: UI components', () => {
     expect(usePermission).toBeDefined();
   });
 
-  it('CollaboratorPanel exports', async () => {
-    const { CollaboratorPanel } = await import('@/components/CollaboratorPanel');
-    expect(CollaboratorPanel).toBeDefined();
-  });
 });

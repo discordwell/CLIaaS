@@ -114,14 +114,14 @@ export default function RelatedObjectsPanel({
     <section className="mt-8 border-2 border-zinc-950 bg-white p-6">
       <div className="flex items-center justify-between">
         <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-zinc-500">
-          Related Objects
+          Related objects
         </h3>
         <button
           type="button"
           onClick={() => setShowForm((prev) => !prev)}
           className="border-2 border-zinc-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase text-zinc-600 hover:border-zinc-950"
         >
-          {showForm ? "Cancel" : "Link Object"}
+          {showForm ? "Cancel" : "Link an object"}
         </button>
       </div>
 
@@ -187,7 +187,7 @@ export default function RelatedObjectsPanel({
           <p className="font-mono text-xs text-zinc-400">Loading...</p>
         ) : relationships.length === 0 ? (
           <p className="font-mono text-xs text-zinc-400">
-            No related objects
+            None yet.
           </p>
         ) : (
           <ul className="space-y-2">

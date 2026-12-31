@@ -51,7 +51,12 @@ function choices(m: InboxModel): Choices {
     case "canned":
       return {
         label: "Canned responses", filter: "Canned response", wide: true,
-        choices: m.canned.map((c) => ({ id: c.id, label: c.title, hint: c.body.replace(/\s+/g, " ").slice(0, 60), pick: () => { m.close("composer"); window.dispatchEvent(new CustomEvent("inbox-insert", { detail: m.fill(c.body) })); } })),
+        choices: m.canned.map((c) => ({ id: c.id, label: c.title, hint: c.body.replace(/\s+/g, " ").slice(0, 60), pick: () => insert(m, m.fill(c.body)) })),
+      };
+    case "mention":
+      return {
+        label: "Name a teammate", filter: "Teammate",
+        choices: desk.people.filter((p) => p.kind === "person" && !isMe(p, desk.me)).map((p) => ({ id: p.id ?? p.name, label: p.name, pick: () => insert(m, `@${p.name} `) })),
       };
     default: {
       const set = (policy: Policy) => () => { void desk.setPolicy(policy); m.close(); };
@@ -67,12 +72,18 @@ function choices(m: InboxModel): Choices {
   }
 }
 
+/** Into the text field, where the cursor stands. */
+function insert(m: InboxModel, text: string) {
+  m.close("composer");
+  window.dispatchEvent(new CustomEvent("inbox-insert", { detail: text }));
+}
+
 /** A short list to choose from with arrows, digits, typing or a finger. */
 function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxModel }) {
   const [text, setText] = useState("");
   const [active, setActive] = useState(() => Math.max(0, filter ? 0 : choices.findIndex((c) => c.on)));
   const box = useRef<HTMLDivElement>(null);
-  const [spot, setSpot] = useState<React.CSSProperties>({ visibility: "hidden" });
+  const [spot, setSpot] = useState<React.CSSProperties>({ opacity: 0 });
   const typed = text.trim().toLowerCase();
   const made = typed && create ? create(typed) : null;
   const shown = [...choices.filter((c) => !typed || c.label.toLowerCase().includes(typed)).slice(0, 60), ...(made ? [made] : [])];
@@ -138,7 +149,7 @@ function Palette({ m }: { m: InboxModel }) {
       .map((c) => ({ id: c.name, name: c.name, group: c.group as string, keys: c.keys, run: c.run }))
       .sort((a, b) => (typed ? Number(b.name.toLowerCase().startsWith(typed)) - Number(a.name.toLowerCase().startsWith(typed)) : 0));
     const test = typed.length > 1 ? matcher(typed, m.desk.me, m.now) : null;
-    const tickets = test ? m.desk.all().filter(test).sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1)).slice(0, 8)
+    const tickets = test ? m.desk.all().filter(test).slice(0, 8)
       .map((t) => ({ id: t.id, name: `${t.subject}, ${t.requester.name}`, group: "Tickets", keys: `#${t.number}`, run: () => m.openTicket(t.id) })) : [];
     return typed ? [...commands.slice(0, 8), ...tickets] : commands;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `extras` counts up when macros have arrived

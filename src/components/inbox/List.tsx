@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { dueFor } from "@/lib/desk/due";
 import type { DeskRow } from "@/lib/desk/types";
 import type { InboxModel, Item } from "./model";
@@ -64,7 +65,8 @@ export default function List({ m }: { m: InboxModel }) {
       role="listbox" aria-multiselectable aria-label="Tickets" aria-activedescendant={m.cur ? `t-${m.cur}` : undefined}
       onScroll={(e) => {
         const next = e.currentTarget.scrollTop;
-        if (Math.abs(next - top) >= rowHeight || firstAt(tops, next) !== first) setTop(next);
+        // At once, so that no frame shows an empty place.
+        if (firstAt(tops, next) !== first) flushSync(() => setTop(next));
       }}
       onClick={(e) => {
         const target = e.target as HTMLElement;

@@ -34,7 +34,7 @@ function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
         <span>{CHANNEL_WORD[row.channel] ?? row.channel}</span>
         {due ? (
           <span className={due.state}>
-            waits {spanWords(due.waited)}{due.state === "late" ? `, ${spanWords(-due.left)} late` : `, due in ${spanWords(due.left)}`}
+            waits {spanWords(due.waited)}{due.state !== "late" ? `, due in ${spanWords(due.left)}` : due.waited < 24 * 60 ? `, ${spanWords(-due.left)} late` : ", late"}
           </span>
         ) : <span>{STATUS_WORD[row.status].toLowerCase()}</span>}
         {claim && <span className={claim.kind === "agent" ? "ag" : "soon"}>{claim.name} is writing here</span>}
@@ -63,15 +63,15 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
       const bottom = el.scrollHeight - el.clientHeight;
       el.scrollTop = asked ? Math.min(bottom, asked.offsetTop - 34) : bottom;
     }
-    seen.current = { loaded: !!thread, messages, end: el.scrollHeight - el.scrollTop - el.clientHeight < 60 };
-  }, [thread, m.mode]);
+    seen.current = { loaded: !!thread, messages, end: isAtEnd(el) };
+  }, [thread, m.mode, m.unfolded]);
 
   return (
     <section className="tick" aria-label={`Ticket ${row.number}`}>
       <Head m={m} row={row} />
       <div
         className="scroll ib-scroll" ref={box} tabIndex={0} data-place="ticket" aria-label="Conversation"
-        onScroll={(e) => { const el = e.currentTarget; seen.current.end = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}
+        onScroll={(e) => { seen.current.end = isAtEnd(e.currentTarget); }}
       >
         {thread
           ? <Log m={m} thread={thread} now={Math.floor(m.now / 60_000) * 60_000} unfolded={m.unfolded} outgoing={outgoing} />
@@ -87,9 +87,17 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
           </div>
         )}
       </div>
+      <button className={`below${draft || handoff ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
       <Foot m={m} row={row} thread={thread} draft={draft} held={handoff !== null} />
     </section>
   );
+}
+
+/** Also marks it on the element: below a draft that goes on, it says so. Nobody shall approve half a text. */
+function isAtEnd(el: HTMLElement): boolean {
+  const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+  el.toggleAttribute("data-more", left > 12);
+  return left < 60;
 }
 
 function Sure({ confidence }: { confidence: number }) {
@@ -233,8 +241,8 @@ function Several({ m }: { m: InboxModel }) {
       </div>
       <div className={`act${drafts.length ? " prop" : ""} first`}>
         {drafts.length > 0 && <button className="yes" disabled={!ready} onClick={() => m.approve()}>Approve and send {drafts.length}<kbd>A</kbd></button>}
-        <button onClick={(e) => m.open("status", e.currentTarget.getBoundingClientRect())}>Status<kbd>S</kbd></button>
-        <button onClick={(e) => m.open("assign", e.currentTarget.getBoundingClientRect())}>Assign<kbd>I</kbd></button>
+        <button className="only-phone" onClick={() => m.open("status")}>Status</button>
+        <button className="only-phone" onClick={() => m.open("assign")}>Assign</button>
         <button className="r" onClick={() => m.select(new Set())}>Clear<kbd>Esc</kbd></button>
       </div>
     </section>

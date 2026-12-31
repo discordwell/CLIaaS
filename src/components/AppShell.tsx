@@ -6,7 +6,6 @@ import Sidebar from "./Sidebar";
 import PublicNav from "./PublicNav";
 import CommandPalette from "./CommandPalette";
 import KeyboardShortcuts from "./KeyboardShortcuts";
-import TicketDrawerProvider from "./TicketDrawerProvider";
 import { DensityProvider } from "./DensityProvider";
 
 /** Routes that render NO nav at all (they have their own or need none). */
@@ -52,16 +51,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Authenticated layout: sidebar + content in a flex row
   return (
     <DensityProvider>
-      <TicketDrawerProvider>
-        <div className="flex h-screen overflow-hidden">
-          <Sidebar />
-          <CommandPalette />
-          <KeyboardShortcuts />
-          <main className="flex-1 overflow-y-auto">
-            {children}
-          </main>
-        </div>
-      </TicketDrawerProvider>
+      <div className="flex h-screen overflow-hidden">
+        <Sidebar />
+        <CommandPalette />
+        <KeyboardShortcuts />
+        <main className="flex-1 overflow-y-auto">
+          {children}
+        </main>
+      </div>
     </DensityProvider>
   );
 }
