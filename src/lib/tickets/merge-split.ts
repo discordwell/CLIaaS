@@ -156,7 +156,7 @@ export async function mergeTickets(
       await tx.insert(schema.messages).values({
         conversationId: primaryConv.id,
         authorType: 'system',
-        body: `Ticket #${mergedTicket.subject} was merged into this ticket. ${movedMessageIds.length} message(s) moved.`,
+        body: `“${mergedTicket.subject}” was merged into this ticket.`,
         visibility: 'public',
         createdAt: new Date(),
       });
@@ -286,7 +286,7 @@ export async function splitTicket(
     await tx.insert(schema.messages).values({
       conversationId: sourceConv.id,
       authorType: 'system',
-      body: `${messageIds.length} message(s) split into new ticket "${subject}".`,
+      body: `${messageIds.length === 1 ? 'A message' : `${messageIds.length} messages`} moved to a new ticket, “${subject}”.`,
       visibility: 'public',
       createdAt: new Date(),
     });
@@ -294,7 +294,7 @@ export async function splitTicket(
     await tx.insert(schema.messages).values({
       conversationId: newConv.id,
       authorType: 'system',
-      body: `This ticket was split from "${sourceTicket.subject}". ${messageIds.length} message(s) moved.`,
+      body: `This ticket was split off from “${sourceTicket.subject}”.`,
       visibility: 'public',
       createdAt: new Date(),
     });

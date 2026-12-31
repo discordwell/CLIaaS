@@ -382,6 +382,9 @@ export class DbStore implements DeskStore {
     if (![seq, since, total].every(Number.isFinite) || Math.abs(Number(head.total) - total) > 200) return { cursor: here, rows: [], reset: true };
     const rows = await this.select(this.db, sql`and (t.updated_at > ${new Date(since)} or t.id in
       (select ticket_id from desk_events where workspace_id = ${this.workspaceId} and seq > ${seq}))`, 501);
-    return rows.length > 500 ? { cursor: here, rows: [], reset: true } : { cursor: here, rows };
+    if (rows.length > 500) return { cursor: here, rows: [], reset: true };
+    const merged = await this.db.execute<{ id: string }>(sql`
+      select id from tickets where workspace_id = ${this.workspaceId} and merged_into_ticket_id is not null and updated_at > ${new Date(since)}`);
+    return { cursor: here, rows, ...(merged.rows.length ? { gone: merged.rows.map((r) => r.id) } : {}) };
   }
 }

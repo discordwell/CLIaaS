@@ -241,6 +241,8 @@ export interface Changes {
   /** Give it back on the next call. */
   cursor: string;
   rows: DeskRow[];
+  /** Tickets that are no longer there: merged into another one. */
+  gone?: string[];
   /** The whole list changed (an import ran): load it again. */
   reset?: boolean;
 }

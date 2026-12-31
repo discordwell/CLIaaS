@@ -1,4 +1,7 @@
 import type { Ticket } from '@/lib/data';
+import { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES } from './sla-targets';
+
+export { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES };
 
 // ---- Types ----
 
@@ -56,20 +59,6 @@ export interface SLACheckResult {
     triggered: boolean;
   }>;
 }
-
-/**
- * Canonical default first-response SLA targets, in minutes, keyed by ticket
- * priority. This is the single source of truth for the built-in per-priority
- * targets: the demo policies below and the reports engine's SLA-compliance
- * metric both read it, so a first-response target can never be defined in one
- * place and silently diverge in the other.
- */
-export const DEFAULT_FIRST_RESPONSE_TARGET_MINUTES: Record<string, number> = {
-  urgent: 15,
-  high: 60,
-  normal: 240,
-  low: 480,
-};
 
 // ---- In-memory policy store (demo mode) ----
 

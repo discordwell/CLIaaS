@@ -27,11 +27,12 @@ export async function GET(request: NextRequest) {
           try {
             const next = await desk.changes(cursor);
             if (request.signal.aborted) return;
-            if (next.rows.length || next.reset || cursor === null) {
+            if (next.rows.length || next.gone || next.reset || cursor === null) {
               controller.enqueue(encoder.encode(`id: ${next.cursor}\ndata: ${JSON.stringify(next)}\n\n`));
               quiet = 0;
             } else if (++quiet % 20 === 0) {
-              controller.enqueue(encoder.encode(': still here\n\n'));
+              // An event and not a comment: only so can the browser tell a dead line from a quiet one.
+              controller.enqueue(encoder.encode('event: ping\ndata:\n\n'));
             }
             cursor = next.cursor;
             timer = setTimeout(look, LOOK_EVERY_MS);
