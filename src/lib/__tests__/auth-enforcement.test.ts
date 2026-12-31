@@ -41,8 +41,11 @@ describe('auth enforcement', () => {
   const agentRoutes: Array<{ path: string; method: string; importPath: string; handler: string }> = [
     { path: '/api/tickets', method: 'GET', importPath: '@/app/api/tickets/route', handler: 'GET' },
     { path: '/api/tickets/stats', method: 'GET', importPath: '@/app/api/tickets/stats/route', handler: 'GET' },
+    { path: '/api/automations', method: 'GET', importPath: '@/app/api/automations/route', handler: 'GET' },
     { path: '/api/custom-fields', method: 'GET', importPath: '@/app/api/custom-fields/route', handler: 'GET' },
     { path: '/api/rules', method: 'GET', importPath: '@/app/api/rules/route', handler: 'GET' },
+    { path: '/api/time', method: 'GET', importPath: '@/app/api/time/route', handler: 'GET' },
+    { path: '/api/time/report', method: 'GET', importPath: '@/app/api/time/report/route', handler: 'GET' },
     { path: '/api/presence', method: 'GET', importPath: '@/app/api/presence/route', handler: 'GET' },
     { path: '/api/sla', method: 'GET', importPath: '@/app/api/sla/route', handler: 'GET' },
     { path: '/api/kb', method: 'GET', importPath: '@/app/api/kb/route', handler: 'GET' },
@@ -114,6 +117,15 @@ describe('auth enforcement', () => {
       const req = unauthenticatedRequest('/api/webhooks/test', 'POST', { url: 'http://example.com' });
       const { POST } = await import('@/app/api/webhooks/test/route');
       const res = await POST(req);
+      expect(res.status).toBe(401);
+      const body = await res.json();
+      expect(body.error).toMatch(/authentication required/i);
+    });
+
+    it('POST /api/automations/[id]/test returns 401', async () => {
+      const req = unauthenticatedRequest('/api/automations/test-id/test', 'POST', { ticket: { id: 't1' } });
+      const { POST } = await import('@/app/api/automations/[id]/test/route');
+      const res = await POST(req, { params: Promise.resolve({ id: 'test-id' }) });
       expect(res.status).toBe(401);
       const body = await res.json();
       expect(body.error).toMatch(/authentication required/i);

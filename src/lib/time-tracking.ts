@@ -81,68 +81,6 @@ function ensureDefaults(): void {
     entries.push(...saved);
     return;
   }
-
-  // Fall back to demo defaults
-  const now = Date.now();
-  const demoEntries: Omit<TimeEntry, 'id'>[] = [
-    {
-      ticketId: 'tkt-101',
-      userId: 'user-1',
-      userName: 'Alice Chen',
-      startTime: new Date(now - 6 * 3600000).toISOString(),
-      endTime: new Date(now - 5.5 * 3600000).toISOString(),
-      durationMinutes: 30,
-      billable: true,
-      notes: 'Initial investigation',
-    },
-    {
-      ticketId: 'tkt-101',
-      userId: 'user-2',
-      userName: 'Bob Martinez',
-      startTime: new Date(now - 5 * 3600000).toISOString(),
-      endTime: new Date(now - 4.25 * 3600000).toISOString(),
-      durationMinutes: 45,
-      billable: true,
-      notes: 'Debugging and fix',
-    },
-    {
-      ticketId: 'tkt-102',
-      userId: 'user-1',
-      userName: 'Alice Chen',
-      startTime: new Date(now - 4 * 3600000).toISOString(),
-      endTime: new Date(now - 3.67 * 3600000).toISOString(),
-      durationMinutes: 20,
-      billable: false,
-      notes: 'Internal review',
-    },
-    {
-      ticketId: 'tkt-102',
-      userId: 'user-3',
-      userName: 'Charlie Park',
-      startTime: new Date(now - 3 * 3600000).toISOString(),
-      endTime: new Date(now - 2 * 3600000).toISOString(),
-      durationMinutes: 60,
-      billable: true,
-      notes: 'Customer communication and resolution',
-    },
-    {
-      ticketId: 'tkt-103',
-      userId: 'user-2',
-      userName: 'Bob Martinez',
-      startTime: new Date(now - 2 * 3600000).toISOString(),
-      endTime: new Date(now - 1.75 * 3600000).toISOString(),
-      durationMinutes: 15,
-      billable: true,
-      notes: 'Quick fix deployment',
-    },
-  ];
-
-  demoEntries.forEach((entry, i) => {
-    entries.push({
-      ...entry,
-      id: `time-${i + 1}`,
-    });
-  });
 }
 
 // ---- Timer API ----

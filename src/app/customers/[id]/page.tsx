@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import CrmPanel from "@/components/CrmPanel";
 import Page, { Empty } from "@/components/Page";
+import RelatedObjectsPanel from "@/components/RelatedObjectsPanel";
 import { ago, day } from "@/lib/ago";
 import { needsReply } from "@/lib/desk";
 import { customerRef, ticketsOf } from "@/lib/desk/customers";
 import { deskOfPage } from "@/lib/desk/page";
 import type { DeskRow } from "@/lib/desk/types";
+import { unfinishedOn } from "@/lib/features/unfinished";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +77,7 @@ export default async function CustomerPage({ params }: Props) {
           </p>
         </section>
       )}
+      {unfinishedOn() && customer.id && <><CrmPanel customerId={customer.id} customerEmail={customer.email ?? ""} /><RelatedObjectsPanel entityType="customer" entityId={customer.id} /></>}
     </Page>
   );
 }

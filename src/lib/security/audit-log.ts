@@ -86,46 +86,6 @@ function ensureDefaults(): void {
     store.push(...persisted);
     return;
   }
-
-  // Seed 15 demo entries
-  const now = Date.now();
-  const demoEntries: Omit<SecureAuditEntry, 'id' | 'sequence' | 'hash' | 'prevHash' | 'timestamp'>[] = [
-    { actor: { type: 'user', id: 'user-1', name: 'Alice Chen', ip: '192.168.1.10' }, action: 'auth.login', resource: { type: 'session', id: 'sess-101' }, outcome: 'success', details: { method: 'password', mfa: true } },
-    { actor: { type: 'user', id: 'user-2', name: 'Bob Martinez', ip: '192.168.1.22' }, action: 'auth.login', resource: { type: 'session', id: 'sess-102' }, outcome: 'success', details: { method: 'sso', provider: 'okta' } },
-    { actor: { type: 'user', id: 'user-3', name: 'Charlie Park', ip: '10.0.0.5' }, action: 'auth.login', resource: { type: 'session', id: 'sess-103' }, outcome: 'failure', details: { reason: 'invalid_password', attempts: 3 } },
-    { actor: { type: 'user', id: 'user-1', name: 'Alice Chen', ip: '192.168.1.10' }, action: 'data.access', resource: { type: 'ticket', id: 'tkt-501' }, outcome: 'success', details: { fields: ['subject', 'description', 'customer_email'] } },
-    { actor: { type: 'api', id: 'api-key-1', name: 'Zendesk Sync', ip: '203.0.113.50' }, action: 'data.export', resource: { type: 'tickets', id: 'batch-1' }, outcome: 'success', details: { count: 150, format: 'json' } },
-    { actor: { type: 'user', id: 'user-1', name: 'Alice Chen', ip: '192.168.1.10' }, action: 'config.change', resource: { type: 'settings', id: 'workspace' }, outcome: 'success', details: { setting: 'retention_days', from: 90, to: 365 } },
-    { actor: { type: 'user', id: 'user-4', name: 'Dana Kim', ip: '10.0.0.99' }, action: 'auth.login', resource: { type: 'session', id: 'sess-104' }, outcome: 'denied', details: { reason: 'account_locked', lockReason: 'too_many_failures' } },
-    { actor: { type: 'system', id: 'system', name: 'CLIaaS System', ip: '127.0.0.1' }, action: 'system.backup', resource: { type: 'database', id: 'primary' }, outcome: 'success', details: { sizeBytes: 52428800, duration: '12s' } },
-    { actor: { type: 'user', id: 'user-2', name: 'Bob Martinez', ip: '192.168.1.22' }, action: 'permission.change', resource: { type: 'user', id: 'user-5' }, outcome: 'success', details: { role: { from: 'agent', to: 'admin' } } },
-    { actor: { type: 'user', id: 'user-5', name: 'Eve Foster', ip: '10.0.0.42' }, action: 'auth.login', resource: { type: 'session', id: 'sess-105' }, outcome: 'denied', details: { reason: 'ip_blocked', blockedRange: '10.0.0.0/24' } },
-    { actor: { type: 'api', id: 'api-key-2', name: 'Slack Integration', ip: '34.192.10.1' }, action: 'webhook.receive', resource: { type: 'integration', id: 'slack-1' }, outcome: 'success', details: { event: 'message.posted', channel: '#support' } },
-    { actor: { type: 'user', id: 'user-1', name: 'Alice Chen', ip: '192.168.1.10' }, action: 'config.change', resource: { type: 'sla', id: 'sla-premium' }, outcome: 'success', details: { field: 'response_time', from: '4h', to: '2h' } },
-    { actor: { type: 'system', id: 'system', name: 'CLIaaS System', ip: '127.0.0.1' }, action: 'system.maintenance', resource: { type: 'index', id: 'search-rebuild' }, outcome: 'success', details: { documentsIndexed: 12500, duration: '45s' } },
-    { actor: { type: 'user', id: 'user-3', name: 'Charlie Park', ip: '10.0.0.5' }, action: 'auth.login', resource: { type: 'session', id: 'sess-106' }, outcome: 'success', details: { method: 'password', mfa: true, previousFailures: 3 } },
-    { actor: { type: 'user', id: 'user-2', name: 'Bob Martinez', ip: '192.168.1.22' }, action: 'data.delete', resource: { type: 'customer', id: 'cust-789' }, outcome: 'success', details: { reason: 'gdpr_erasure', recordsRemoved: 23 } },
-  ];
-
-  demoEntries.forEach((entry, i) => {
-    const prevHash = store.length > 0
-      ? store[store.length - 1].hash
-      : GENESIS_HASH;
-    const sequence = store.length + 1;
-    const timestamp = new Date(now - (demoEntries.length - i) * 3600000).toISOString();
-    const hash = computeHash(prevHash, sequence, timestamp, entry.action, entry.details);
-
-    store.push({
-      ...entry,
-      id: randomUUID(),
-      sequence,
-      timestamp,
-      hash,
-      prevHash,
-    });
-  });
-
-  persist();
 }
 
 function persist(): void {

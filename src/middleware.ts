@@ -5,6 +5,7 @@ import { getSecurityHeaders } from '@/lib/security/headers';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
 import { createLogger } from '@/lib/logger';
 import { getJwtSecret, COOKIE_NAME } from '@/lib/auth';
+import { unfinishedAt, unfinishedOn } from '@/lib/features/unfinished';
 import { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from '@/lib/desk/sample-id';
 
 const logger = createLogger('middleware');
@@ -34,6 +35,7 @@ const PUBLIC_PATHS = [
   '/api/portal',
   '/api/csat',
   '/api/docs',
+  '/help',
   '/api/chat/widget.js',
   '/api/scim/v2',
   // SMS/WhatsApp webhook (Twilio)
@@ -109,6 +111,28 @@ export async function middleware(request: NextRequest) {
   // Always allow static assets, but never with an identity somebody wrote into the request
   if (isStaticAsset(pathname)) {
     return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  // Parts that nobody can really use yet: in the code, but switched off (lib/features/unfinished.ts)
+  if (!unfinishedOn()) {
+    const part = unfinishedAt(pathname);
+    if (part) {
+      const response = pathname.startsWith('/api/')
+        ? NextResponse.json({ error: `${part.name}: not finished and switched off here. CLIAAS_UNFINISHED=1 switches it on.` }, { status: 404 })
+        : NextResponse.redirect(new URL(part.instead ?? '/settings', request.url));
+      applySecurityHeaders(response);
+      return response;
+    }
+  } else {
+    // Subdomain-based help center routing: help.cliaas.com → /help/[brandSlug]
+    const host = request.headers.get('host') ?? '';
+    const baseDomain = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? 'cliaas.com').replace(/^www\./, '');
+    if (host !== baseDomain && host !== `www.${baseDomain}` && host.endsWith(`.${baseDomain}`)
+      && !pathname.startsWith('/help/') && !pathname.startsWith('/api/')) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/help/${host.replace(`.${baseDomain}`, '')}${pathname}`;
+      return NextResponse.rewrite(url, { headers: requestHeaders });
+    }
   }
 
   // Generate/propagate request correlation ID

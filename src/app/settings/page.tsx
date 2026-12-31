@@ -6,6 +6,7 @@ import { mailStatus } from "@/lib/email/status";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
 import { listWebhooks } from "@/lib/webhooks";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
+import { UNFINISHED, unfinishedOn } from "@/lib/features/unfinished";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -64,6 +65,14 @@ export default async function SettingsPage() {
           </section>
         );
       })}
+      {unfinishedOn() ? (
+        <section>
+          <h2>Not finished</h2>
+          <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.filter((u) => u.pages.length).map((u) => <Link key={u.name} className="link" href={u.pages[0]}>{u.name}</Link>)}</p>
+        </section>
+      ) : (
+        <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off. CLIAAS_UNFINISHED=1 switches them on.</p>
+      )}
       {!accounts && <p className="hint mt-6 max-w-[60ch]">This desk is files on this machine. Accounts, a team and API keys come with a database (DATABASE_URL).</p>}
     </Page>
   );

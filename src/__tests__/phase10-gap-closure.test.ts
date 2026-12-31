@@ -79,6 +79,69 @@ describe('10.1: View store personal scoping', () => {
   });
 });
 
+// ── 10.1: ViewBuilder component export ───────────────────────
+
+describe('10.1: ViewBuilder component', () => {
+  it('exports a default function', async () => {
+    const mod = await import('@/components/ViewBuilder');
+    expect(mod.default).toBeDefined();
+    expect(typeof mod.default).toBe('function');
+  });
+});
+
+// ── 10.1: Views settings page module ────────────────────────
+
+describe('10.1: Views settings page', () => {
+  it('page module exports default component', async () => {
+    const mod = await import('@/app/settings/views/page');
+    expect(mod.default).toBeDefined();
+  });
+
+  it('_content module exports default component', async () => {
+    const mod = await import('@/app/settings/views/_content');
+    expect(mod.default).toBeDefined();
+  });
+});
+
+// ── 10.2: Holiday calendar UI ────────────────────────────────
+
+describe('10.2: Business hours content module', () => {
+  it('exports default component', async () => {
+    const mod = await import('@/app/business-hours/_content');
+    expect(mod.default).toBeDefined();
+  });
+});
+
+// ── 10.3: ChartRenderer smoke ────────────────────────────────
+
+describe('10.3: ChartRenderer exists and exports', () => {
+  it('ChartRenderer module exports default function', async () => {
+    const mod = await import('@/components/charts/ChartRenderer');
+    expect(mod.default).toBeDefined();
+    expect(typeof mod.default).toBe('function');
+  });
+
+  it('BarChart sub-component exports', async () => {
+    const mod = await import('@/components/charts/BarChart');
+    expect(mod.default).toBeDefined();
+  });
+
+  it('LineChart sub-component exports', async () => {
+    const mod = await import('@/components/charts/LineChart');
+    expect(mod.default).toBeDefined();
+  });
+
+  it('PieChart sub-component exports', async () => {
+    const mod = await import('@/components/charts/PieChart');
+    expect(mod.default).toBeDefined();
+  });
+
+  it('NumberCard sub-component exports', async () => {
+    const mod = await import('@/components/charts/NumberCard');
+    expect(mod.default).toBeDefined();
+  });
+});
+
 // ── 10.4: KB MCP tools ──────────────────────────────────────
 
 describe('10.4: KB MCP tools registry', () => {
@@ -93,6 +156,12 @@ describe('10.4: KB MCP tools registry', () => {
     expect(src).toContain("'kb_translate'");
     expect(src).toContain("'kb_feedback_summary'");
     expect(src).toContain("'kb_content_gaps'");
+  });
+
+  it('server.ts imports registerKBTools', async () => {
+    const { readFileSync } = await import('fs');
+    const src = readFileSync('cli/mcp/server.ts', 'utf8');
+    expect(src).toContain('registerKBTools');
   });
 });
 

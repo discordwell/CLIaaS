@@ -4,7 +4,8 @@
  * and it is the same for the web, the CLI, agents and incoming mail.
  */
 
-import { evaluateRule, type Rule, type TicketContext } from '../automation/engine';
+import { evaluateRule, type ExecutionResult, type Rule, type TicketContext } from '../automation/engine';
+import { unfinishedOn } from '../features/unfinished';
 import type { RuleAction } from '../automation/actions';
 import type { Desk } from './desk';
 import type { Actor, DeskRow, Priority, Status } from './types';
@@ -37,7 +38,7 @@ export function contextOf(ticket: DeskRow, event: RuleMoment, text: string, was:
 
 /** Runs the switched-on rules in their order; each one sees what those before it did. Says whether anything changed. */
 export async function runRules(desk: Desk, ref: string, event: RuleMoment, text: string, was?: Parameters<typeof contextOf>[3]): Promise<DeskRow | null> {
-  const rules = (await desk.store.rules()).filter((r) => r.enabled && runsHere(r));
+  const rules = [...await desk.store.rules(), ...await workflowRules(desk)].filter((r) => r.enabled && runsHere(r));
   if (!rules.length) return null;
   let ticket = (await desk.store.thread(ref))?.ticket;
   let changed: DeskRow | null = null;
@@ -55,8 +56,25 @@ export async function runRules(desk: Desk, ref: string, event: RuleMoment, text:
     }, actor);
     if (note?.trim()) await desk.act(before.id, { type: 'note', body: note }, actor);
     if (done.ok) changed = ticket = done.ticket;
+    void remember(rule, before.id, event, found, desk.options.workspaceId);
   }
   return changed;
+}
+
+/** Workflows are not finished (lib/features/unfinished.ts); where they are switched on, their steps run as rules. */
+async function workflowRules(desk: Desk): Promise<Rule[]> {
+  if (!unfinishedOn() || desk.sample) return [];
+  const [{ getActiveWorkflows }, { decomposeWorkflowToRules }] = await Promise.all([import('../workflow/store'), import('../workflow/decomposer')]);
+  return (await getActiveWorkflows(desk.options.workspaceId)).flatMap((w) => decomposeWorkflowToRules(w));
+}
+
+/** For those who ask about a rule and not about a ticket: `rule_get`, the audit report. */
+async function remember(rule: Rule, ticketId: string, event: string, found: ExecutionResult, workspaceId?: string): Promise<void> {
+  const { persistAuditEntry } = await import('../automation/audit-store');
+  await persistAuditEntry({
+    id: crypto.randomUUID(), ruleId: rule.id, ruleName: rule.name, ruleType: rule.type, ticketId, event, actions: found.changes, changes: found.changes,
+    matched: true, actionsExecuted: found.actionsExecuted, errors: found.errors, timestamp: new Date().toISOString(), dryRun: false, workspaceId,
+  }).catch(() => undefined);
 }
 
 async function personCalled(desk: Desk, name: unknown): Promise<Actor | null | undefined> {

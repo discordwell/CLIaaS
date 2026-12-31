@@ -219,6 +219,22 @@ describe('Phase 6: Sync health store', () => {
   });
 });
 
+// ── Phase 7: Canned Responses UI Gap ────────────────────────
+
+describe('Phase 7: cannedResponseId in ticket_reply MCP', () => {
+  it('actions.ts includes cannedResponseId parameter', async () => {
+    const fs = await import('fs');
+    const content = fs.readFileSync(
+      require('path').resolve(__dirname, '../../cli/mcp/tools/actions.ts'),
+      'utf8',
+    );
+    expect(content).toContain('cannedResponseId');
+    expect(content).toContain('resolveMergeVariables');
+    expect(content).toContain('getCannedResponse');
+    expect(content).toContain('incrementCannedUsage');
+  });
+});
+
 describe('Phase 9: Mention and notification infrastructure', () => {
   it('mentions table exists in schema', async () => {
     const fs = await import('fs');
@@ -524,4 +540,23 @@ describe('Phase 5: Router-WFM integration', () => {
     expect(content).toContain('wfmExcludedUserIds');
     expect(content).toContain('off_shift');
   });
+});
+
+// ── Phase 0.7: UI Components ───────────────────────────────
+
+describe('Phase 0.7: UI components', () => {
+  it('RoleBadge renders', async () => {
+    const { RoleBadge } = await import('@/components/RoleBadge');
+    expect(RoleBadge).toBeDefined();
+  });
+
+  it('PermissionGate exports', async () => {
+    const { PermissionGate, PermissionProvider, usePermission } = await import(
+      '@/components/PermissionGate'
+    );
+    expect(PermissionGate).toBeDefined();
+    expect(PermissionProvider).toBeDefined();
+    expect(usePermission).toBeDefined();
+  });
+
 });

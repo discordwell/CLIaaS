@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getScheduledActivity, countScheduledAgents, detectConflicts } from '../schedules';
+import { getScheduledActivity, countScheduledAgents, createSchedule, detectConflicts } from '../schedules';
 import type { AgentSchedule, ShiftBlock } from '../types';
 
 function makeSchedule(overrides?: Partial<AgentSchedule>): AgentSchedule {
@@ -91,7 +91,8 @@ describe('detectConflicts', () => {
   });
 
   it('detects shift overlap with existing schedule', () => {
-    // user-1 already has a schedule from the store (demo data: Mon-Fri 09:00-17:00)
+    const { id: _id, createdAt: _created, updatedAt: _updated, ...monday } = makeSchedule();
+    createSchedule(monday);
     const shifts: ShiftBlock[] = [
       { dayOfWeek: 1, startTime: '08:00', endTime: '10:00', activity: 'work' },
     ];
@@ -101,7 +102,7 @@ describe('detectConflicts', () => {
   });
 
   it('detects no overlap when shifts are on different days', () => {
-    // user-1 demo data is Mon-Fri; Saturday shift should not conflict
+    // user-1 works on Monday; a shift on Saturday is no conflict
     const shifts: ShiftBlock[] = [
       { dayOfWeek: 6, startTime: '09:00', endTime: '17:00', activity: 'work' },
     ];

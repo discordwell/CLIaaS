@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { unfinishedAt, unfinishedOn } from '@/lib/features/unfinished';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export async function GET() {
       title: 'CLIaaS API',
       version: '1.0.0',
       description:
-        'CLI-as-a-Service helpdesk platform API. Supports tickets, automation rules, analytics, SLA policies, AI routing, webhooks, plugins, live chat, and customer portal.',
+        'A helpdesk in which people and software agents answer customers together. /api/desk is what the web app itself works with.',
     },
     servers: [
       { url: 'https://cliaas.com', description: 'Production' },
@@ -576,9 +577,9 @@ export async function GET() {
           bearerFormat: 'JWT',
         },
         apiKey: {
-          type: 'apiKey',
-          in: 'header',
-          name: 'X-API-Key',
+          type: 'http',
+          scheme: 'bearer',
+          description: 'A key from Settings > API keys, as `Authorization: Bearer cliaas_…`',
         },
       },
     },
@@ -600,5 +601,8 @@ export async function GET() {
     ],
   };
 
-  return NextResponse.json(spec);
+  // Only what answers here.
+  const paths = Object.fromEntries(Object.entries(spec.paths).filter(([path]) => unfinishedOn() || !unfinishedAt(path)));
+  const used = new Set(Object.values(paths).flatMap((methods) => Object.values(methods as Record<string, { tags?: string[] }>).flatMap((m) => m.tags ?? [])));
+  return NextResponse.json({ ...spec, paths, tags: spec.tags.filter((t) => used.has(t.name)) });
 }

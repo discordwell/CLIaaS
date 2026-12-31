@@ -506,11 +506,6 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
   // ============================================================
 
   describe('Tour Store (JSONL mode)', () => {
-    it('getTours returns demo tours', async () => {
-      const { getTours } = await import('../lib/tours/tour-store');
-      const tours = await getTours();
-      expect(tours.length).toBeGreaterThanOrEqual(1);
-    });
 
     it('createTour creates a new tour', async () => {
       const { createTour, getTour } = await import('../lib/tours/tour-store');
@@ -608,11 +603,6 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
   // ============================================================
 
   describe('Message Store (JSONL mode)', () => {
-    it('getMessages returns demo messages', async () => {
-      const { getMessages } = await import('../lib/messages/message-store');
-      const messages = await getMessages();
-      expect(messages.length).toBeGreaterThanOrEqual(1);
-    });
 
     it('createMessage creates a new message', async () => {
       const { createMessage, getMessage } = await import('../lib/messages/message-store');

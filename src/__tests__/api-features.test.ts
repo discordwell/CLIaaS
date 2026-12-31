@@ -641,6 +641,88 @@ describe('Comprehensive API Feature Tests', () => {
   });
 
   // ═══════════════════════════════════════════════════════════════════
+  // 7. Automation Rules (8 tests)
+  // ═══════════════════════════════════════════════════════════════════
+
+  describe('7. Automation Rules', () => {
+    describe('GET /api/automations', () => {
+      it('returns 200 with rules array', async () => {
+        const { GET } = await import('@/app/api/automations/route');
+        const res = await GET(getReq('/api/automations'));
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(Array.isArray(body.rules)).toBe(true);
+      });
+    });
+
+    describe('POST /api/automations', () => {
+      it('returns 400 when name is missing', async () => {
+        const { POST } = await import('@/app/api/automations/route');
+        const res = await POST(jsonReq('/api/automations', { type: 'trigger' }));
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatch(/name/i);
+      });
+
+      it('returns 400 when type is missing', async () => {
+        const { POST } = await import('@/app/api/automations/route');
+        const res = await POST(jsonReq('/api/automations', { name: 'My Rule' }));
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatch(/type/i);
+      });
+
+      it('creates rule with valid name and type', async () => {
+        const { POST } = await import('@/app/api/automations/route');
+        const res = await POST(
+          jsonReq('/api/automations', { name: 'Test Rule', type: 'trigger' }),
+        );
+        expect(res.status).toBe(201);
+        const body = await res.json();
+        expect(body.rule).toBeDefined();
+        expect(body.rule.name).toBe('Test Rule');
+        expect(body.rule.type).toBe('trigger');
+        expect(body.rule.id).toBeDefined();
+      });
+    });
+
+    describe('POST /api/automations/[id]/test', () => {
+      it('returns 404 for nonexistent rule', async () => {
+        const { POST } = await import('@/app/api/automations/[id]/test/route');
+        const res = await POST(
+          jsonReq('/api/automations/nonexistent/test', { ticket: { id: 'tk-1' } }),
+          { params: Promise.resolve({ id: 'nonexistent' }) },
+        );
+        expect(res.status).toBe(404);
+      });
+
+      it('returns 400 when ticket is missing from body', async () => {
+        // Create a rule first
+        const { POST: createPost } = await import('@/app/api/automations/route');
+        const createRes = await createPost(
+          jsonReq('/api/automations', { name: 'TestRule', type: 'trigger' }),
+        );
+        const { rule } = await createRes.json();
+
+        const { POST } = await import('@/app/api/automations/[id]/test/route');
+        const res = await POST(jsonReq(`/api/automations/${rule.id}/test`, {}), {
+          params: Promise.resolve({ id: rule.id }),
+        });
+        expect(res.status).toBe(400);
+      });
+    });
+
+    describe('GET /api/automations/history', () => {
+      it('returns execution history', async () => {
+        const { GET } = await import('@/app/api/automations/history/route');
+        const res = await GET(getReq('/api/automations/history'));
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(Array.isArray(body.entries)).toBe(true);
+        expect(typeof body.total).toBe('number');
+      });
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════
   // 8. Connector Operations (6 tests)
   // ═══════════════════════════════════════════════════════════════════
 
@@ -1971,6 +2053,12 @@ describe('Comprehensive API Feature Tests', () => {
       it('GET /api/analytics returns 401 without auth headers', async () => {
         const { GET } = await import('@/app/api/analytics/route');
         const res = await GET(getReq('/api/analytics'));
+        expect(res.status).toBe(401);
+      });
+
+      it('GET /api/automations returns 401 without auth headers', async () => {
+        const { GET } = await import('@/app/api/automations/route');
+        const res = await GET(getReq('/api/automations'));
         expect(res.status).toBe(401);
       });
     });

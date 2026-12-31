@@ -353,6 +353,16 @@ describe('Workspace isolation: Route-level code pattern verification', () => {
     expect(src).toContain('workspaceId: auth.user.workspaceId');
   });
 
+  it('security/audit/route.ts includes workspaceId in filters', () => {
+    const src = readRouteSource('security/audit/route.ts');
+    expect(src).toContain('workspaceId: auth.user.workspaceId');
+  });
+
+  it('security/audit/export/route.ts includes workspaceId in filters', () => {
+    const src = readRouteSource('security/audit/export/route.ts');
+    expect(src).toContain('workspaceId: auth.user.workspaceId');
+  });
+
   it('brands/route.ts passes workspaceId to listBrands and createBrand', () => {
     const src = readRouteSource('brands/route.ts');
     expect(src).toContain('listBrands(auth.user.workspaceId)');
@@ -378,6 +388,53 @@ describe('Workspace isolation: Route-level code pattern verification', () => {
   it('webhooks/[id]/logs/route.ts scopes by workspace', () => {
     const src = readRouteSource('webhooks/[id]/logs/route.ts');
     expect(src).toContain('auth.user.workspaceId');
+  });
+
+  it('workflows/route.ts passes workspaceId to getWorkflows and upsertWorkflow', () => {
+    const src = readRouteSource('workflows/route.ts');
+    expect(src).toContain('getWorkflows(auth.user.workspaceId)');
+    expect(src).toContain('upsertWorkflow(workflow, auth.user.workspaceId)');
+  });
+
+  it('workflows/[id]/route.ts scopes all operations by workspace', () => {
+    const src = readRouteSource('workflows/[id]/route.ts');
+    expect(src).toContain('getWorkflow(id, auth.user.workspaceId)');
+    expect(src).toContain('upsertWorkflow(updated, auth.user.workspaceId)');
+    expect(src).toContain('deleteWorkflow(id, auth.user.workspaceId)');
+  });
+
+  it('workflows/[id]/export/route.ts scopes by workspace', () => {
+    const src = readRouteSource('workflows/[id]/export/route.ts');
+    expect(src).toContain('getWorkflow(id, auth.user.workspaceId)');
+  });
+
+  it('workflows/[id]/optimize/route.ts scopes by workspace', () => {
+    const src = readRouteSource('workflows/[id]/optimize/route.ts');
+    expect(src).toContain('getWorkflow(id, auth.user.workspaceId)');
+    expect(src).toContain('upsertWorkflow(optimized, auth.user.workspaceId)');
+  });
+
+  it('automations/route.ts scopes rules by workspace', () => {
+    const src = readRouteSource('automations/route.ts');
+    expect(src).toContain('getAutomationRules(auth.user.workspaceId)');
+    expect(src).toContain('workspaceId: auth.user.workspaceId');
+  });
+
+  it('automations/[id]/route.ts scopes all operations by workspace', () => {
+    const src = readRouteSource('automations/[id]/route.ts');
+    expect(src).toContain('getAutomationRules(auth.user.workspaceId)');
+    expect(src).toContain('updateAutomationRule(id, parsed.data, auth.user.workspaceId)');
+    expect(src).toContain('removeAutomationRule(id, auth.user.workspaceId)');
+  });
+
+  it('automations/history/route.ts scopes audit log by workspace', () => {
+    const src = readRouteSource('automations/history/route.ts');
+    expect(src).toContain('getAuditLog(auth.user.workspaceId)');
+  });
+
+  it('automations/[id]/test/route.ts scopes rule lookup by workspace', () => {
+    const src = readRouteSource('automations/[id]/test/route.ts');
+    expect(src).toContain('authResult.user.workspaceId');
   });
 
   it('channels/sms/route.ts scopes conversations by workspace', () => {
