@@ -57,7 +57,7 @@ const known = new Map<string, { name: string; active: boolean; until: number }>(
 /** After somebody has changed their name. */
 export const forgetName = (userId: string): void => void known.delete(userId);
 
-async function nameOf(user: AuthUser): Promise<string> {
+export async function nameOf(user: AuthUser): Promise<string> {
   let person = known.get(user.id);
   if (!person || person.until < Date.now()) {
     const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);

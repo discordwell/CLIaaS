@@ -298,6 +298,8 @@ export class Builder {
         if (!again && !m.opening) this.report.add('empty_message', m.where);
         return;
       }
+      // Somebody sent only a file: its name is what there is to read.
+      body = attachments.map((a) => `[${a.name}]`).join('\n');
     } else if (/^\s*=\s*[A-Za-z][\w.]*\s*\(/.test(body)) {
       this.report.add('formula', body);
     }
