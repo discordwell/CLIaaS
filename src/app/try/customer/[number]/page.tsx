@@ -20,15 +20,18 @@ const Text = ({ body }: { body: string }) => body.split(/\n{2,}/).map((paragraph
   </p>
 ));
 
+/** An agent was asked with the message and takes it in hand in a moment. */
+const isNew = (at: string): boolean => Date.now() - Date.parse(at) < 5_000;
+
 /** What goes on behind the counter while the customer waits. The customer does not see this line. */
-function Waiting({ ticket }: { ticket: DeskRow }) {
+function Waiting({ ticket, justNow }: { ticket: DeskRow; justNow: boolean }) {
   const onDesk = (text: string) => <Link href={`/tickets/${ticket.number}`} className="font-medium underline underline-offset-4">{text}</Link>;
   return (
     <p aria-live="polite" className="my-8 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-l-2 border-[#2f4bff] py-1 pl-4">
       {ticket.claim ? <span className="text-[#2f4bff]">{ticket.claim.actor.name} is reading it.</span>
         : ticket.proposal ? <><span><span className="text-[#2f4bff]">{ticket.proposal.actor.name}</span> has written an answer. It waits for your approval.</span>{onDesk("Read it on the desk")}</>
           : ticket.handoff ? <><span><span className="text-[#2f4bff]">{ticket.handoff.actor.name}</span> handed this over. A person has to answer.</span>{onDesk("See why")}</>
-            : <><span>Nobody has answered yet.</span><AskAgent number={ticket.number} />{onDesk("Answer it yourself")}</>}
+            : justNow ? <span>It has arrived.</span> : <><span>Nobody has answered yet.</span><AskAgent number={ticket.number} />{onDesk("Answer it yourself")}</>}
     </p>
   );
 }
@@ -59,7 +62,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ numbe
           </li>
         ))}
       </ol>
-      {ticket.lastFrom === "customer" && ticket.status !== "solved" && <Waiting ticket={ticket} />}
+      {ticket.lastFrom === "customer" && ticket.status !== "solved" && <Waiting ticket={ticket} justNow={isNew(ticket.lastAt)} />}
       <WriteBack number={ticket.number} name={self ? "the customer" : name.split(" ")[0]} />
     </CustomerFrame>
   );

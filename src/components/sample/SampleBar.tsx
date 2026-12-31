@@ -136,7 +136,7 @@ function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string
       return (
         <>
           {open === first
-            ? say("Claude has written an answer. Read it and approve it.")
+            ? say("Read Claude's answer and approve it.")
             : <>{say("Claude has written an answer.")}<Link href={`/tickets/${first}`} className={main}>Open #{first}</Link></>}
           {later}
         </>
