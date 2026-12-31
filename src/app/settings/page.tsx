@@ -68,7 +68,7 @@ export default async function SettingsPage() {
       {unfinishedOn() ? (
         <section>
           <h2>Not finished</h2>
-          <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.filter((u) => u.pages.length).map((u) => <Link key={u.name} className="link" href={u.pages[0]}>{u.name}</Link>)}</p>
+          <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.filter((u) => u.pages.length).map((u) => <Link key={u.name} className="link" href={u.open ?? u.pages[0]}>{u.name}</Link>)}</p>
         </section>
       ) : (
         <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off. CLIAAS_UNFINISHED=1 switches them on.</p>
