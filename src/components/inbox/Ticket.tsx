@@ -70,7 +70,7 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
     seen.current = { loaded: !!thread, messages, draft: draft?.id ?? "", height: el.clientHeight, top: el.scrollTop, stay: isAtEnd(el) || before.stay };
   }, [thread, draft, m.mode, m.unfolded, m.narrow]);
 
-  const about = draft && thread ? <Draft m={m} thread={thread} draft={draft} row={row} writing={writing} />
+  const about = draft && thread ? <Draft m={m} thread={thread} draft={draft} row={row} writing={writing} then={m.narrow && <Then m={m} draft={draft} />} />
     : handoff ? <Handoff m={m} row={row} handoff={handoff} writing={writing} /> : null;
   return (
     <section className={`tick${draft ? " wide" : ""}`} aria-label={`Ticket ${row.number}`}>
@@ -139,7 +139,7 @@ function Paper({ children, beside, prop, phone }: { children: React.ReactNode; b
 }
 
 /** Black on purpose: the one thing on the screen that waits for a decision. While somebody writes, only the reasons stay. */
-function Draft({ m, thread, draft, row, writing }: { m: InboxModel; thread: DeskThread; draft: Proposal; row: DeskRow; writing?: boolean }) {
+function Draft({ m, thread, draft, row, writing, then }: { m: InboxModel; thread: DeskThread; draft: Proposal; row: DeskRow; writing?: boolean; then?: React.ReactNode }) {
   const later = thread.messages.findLast((x) => x.from.kind === "customer" && x.at > draft.at);
   return (
     <Paper prop={!writing} phone={m.narrow} beside={
@@ -154,7 +154,7 @@ function Draft({ m, thread, draft, row, writing }: { m: InboxModel; thread: Desk
           <div className="ph"><time>{time(draft.at)}</time><h2><span>{draft.actor.name}</span> wants to send this</h2><span className="m way">{sendsTo(thread.sends)}</span><Sure confidence={draft.confidence} /></div>
           {later && <p className="doubt">{firstName(row.requester.name)} wrote again after this draft.</p>}
           <div className="draft"><Body text={draft.body} /></div>
-          {m.narrow && <Then m={m} draft={draft} />}
+          {then}
         </>
       )}
     </Paper>
@@ -274,8 +274,7 @@ function Several({ m }: { m: InboxModel }) {
           return (
             <article key={id} className="one">
               <div className="e"><time>#{row.number}</time><div><h3>{row.requester.name} <small>{row.subject}</small></h3><Body text={asked?.body ?? row.snippet} /></div></div>
-              {thread && draft && <Draft m={m} thread={thread} draft={draft} row={row} />}
-              {draft && ticksOf(draft.edits).length > 0 && <div className="then prop given">{ticksOf(draft.edits).map((t) => <span key={t.key}>{t.label}</span>)}</div>}
+              {thread && draft && <Draft m={m} thread={thread} draft={draft} row={row} then={<div className="then given">{ticksOf(draft.edits).map((t) => <span key={t.key}>{t.label}</span>)}</div>} />}
             </article>
           );
         })}

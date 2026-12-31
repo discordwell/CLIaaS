@@ -189,13 +189,13 @@
   /* Beside the draft when there is room for it, otherwise below. */
   .whys .ph h2, .text .ph .sure { display: none; }
   .whys .ph { padding-top: 0; }
-  .whys:has(li) { padding-top: 10px; background: linear-gradient(var(--line), var(--line)) var(--gut) 0 / 100% 1px no-repeat; }
+  .whys:has(li) { padding-top: 6px; border-top: 1px solid var(--line); }
   .text .way { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @container tick (min-width: 660px) {
     .wide .mat, .one .mat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); }
     .mat .text { padding-bottom: 8px; }
     .wide .text, .one .text { border-right: 1px solid var(--line); }
-    .mat .whys { --gut: 34px; position: sticky; top: 0; align-self: start; background: none; padding-top: 0; }
+    .mat .whys { --gut: 34px; position: sticky; top: 0; align-self: start; border: 0; padding-top: 0; }
     .whys .ph { padding: 14px var(--pad) 0 16px; }
     .whys .ph h2 { display: block; }
     .whys .doubt { margin-left: 16px; }
@@ -215,7 +215,7 @@
   .then label .m::before { content: "[ ]"; color: var(--dim); }
   .then input:checked + .m::before { content: "[x]"; color: var(--go); }
   .then input:focus-visible + .m { outline: 1px solid var(--ink); }
-  .then.given { padding: 0 var(--pad) 12px var(--gut); color: var(--dim); font-size: 12px; }
+  .then.given { padding: 0 var(--pad) 4px var(--gut); color: var(--dim); font-size: 12px; }
   .way { color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .act { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 11px var(--pad) 11px var(--gut); background: var(--paper); color: var(--text); }
   .act .then { margin-left: auto; padding-left: 8px; }
