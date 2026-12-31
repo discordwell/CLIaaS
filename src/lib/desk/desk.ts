@@ -13,15 +13,6 @@ export interface DeskOptions extends Way {
   announce?: boolean;
 }
 
-/** Order in which open tickets should be answered: urgent first, then who waits longest. */
-const URGENCY: Record<DeskRow['priority'], number> = { urgent: 0, high: 1, normal: 2, low: 3 };
-
-export const needsReply = (t: DeskRow): boolean => t.status === 'open' && t.lastFrom !== 'us';
-
-export function byUrgency(a: DeskRow, b: DeskRow): number {
-  return URGENCY[a.priority] - URGENCY[b.priority] || (a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : 0);
-}
-
 export class Desk {
   constructor(readonly store: DeskStore, readonly options: DeskOptions) {}
 
