@@ -69,13 +69,23 @@ async function nameOf(user: AuthUser): Promise<string> {
   return person.name;
 }
 
+/** The agent a program says it is. The session keeps two agents of the same name apart: they must not share a claim. */
+function agentIn(headers: Headers): Actor | null {
+  const sent = headers.get('x-cliaas-agent');
+  if (!sent) return null;
+  let name = sent;
+  try { name = decodeURIComponent(sent); } catch { /* sent as it is */ }
+  const session = headers.get('x-cliaas-session')?.slice(0, 40);
+  return { kind: 'agent', name: name.slice(0, 60), ...(session ? { id: session } : {}) };
+}
+
 /** For a web request whose user is known already. Calls with an API key are software: an agent, never a person. */
 export async function deskFor(user: AuthUser, headers: Headers): Promise<Desk> {
   const sample = headers.get(SAMPLE_HEADER);
   if (isSampleId(sample)) return new Desk(openSample(sample), { me: { kind: 'person', name: 'You' }, sample: true });
-  if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: localPerson(), sample: false, announce: true });
+  if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: agentIn(headers) ?? localPerson(), sample: false, announce: true });
   const me: Actor = user.authType === 'api-key'
-    ? { kind: 'agent', name: headers.get('x-cliaas-agent')?.slice(0, 60) || user.name || 'Agent' }
+    ? agentIn(headers) ?? { kind: 'agent', name: user.name || 'Agent' }
     : { kind: 'person', id: user.id, name: await nameOf(user) };
   return new Desk(await databaseStore(user.workspaceId), { me, sample: false, workspaceId: user.workspaceId, announce: true });
 }

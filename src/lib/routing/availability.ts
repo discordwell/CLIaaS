@@ -30,6 +30,7 @@ class AvailabilityTracker {
     // Auto-offline cleanup every 5 min
     if (typeof setInterval !== 'undefined') {
       this.cleanupInterval = setInterval(() => this.cleanup(), 5 * 60 * 1000);
+      this.cleanupInterval.unref?.(); // must not keep the CLI running
     }
   }
 

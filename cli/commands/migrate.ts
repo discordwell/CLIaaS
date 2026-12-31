@@ -16,7 +16,7 @@ import { helpcrunchCreateChat, helpcrunchPostMessage, helpcrunchFetch } from '..
 import type { HelpcrunchAuth } from '../connectors/helpcrunch.js';
 import { kayakoCreateCase, kayakoPostReply, kayakoPostNote } from '../connectors/kayako.js';
 import type { KayakoAuth } from '../connectors/kayako.js';
-import { intercomCreateConversation, intercomReplyToConversation, intercomAddNote, intercomFetch, intercomDeleteConversation, intercomDeleteContact } from '../connectors/intercom.js';
+import { intercomCreateConversation, intercomReplyToConversation, intercomAddNote, intercomFetch, intercomDeleteConversation } from '../connectors/intercom.js';
 import type { IntercomAuth } from '../connectors/intercom.js';
 import { helpscoutCreateConversation, helpscoutReply, helpscoutAddNote } from '../connectors/helpscout.js';
 import type { HelpScoutAuth } from '../connectors/helpscout.js';
@@ -480,8 +480,8 @@ export function registerMigrateCommand(program: Command): void {
 
       // Load source data
       const loadSpinner = ora('Loading source data...').start();
-      const tickets = loadTickets(opts.from);
-      const allMessages = loadMessages(opts.from);
+      const tickets = await loadTickets(opts.from);
+      const allMessages = await loadMessages(opts.from);
       const customers = loadCustomers(opts.from);
       loadSpinner.succeed(`Loaded ${tickets.length} tickets, ${allMessages.length} messages, ${customers.length} customers`);
 

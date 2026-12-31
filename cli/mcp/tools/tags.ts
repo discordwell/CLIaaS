@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket } from '../util.js';
+import { textResult, errorResult } from '../util.js';
+import { openHere } from '../../desk.js';
 import { scopeGuard } from './scopes.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 
@@ -13,7 +14,11 @@ export function registerTagTools(server: McpServer): void {
       try {
         const { tryDb, getDefaultWorkspaceId } = await import('@/lib/store-helpers.js');
         const conn = await tryDb();
-        if (!conn) return textResult({ tags: [], message: 'DB not available' });
+        if (!conn) {
+          const count = new Map<string, number>();
+          for (const t of await (await openHere()).rows()) for (const tag of t.tags) count.set(tag, (count.get(tag) ?? 0) + 1);
+          return textResult({ count: count.size, tags: [...count].sort((a, b) => b[1] - a[1]).map(([name, usageCount]) => ({ name, usageCount })) });
+        }
 
         const wsId = await getDefaultWorkspaceId(conn.db, conn.schema);
         const { eq, sql } = await import('drizzle-orm');
@@ -72,84 +77,6 @@ export function registerTagTools(server: McpServer): void {
           });
 
           return row ? { created: true, tag: row } : { created: false, message: 'Tag already exists' };
-        },
-      });
-
-      if (result.needsConfirmation) return result.result;
-      return textResult(await result.value);
-    },
-  );
-
-  server.tool(
-    'tag_add',
-    'Add tags to a ticket (requires confirm=true)',
-    {
-      ticketId: z.string().describe('Ticket ID'),
-      tags: z.array(z.string()).describe('Tag names to add'),
-      confirm: z.boolean().optional(),
-      dir: z.string().optional(),
-    },
-    async ({ ticketId, tags, confirm, dir }) => {
-      const guard = scopeGuard('tag_add');
-      if (guard) return guard;
-
-      const tickets = await safeLoadTickets(dir);
-      const ticket = findTicket(tickets, ticketId);
-      if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
-
-      const result = withConfirmation(confirm, {
-        description: `Add tags [${tags.join(', ')}] to ticket ${ticket.id}`,
-        preview: { ticketId: ticket.id, subject: ticket.subject, tags },
-        execute: async () => {
-          const { getDataProvider } = await import('@/lib/data-provider/index.js');
-          const provider = await getDataProvider(dir);
-          await provider.updateTicket(ticket.id, { addTags: tags });
-
-          recordMCPAction({
-            tool: 'tag_add', action: 'add',
-            params: { ticketId: ticket.id, tags },
-            timestamp: new Date().toISOString(), result: 'success',
-          });
-          return { added: true, ticketId: ticket.id, tags };
-        },
-      });
-
-      if (result.needsConfirmation) return result.result;
-      return textResult(await result.value);
-    },
-  );
-
-  server.tool(
-    'tag_remove',
-    'Remove tags from a ticket (requires confirm=true)',
-    {
-      ticketId: z.string().describe('Ticket ID'),
-      tags: z.array(z.string()).describe('Tag names to remove'),
-      confirm: z.boolean().optional(),
-      dir: z.string().optional(),
-    },
-    async ({ ticketId, tags, confirm, dir }) => {
-      const guard = scopeGuard('tag_remove');
-      if (guard) return guard;
-
-      const tickets = await safeLoadTickets(dir);
-      const ticket = findTicket(tickets, ticketId);
-      if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
-
-      const result = withConfirmation(confirm, {
-        description: `Remove tags [${tags.join(', ')}] from ticket ${ticket.id}`,
-        preview: { ticketId: ticket.id, subject: ticket.subject, tags },
-        execute: async () => {
-          const { getDataProvider } = await import('@/lib/data-provider/index.js');
-          const provider = await getDataProvider(dir);
-          await provider.updateTicket(ticket.id, { removeTags: tags });
-
-          recordMCPAction({
-            tool: 'tag_remove', action: 'remove',
-            params: { ticketId: ticket.id, tags },
-            timestamp: new Date().toISOString(), result: 'success',
-          });
-          return { removed: true, ticketId: ticket.id, tags };
         },
       });
 

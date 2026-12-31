@@ -9,8 +9,8 @@
 | Surface | What you get |
 |---------|--------------|
 | **Web app** | Full helpdesk UI — ticket inbox, customers, knowledge base, analytics, automation, WFM, QA, compliance, billing (90+ pages, 380+ API routes) |
-| **CLI** (`cliaas`) | 50+ command groups: tickets, triage, drafting, migrations, sync, RAG, sandbox, reports, compliance |
-| **MCP server** | 200+ tools, 6 resources, 4 workflow prompts over stdio — point any MCP client at your helpdesk |
+| **CLI** (`cliaas`) | The desk in a terminal: inbox, answer, approve drafts one key at a time, watch who does what |
+| **MCP server** | 15 tools with which Claude Code clears the queue while people approve; more on request |
 
 ## Feature Highlights
 
@@ -51,13 +51,59 @@ With a database (Docker):
 pnpm db:setup       # compose up Postgres+Redis, migrate, seed
 ```
 
-CLI and MCP server:
+## CLI and MCP
+
+Try it with a made-up company, no database and no key needed:
 
 ```bash
-pnpm cliaas -- --help          # run the CLI
-pnpm cliaas -- mcp install     # register the MCP server with Claude Code
-pnpm mcp:dev                   # run the MCP server directly (stdio)
+pnpm cliaas demo       # 46 tickets, in ~/.cliaas/data
+pnpm cliaas            # the desk at a glance
+pnpm cliaas approve    # draft after draft: a approve, e edit, r reject, s skip, q quit
+pnpm cliaas --help     # every command
 ```
+
+For the plain command `cliaas` in every folder:
+
+```bash
+pnpm build:cli
+npm install -g ./packages/cliaas
+```
+
+Every day:
+
+```bash
+cliaas inbox                          # what needs somebody
+cliaas show 1023                      # one ticket, whole conversation
+cliaas reply 1024 "It is under Company details."
+cliaas assign 1010 priya
+cliaas tag 1042 billing
+cliaas solve 1027
+cliaas watch                          # live: who does what
+```
+
+`--json` gives every one of these answers as data.
+
+### Claude Code clears the queue
+
+```bash
+mkdir support && cd support
+cliaas init      # writes .mcp.json, the command /clear-queue, and house rules into CLAUDE.md
+claude           # allow the server "cliaas", then type /clear-queue
+```
+
+Claude Code takes one ticket after the other and writes drafts, with its reasons and the article it used. You see it live in the web inbox or with `cliaas watch`, and approve there or with `cliaas approve` in a second terminal. Nothing reaches a customer before that, unless you say so: `cliaas policy send 0.9` lets it send what it is at least 90 % sure of.
+
+Several sessions can work at once, no ticket is given out twice. [AGENTS.md](AGENTS.md) lists the tools.
+
+### A desk on a server
+
+```bash
+export CLIAAS_API_URL=https://cliaas.com
+export CLIAAS_API_KEY=cliaas_...
+cliaas
+```
+
+`cliaas init` with these set writes the address into `.mcp.json`; the key stays in your environment. A key counts as an agent: what it writes waits for approval in the web inbox.
 
 ## Quality Checks
 
@@ -75,14 +121,14 @@ src/app/        Next.js pages + API routes
 src/lib/        Business logic (shared by web, CLI, and MCP)
 src/db/         Drizzle schema + SQL migrations
 cli/            CLI commands, connectors, LLM providers, RAG, sync engine
-cli/mcp/        MCP server (tools, resources, prompts)
+cli/mcp/        MCP server
 sdk/            Embeddable mobile/web SDK (@cliaas/sdk)
 WIZARD/         BYOC guided-setup harness
 deploy/         systemd + nginx configs
 docs/           Additional documentation
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design and [AGENTS.md](AGENTS.md) for the MCP tool catalog and agent workflow recipes.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design and [AGENTS.md](AGENTS.md) for the tools an agent has.
 
 ## Deploy To VPS (`cliaas.com`)
 

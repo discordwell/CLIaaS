@@ -9,6 +9,10 @@
  */
 
 import chalk from 'chalk';
+import ora, { type Ora } from 'ora';
+
+// chalk looks only at the terminal, not at https://no-color.org
+if (process.env.NO_COLOR && !process.env.FORCE_COLOR) chalk.level = 0;
 
 let _jsonMode = false;
 
@@ -65,28 +69,5 @@ export function outputError(msg: string): void {
   }
 }
 
-/**
- * Create a spinner-like wrapper. In JSON mode, returns a no-op object.
- * In normal mode, returns a real ora spinner.
- */
-export function createSpinner(text: string): {
-  start(): { succeed(msg?: string): void; fail(msg?: string): void; stop(): void };
-  succeed(msg?: string): void;
-  fail(msg?: string): void;
-  stop(): void;
-} {
-  if (_jsonMode) {
-    const noop = {
-      start() { return noop; },
-      succeed() {},
-      fail() {},
-      stop() {},
-    };
-    return noop;
-  }
-
-  // Lazy import ora to avoid loading it in JSON mode
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const ora = require('ora');
-  return ora(text);
-}
+/** A spinner that keeps out of the way in JSON mode. */
+export const createSpinner = (text: string): Ora => ora({ text, isSilent: _jsonMode });

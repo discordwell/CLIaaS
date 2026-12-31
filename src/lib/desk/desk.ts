@@ -35,6 +35,10 @@ export class Desk {
     return thread && { ...thread, sends: await route(thread.ticket, this.options) };
   }
 
+  search(query: string): Promise<DeskRow[]> {
+    return this.store.search(query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8));
+  }
+
   articles(): Promise<Article[]> {
     return this.store.articles();
   }

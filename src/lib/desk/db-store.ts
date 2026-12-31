@@ -152,6 +152,17 @@ export class DbStore implements DeskStore {
     return this.select(this.db);
   }
 
+  async search(words: string[]): Promise<DeskRow[]> {
+    if (!words.length) return [];
+    const every = words.map((word) => {
+      const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+      return sql`(t.subject ilike ${like} or t.number::text ilike ${like} or eo.external_id ilike ${like} or c.name ilike ${like}
+        or coalesce(c.email, t.customer_email) ilike ${like} or o.name ilike ${like} or array_to_string(tg.tags, ' ') ilike ${like}
+        or exists (select 1 from messages m where m.conversation_id = cv.id and m.body ilike ${like}))`;
+    });
+    return this.select(this.db, sql`and ${sql.join(every, sql` and `)}`, 200);
+  }
+
   private async resolve(db: Db, ref: string): Promise<string | null> {
     const key = ref.trim().replace(/^#/, '');
     if (UUID.test(key)) return key;
@@ -166,25 +177,24 @@ export class DbStore implements DeskStore {
   private async read(db: Db, id: string): Promise<DeskThread | null> {
     const [ticket] = await this.select(db, sql`and t.id = ${id}`, 1);
     if (!ticket) return null;
-    const [messages, events, proposals, others] = await Promise.all([
-      db.select({
-        id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
-        authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
-        userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
-      }).from(schema.messages)
-        .innerJoin(schema.conversations, eq(schema.conversations.id, schema.messages.conversationId))
-        .leftJoin(schema.users, eq(schema.users.id, schema.messages.authorId))
-        .leftJoin(schema.customers, eq(schema.customers.id, schema.messages.authorId))
-        .where(and(eq(schema.conversations.ticketId, id), eq(schema.conversations.kind, 'primary')))
-        .orderBy(asc(schema.messages.createdAt)),
-      db.select().from(schema.deskEvents).where(eq(schema.deskEvents.ticketId, id)).orderBy(asc(schema.deskEvents.seq)),
-      db.select().from(schema.aiResolutions)
-        .where(and(eq(schema.aiResolutions.ticketId, id), eq(schema.aiResolutions.workspaceId, this.workspaceId),
-          inArray(schema.aiResolutions.status, [...DECIDED]))),
-      ticket.requester.id
-        ? this.select(db, sql`and t.requester_id = ${ticket.requester.id} and t.id <> ${id}`, 20)
-        : Promise.resolve([]),
-    ]);
+    // One after the other: a transaction has only one connection.
+    const messages = await db.select({
+      id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
+      authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
+      userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
+    }).from(schema.messages)
+      .innerJoin(schema.conversations, eq(schema.conversations.id, schema.messages.conversationId))
+      .leftJoin(schema.users, eq(schema.users.id, schema.messages.authorId))
+      .leftJoin(schema.customers, eq(schema.customers.id, schema.messages.authorId))
+      .where(and(eq(schema.conversations.ticketId, id), eq(schema.conversations.kind, 'primary')))
+      .orderBy(asc(schema.messages.createdAt));
+    const events = await db.select().from(schema.deskEvents).where(eq(schema.deskEvents.ticketId, id)).orderBy(asc(schema.deskEvents.seq));
+    const proposals = await db.select().from(schema.aiResolutions)
+      .where(and(eq(schema.aiResolutions.ticketId, id), eq(schema.aiResolutions.workspaceId, this.workspaceId),
+        inArray(schema.aiResolutions.status, [...DECIDED])));
+    const others = ticket.requester.id
+      ? await this.select(db, sql`and t.requester_id = ${ticket.requester.id} and t.id <> ${id}`, 20)
+      : [];
 
     return {
       ticket,

@@ -30,24 +30,64 @@ interface OpenAPISpec {
   tags?: Array<{ name: string; description?: string }>;
 }
 
-// ---- CLI command data (preserved from original) ----
+// ---- CLI and MCP: every line here was typed and worked ----
 
-const cliCommands = [
-  { name: "zendesk verify", desc: "Test Zendesk API connectivity and authentication", usage: "cliaas zendesk verify --subdomain <x> --email <e> --token <t>", flags: ["--subdomain", "--email", "--token"] },
-  { name: "zendesk export", desc: "Export tickets, users, orgs, KB articles, and business rules from Zendesk", usage: "cliaas zendesk export --subdomain <x> --email <e> --token <t> --out ./exports/zendesk", flags: ["--subdomain", "--email", "--token", "--out"] },
-  { name: "zendesk sync", desc: "Incremental sync using cursor state from a previous export", usage: "cliaas zendesk sync --out ./exports/zendesk", flags: ["--subdomain", "--email", "--token", "--out"] },
-  { name: "zendesk update", desc: "Update a Zendesk ticket (status, priority, assignee, tags)", usage: "cliaas zendesk update --ticket <id> --status solved --priority high", flags: ["--ticket", "--status", "--priority", "--assignee", "--tags", "--subdomain", "--email", "--token"] },
-  { name: "zendesk reply", desc: "Post a public reply or internal note to a Zendesk ticket", usage: 'cliaas zendesk reply --ticket <id> --body "Your issue has been resolved." [--internal]', flags: ["--ticket", "--body", "--internal", "--subdomain", "--email", "--token"] },
-  { name: "zendesk create", desc: "Create a new Zendesk ticket", usage: 'cliaas zendesk create --subject "Bug report" --body "Steps to reproduce..."', flags: ["--subject", "--body", "--priority", "--tags", "--assignee", "--subdomain", "--email", "--token"] },
-  { name: "kayako verify", desc: "Test Kayako API connectivity and authentication", usage: "cliaas kayako verify --domain <x> --email <e> --password <p>", flags: ["--domain", "--email", "--password"] },
-  { name: "kayako export", desc: "Export cases, users, orgs, and KB articles from Kayako", usage: "cliaas kayako export --domain <x> --email <e> --password <p> --out ./exports/kayako", flags: ["--domain", "--email", "--password", "--out"] },
-  { name: "tickets list", desc: "List and filter exported tickets", usage: "cliaas tickets list [--status open] [--priority high] [--assignee <name>]", flags: ["--status", "--priority", "--assignee", "--tag", "--source", "--sort", "--limit", "--dir"] },
-  { name: "tickets search", desc: "Full-text search across subjects, tags, requesters, and message bodies", usage: "cliaas tickets search <query>", flags: ["--dir", "--limit"] },
-  { name: "tickets show", desc: "Show ticket details with conversation thread", usage: "cliaas tickets show <id>", flags: ["--dir"] },
-  { name: "triage", desc: "LLM-powered ticket triage with priority, category, and assignment suggestions", usage: "cliaas triage [--queue open] [--limit 10]", flags: ["--queue", "--limit", "--dir"] },
-  { name: "draft reply", desc: "Generate an AI draft reply for a ticket", usage: "cliaas draft reply --ticket <id> [--tone professional]", flags: ["--ticket", "--tone", "--context", "--dir"] },
-  { name: "pipeline", desc: "One-shot: triage open tickets, then draft replies for top-priority items", usage: "cliaas pipeline [--limit 10] [--draft-top 3] [--dry-run]", flags: ["--limit", "--draft-top", "--tone", "--dry-run", "--queue", "--dir"] },
-  { name: "demo", desc: "Generate realistic sample data for testing (no API keys needed)", usage: "cliaas demo [--tickets 50] [--out ./exports/demo]", flags: ["--tickets", "--out"] },
+const cliSections: Array<{ title: string; about: string; lines: Array<[command: string, about: string]> }> = [
+  {
+    title: "Install",
+    about: "Needs Node.js 20 or later and pnpm.",
+    lines: [
+      ["git clone https://github.com/discordwell/CLIaaS.git && cd CLIaaS && pnpm install", ""],
+      ["pnpm build:cli && npm install -g ./packages/cliaas", "gives you the command cliaas in every folder"],
+    ],
+  },
+  {
+    title: "Begin",
+    about: "Without a database the desk lives in ~/.cliaas/data.",
+    lines: [
+      ["cliaas demo", "a made-up company with 46 tickets, to try things out"],
+      ["cliaas", "the desk: who waits, which drafts wait for you, who works on what"],
+      ["cliaas --help", "every command"],
+    ],
+  },
+  {
+    title: "Every day",
+    about: "--json gives each of these answers as data.",
+    lines: [
+      ["cliaas inbox", "the tickets that need somebody"],
+      ["cliaas next", "take the one that comes first"],
+      ["cliaas show 1023", "one ticket with its whole conversation"],
+      ['cliaas reply 1024 "It is under Company details."', "without a text your editor opens"],
+      ["cliaas approve", "draft after draft, one key each"],
+      ['cliaas reject 1028 "The price is wrong"', "the agent reads why"],
+      ["cliaas assign 1010 priya", ""],
+      ["cliaas tag 1042 billing", ""],
+      ["cliaas solve 1027", ""],
+      ["cliaas undo 1027", "takes back your last change"],
+      ["cliaas find refund", "in every message"],
+      ["cliaas watch", "live: who does what"],
+    ],
+  },
+  {
+    title: "Claude Code clears the queue",
+    about: "It takes ticket after ticket and writes drafts, a person approves them. Nothing goes out before that.",
+    lines: [
+      ["cliaas init", "in an empty folder: writes .mcp.json, the command /clear-queue, and house rules into CLAUDE.md"],
+      ["claude", "allow the server cliaas, then type /clear-queue"],
+      ["cliaas approve", "in a second terminal, or approve in the inbox"],
+      ["cliaas policy send 0.9", "only if you want it: replies it is 90 % sure of go out by themselves"],
+      ["cliaas mcp test", "starts the server and lists its tools"],
+    ],
+  },
+  {
+    title: "A desk on a server",
+    about: "A key counts as an agent: what it writes waits for approval in the web inbox.",
+    lines: [
+      ["export CLIAAS_API_URL=https://cliaas.com", ""],
+      ["export CLIAAS_API_KEY=cliaas_...", ""],
+      ["cliaas", "the same commands, on that desk"],
+    ],
+  },
 ];
 
 const methodColors: Record<string, string> = {
@@ -113,7 +153,7 @@ export default function DocsPage() {
 
   const tabs = [
     { key: "api" as const, label: "REST API" },
-    { key: "cli" as const, label: "CLI Reference" },
+    { key: "cli" as const, label: "CLI and Claude Code" },
   ];
 
   return (
@@ -364,68 +404,22 @@ export default function DocsPage() {
 
       {/* CLI TAB */}
       {tab === "cli" && (
-        <>
-          <section id="install" className="mt-4 border-2 border-zinc-950 bg-white">
-            <div className="border-b-2 border-zinc-950 p-6">
-              <h2 className="text-2xl font-bold">CLI Commands</h2>
-              <p className="mt-1 text-sm text-zinc-600">
-                Install:{" "}
-                <code className="bg-zinc-100 px-2 py-1 font-mono text-xs">
-                  npm install -g cliaas
-                </code>{" "}
-                then:{" "}
-                <code className="bg-zinc-100 px-2 py-1 font-mono text-xs">
-                  cliaas init
-                </code>
-              </p>
-            </div>
-            <div className="divide-y divide-zinc-200">
-              {cliCommands.map((cmd) => (
-                <div key={cmd.name} className="p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <code className="font-mono text-sm font-bold text-zinc-950">
-                        cliaas {cmd.name}
-                      </code>
-                      <p className="mt-1 text-sm text-zinc-600">{cmd.desc}</p>
-                    </div>
+        <div id="install" className="mt-4 border-2 border-zinc-950 bg-white">
+          {cliSections.map((section) => (
+            <section key={section.title} className="border-b border-zinc-200 p-6 last:border-b-0 sm:p-8">
+              <h2 className="text-xl font-bold">{section.title}</h2>
+              <p className="mt-1 text-sm text-zinc-600">{section.about}</p>
+              <dl className="mt-4 space-y-3">
+                {section.lines.map(([command, about]) => (
+                  <div key={command} className="lg:grid lg:grid-cols-[26rem_1fr] lg:gap-6">
+                    <dt className="break-words font-mono text-sm">{command}</dt>
+                    <dd className="text-sm text-zinc-600">{about}</dd>
                   </div>
-                  <code className="mt-3 block bg-zinc-950 p-3 font-mono text-xs text-emerald-400">
-                    {cmd.usage}
-                  </code>
-                  {cmd.flags.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {cmd.flags.map((f) => (
-                        <span
-                          key={f}
-                          className="border border-zinc-300 px-2 py-0.5 font-mono text-xs text-zinc-500"
-                        >
-                          {f}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* QUICK START */}
-          <section className="mt-4 border-2 border-zinc-950 bg-zinc-950 p-8 text-zinc-100">
-            <h2 className="text-2xl font-bold text-white">Quick Start</h2>
-            <pre className="mt-6 overflow-x-auto font-mono text-sm leading-relaxed text-zinc-300">
-              <span className="text-zinc-500"># Generate demo data (no API keys needed)</span>{"\n"}
-              <span className="text-emerald-400">cliaas demo --tickets 50</span>{"\n\n"}
-              <span className="text-zinc-500"># Browse your tickets</span>{"\n"}
-              <span className="text-emerald-400">cliaas tickets list --status open</span>{"\n"}
-              <span className="text-emerald-400">cliaas stats</span>{"\n\n"}
-              <span className="text-zinc-500"># Configure LLM and run AI workflows</span>{"\n"}
-              <span className="text-emerald-400">cliaas config set-provider claude</span>{"\n"}
-              <span className="text-emerald-400">cliaas triage --limit 10</span>{"\n"}
-              <span className="text-emerald-400">cliaas pipeline --dry-run</span>
-            </pre>
-          </section>
-        </>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
       )}
     </main>
   );

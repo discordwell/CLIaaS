@@ -270,6 +270,8 @@ export interface DeskStore {
   rows(): Promise<DeskRow[]>;
   /** By id or by number. */
   thread(ref: string): Promise<DeskThread | null>;
+  /** Tickets in which every word occurs: number, subject, customer, tags or any message. Newest first, at most 200. */
+  search(words: string[]): Promise<DeskRow[]>;
   /** Reads the ticket, lets `plan` decide, writes the change; nothing can come in between. */
   transact(ref: string, plan: (thread: DeskThread) => Change | ActResult): Promise<ActResult | { change: Change; thread: DeskThread }>;
   create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread>;

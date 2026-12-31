@@ -136,7 +136,7 @@ async function recordJob(
  */
 export async function importKBArticles(dir?: string): Promise<RagImportStats> {
   const start = Date.now();
-  const articles = loadKBArticles(dir);
+  const articles = await loadKBArticles(dir);
   const workspaceId = await getDefaultWorkspaceId();
   const ragConfig = getRagConfig();
 
@@ -184,8 +184,8 @@ export async function importTickets(
   statusFilter?: string,
 ): Promise<RagImportStats> {
   const start = Date.now();
-  let tickets = loadTickets(dir);
-  const allMessages = loadMessages(dir);
+  let tickets = await loadTickets(dir);
+  const allMessages = await loadMessages(dir);
   const workspaceId = await getDefaultWorkspaceId();
   const ragConfig = getRagConfig();
 

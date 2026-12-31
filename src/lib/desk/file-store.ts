@@ -12,12 +12,12 @@ import { dirname, join } from 'path';
 import { applyChange, summarize, type TicketState } from './fold';
 import { liveClaim, newId, planReceived } from './plan';
 import { dataDir } from './paths';
+import { HOUSE_RULES } from './types';
 import type {
   ActResult, Activity, Actor, Article, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
 } from './types';
 import { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES } from '../sla-targets';
 import type { Rule } from '../automation/engine';
-import { HOUSE_RULES } from './types';
 
 export const DEFAULT_POLICY = {
   mode: 'propose', minConfidence: 0.9, replyWithin: DEFAULT_FIRST_RESPONSE_TARGET_MINUTES as Record<Priority, number>,
@@ -52,7 +52,7 @@ interface RawArticle { id: string; title?: string; body?: string; categoryPath?:
 
 const DATE_KEYS = new Set(['createdAt', 'updatedAt', 'at', 'until', 'decidedAt']);
 
-function readLines<T>(path: string, shiftMs = 0): T[] {
+export function readLines<T>(path: string, shiftMs = 0): T[] {
   if (!existsSync(path)) return [];
   const reviver = shiftMs
     ? (key: string, value: unknown) =>
@@ -70,7 +70,7 @@ function readLines<T>(path: string, shiftMs = 0): T[] {
   return items;
 }
 
-const BASE_FILES = ['tickets.jsonl', 'messages.jsonl', 'customers.jsonl', 'organizations.jsonl', 'kb_articles.jsonl', 'team.jsonl', 'rules.jsonl'];
+const BASE_FILES = ['tickets.jsonl', 'messages.jsonl', 'customers.jsonl', 'organizations.jsonl', 'kb_articles.jsonl', 'team.jsonl', 'rules.jsonl', 'house-rules.md'];
 
 const stamp = (path: string): string => {
   try {
@@ -94,7 +94,7 @@ export function localDesk(dir?: string): FileDesk {
   };
   base.push(...subfolders(join(home, 'imports')));
   if (!dir) base.push('./exports', ...subfolders('./exports'));
-  return { base: base.filter((p) => existsSync(join(p, 'tickets.jsonl'))), log: join(home, 'desk.jsonl') };
+  return { base: base.filter((p) => existsSync(join(p, 'tickets.jsonl')) || existsSync(join(p, 'house-rules.md'))), log: join(home, 'desk.jsonl') };
 }
 
 function withLock<T>(target: string, run: () => T): T {
@@ -207,6 +207,8 @@ export class FileStore implements DeskStore {
       });
     }
     for (const r of readLines<Rule>(join(dir, 'rules.jsonl'))) this.ruleBook.set(r.id, r);
+    const rules = join(dir, 'house-rules.md');
+    if (existsSync(rules)) this.kb.set('house-rules', { id: 'house-rules', title: HOUSE_RULES, body: readFileSync(rules, 'utf-8').trim(), category: HOUSE_RULES, visibility: 'internal' });
 
     const assignees = new Set<string>();
     const requesterOf = new Map<string, string>();
@@ -336,6 +338,21 @@ export class FileStore implements DeskStore {
     this.refresh();
     const state = this.find(ref);
     return state ? this.view(state) : null;
+  }
+
+  async search(words: string[]): Promise<DeskRow[]> {
+    this.refresh();
+    if (!words.length) return [];
+    const now = new Date();
+    return [...this.tickets.values()]
+      .filter(({ row, messages }) => {
+        const { name, email, company } = row.requester;
+        const text = [row.number, row.subject, name, email, company, ...row.tags, ...messages.map((m) => m.body)].join('\n').toLowerCase();
+        return words.every((w) => text.includes(w));
+      })
+      .map((s) => this.show(s.row, now))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+      .slice(0, 200);
   }
 
   /** Every message, or those of one ticket. For the older readers of the store. */

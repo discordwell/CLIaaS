@@ -58,6 +58,8 @@ next-env.d.ts
 # CLI package build artifacts
 /packages/cliaas/dist/
 /packages/cliaas/WIZARD/
+/packages/cliaas/fixtures/
+/packages/cliaas/*.tgz
 /packages/cliaas/node_modules/
 
 # Easter Egg - Red Alert C++ source (cloned at build time)
