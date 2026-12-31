@@ -12,6 +12,8 @@ export { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from './sample-id';
 
 const KEEP_HOURS = 48;
 const KEEP_DESKS = 2_000;
+/** Enough for thousands of steps. Nobody fills the disk through a desk without an account. */
+const MAX_BYTES = 2_000_000;
 
 export function sampleFolder(): string {
   const candidates = [
@@ -41,7 +43,9 @@ export function newSampleId(): string {
 
 /** Opens the visitor's desk; an unknown or expired one starts afresh. */
 export function openSample(id: string): FileStore {
-  return openFileStore(`sample:${id}`, () => locateSample(join(visitors(), `${id}.jsonl`)));
+  const log = join(visitors(), `${id}.jsonl`);
+  let found: FileDesk | null = null;
+  return openFileStore(`sample:${id}`, () => (found && existsSync(log) ? found : (found = { ...locateSample(log), maxBytes: MAX_BYTES })));
 }
 
 export function locateSample(log: string): FileDesk {
