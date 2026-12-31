@@ -26,6 +26,7 @@ class PresenceStore {
     // Run cleanup every 15 seconds to reap expired entries
     if (typeof setInterval !== 'undefined') {
       this.cleanupTimer = setInterval(() => this.cleanupExpired(), 15_000);
+      this.cleanupTimer.unref?.(); // must not keep the CLI running
     }
   }
 

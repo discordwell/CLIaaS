@@ -1,102 +1,58 @@
 #!/usr/bin/env node
-import 'dotenv/config';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+/** The MCP server over stdio. `cliaas mcp` starts it, or this file by itself. */
+
+import '../env.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { log } from './util.js';
-import { registerTicketTools } from './tools/tickets.js';
-import { registerAnalysisTools } from './tools/analysis.js';
-import { registerKBTools } from './tools/kb.js';
-import { registerRagTools } from './tools/rag.js';
-import { registerQueueTools } from './tools/queue.js';
-import { registerConfigTools } from './tools/config.js';
-import { registerActionTools } from './tools/actions.js';
-import { registerSyncTools } from './tools/sync.js';
-import { registerSurveyTools } from './tools/surveys.js';
-import { registerChatbotTools } from './tools/chatbots.js';
-import { registerWorkflowTools } from './tools/workflows.js';
-import { registerCustomerTools } from './tools/customers.js';
-import { registerTimeTools } from './tools/time.js';
-import { registerForumTools } from './tools/forums.js';
-import { registerQATools } from './tools/qa.js';
-import { registerCampaignTools } from './tools/campaigns.js';
-import { registerTourTools } from './tools/tours.js';
-import { registerMessageTools } from './tools/messages.js';
-import { registerPluginTools } from './tools/plugins.js';
-import { registerRoutingTools } from './tools/routing.js';
-import { registerWfmTools } from './tools/wfm.js';
-import { registerPresenceTools } from './tools/presence.js';
-import { registerCannedTools } from './tools/canned.js';
-import { registerSideConversationTools } from './tools/side-conversations.js';
-import { registerViewTools } from './tools/views.js';
-import { registerTagTools } from './tools/tags.js';
-import { registerBusinessHoursTools } from './tools/business-hours.js';
-import { registerReportTools } from './tools/reports.js';
-import { registerRoleTools } from './tools/roles.js';
-import { registerAITools } from './tools/ai.js';
-import { registerComplianceTools } from './tools/compliance.js';
-import { registerEngineeringTools } from './tools/engineering.js';
-import { registerCrmTools } from './tools/crm.js';
-import { registerCustomObjectTools } from './tools/custom-objects.js';
-import { registerResources } from './resources/index.js';
-import { registerPrompts } from './prompts/index.js';
+import { z } from 'zod';
+import { byUrgency } from '@/lib/desk';
+import { openHere, threadOf } from '../desk.js';
+import { INSTRUCTIONS, registerDeskTools } from './desk-tools.js';
+import { registerGroups } from './groups.js';
+import { clearQueue } from './prompts.js';
+import { ticketText } from './text.js';
 
-const server = new McpServer({
-  name: 'cliaas',
-  version: '0.1.0',
-});
+export async function startMcpServer(tools = process.env.CLIAAS_TOOLS): Promise<void> {
+  const server = new McpServer({ name: 'cliaas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  const session = registerDeskTools(server);
+  await registerGroups(server, tools);
 
-// Register all tool modules
-registerTicketTools(server);
-registerAnalysisTools(server);
-registerKBTools(server);
-registerRagTools(server);
-registerQueueTools(server);
-registerConfigTools(server);
-registerActionTools(server);
-registerSyncTools(server);
-registerSurveyTools(server);
-registerChatbotTools(server);
-registerWorkflowTools(server);
-registerCustomerTools(server);
-registerTimeTools(server);
-registerForumTools(server);
-registerQATools(server);
-registerCampaignTools(server);
-registerTourTools(server);
-registerMessageTools(server);
-registerPluginTools(server);
-registerRoutingTools(server);
-registerWfmTools(server);
-registerPresenceTools(server);
-registerCannedTools(server);
-registerSideConversationTools(server);
-registerViewTools(server);
-registerTagTools(server);
-registerBusinessHoursTools(server);
-registerReportTools(server);
-registerRoleTools(server);
-registerAITools(server);
-registerComplianceTools(server);
-registerEngineeringTools(server);
-registerCrmTools(server);
-registerCustomObjectTools(server);
+  server.registerPrompt('clear-queue', {
+    description: 'Answer the waiting tickets one after another; a person approves the drafts',
+    argsSchema: { only: z.string().optional().describe('A tag, or how many tickets') },
+  }, ({ only }) => ({ messages: [{ role: 'user', content: { type: 'text', text: clearQueue(only) } }] }));
 
-// Register resources and prompts
-registerResources(server);
-registerPrompts(server);
+  // For @-mentions: "what do you think of @cliaas:ticket://1024".
+  server.registerResource('ticket', new ResourceTemplate('ticket://{number}', {
+    list: async () => ({
+      resources: (await (await openHere()).rows()).filter((t) => t.status === 'open').sort(byUrgency).slice(0, 100)
+        .map((t) => ({ uri: `ticket://${t.number}`, name: `#${t.number} ${t.subject}`, mimeType: 'text/plain' })),
+    }),
+  }), { description: 'A ticket with its conversation' }, async (uri, { number }) => {
+    const desk = await openHere();
+    return { contents: [{ uri: uri.href, mimeType: 'text/plain', text: ticketText(await threadOf(desk, String(number)), await desk.articles(), { me: desk.me }) }] };
+  });
 
-// Connect via stdio
-export async function startMcpServer() {
-  const transport = new StdioServerTransport();
-  log('Starting CLIaaS MCP server...');
-  await server.connect(transport);
-  log('CLIaaS MCP server connected');
+  // The client is gone when its end of the pipe closes; the SDK does not watch for that.
+  let ending = false;
+  const end = async () => {
+    if (ending) return;
+    ending = true;
+    await session.close().catch(() => {});
+    process.exit(0);
+  };
+  process.stdin.on('end', end);
+  process.stdin.on('close', end);
+  process.on('SIGTERM', end);
+  process.on('SIGINT', end);
+
+  await server.connect(new StdioServerTransport());
 }
 
-// Auto-start when run directly (not when imported by CLI serve command)
-if (!process.env.__CLIAAS_MCP_IMPORTED) {
-  startMcpServer().catch((err) => {
-    process.stderr.write(`[cliaas-mcp] Fatal: ${err}\n`);
-    process.exitCode = 1;
+// Started by itself, not by `cliaas mcp`.
+if (/mcp[\\/]server\.[cm]?[jt]s$|mcp-server\.js$/.test(process.argv[1] ?? '')) {
+  startMcpServer().catch((err: unknown) => {
+    process.stderr.write(`cliaas: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
   });
 }

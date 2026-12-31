@@ -19,43 +19,6 @@ import {
 import { availability } from '@/lib/routing/availability.js';
 
 export function registerRoutingTools(server: McpServer): void {
-  // ---- route_ticket ----
-  server.tool(
-    'route_ticket',
-    'Route a ticket to the best available agent using skill-based, capacity-aware routing',
-    {
-      ticketId: z.string().describe('Ticket ID or external ID'),
-      confirm: z.boolean().optional().describe('Must be true to apply the assignment'),
-      dir: z.string().optional().describe('Export directory override'),
-    },
-    async ({ ticketId, confirm, dir }) => {
-      const tickets = await safeLoadTickets(dir);
-      const ticket = findTicket(tickets, ticketId);
-      if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
-
-      const messages = await safeLoadMessages(dir);
-      const ticketMessages = messages.filter(m => m.ticketId === ticket.id);
-      const allAvail = availability.getAllAvailability();
-      const allAgents = allAvail.map(a => ({ userId: a.userId, userName: a.userName }));
-
-      const result = await routeTicket(ticket, { allAgents, messages: ticketMessages });
-
-      const resultObj = withConfirmation(confirm, {
-        description: `Route ticket ${ticket.id} → ${result.suggestedAgentName}`,
-        preview: {
-          ticketId: ticket.id,
-          suggestedAgent: result.suggestedAgentName,
-          strategy: result.strategy,
-          confidence: `${(result.confidence * 100).toFixed(0)}%`,
-          matchedSkills: result.matchedSkills,
-        },
-        execute: () => result,
-      });
-
-      if (resultObj.needsConfirmation) return resultObj.result;
-      return textResult(resultObj.value);
-    },
-  );
 
   // ---- routing_status ----
   server.tool(

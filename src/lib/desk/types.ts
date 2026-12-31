@@ -177,7 +177,7 @@ export type Action =
   | { type: 'reply'; body: string; edits?: Edits; seen?: string; confidence?: number; reasons?: string[]; sources?: Source[]; doubt?: string }
   | { type: 'note'; body: string }
   | ({ type: 'set'; why?: string } & Edits)
-  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits }
+  | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits; seen?: string }
   | { type: 'approve'; proposalId?: string; body?: string; edits?: Edits }
   | { type: 'reject'; proposalId?: string; why?: string }
   | { type: 'claim'; minutes?: number }
@@ -230,6 +230,9 @@ export interface Article {
   category: string;
 }
 
+/** Category of the articles that tell the team, people and agents, how to answer. Not for customers, never a source. */
+export const HOUSE_RULES = 'House rules';
+
 /** May agents send by themselves? */
 export interface Policy {
   mode: 'propose' | 'send';
@@ -250,6 +253,8 @@ export interface DeskStore {
   rows(): Promise<DeskRow[]>;
   /** By id or by number. */
   thread(ref: string): Promise<DeskThread | null>;
+  /** Tickets in which every word occurs: number, subject, customer, tags or any message. Newest first, at most 200. */
+  search(words: string[]): Promise<DeskRow[]>;
   /** Reads the ticket, lets `plan` decide, writes the change; nothing can come in between. */
   transact(ref: string, plan: (thread: DeskThread) => Change | ActResult): Promise<ActResult | { change: Change; thread: DeskThread }>;
   create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread>;

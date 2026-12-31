@@ -67,7 +67,7 @@ export function registerKBCommand(program: Command): void {
     .action(async (opts: { dir?: string }) => {
       const spinner = ora('Loading translation status...').start();
       try {
-        const articles = loadKBArticles(opts.dir);
+        const articles = await loadKBArticles(opts.dir);
         if (articles.length === 0) {
           spinner.warn('No KB articles found.');
           return;
@@ -203,7 +203,7 @@ export function registerKBCommand(program: Command): void {
           articles = data.articles ?? [];
         } catch {
           // Fall back to local data
-          articles = loadKBArticles(opts.dir);
+          articles = await loadKBArticles(opts.dir);
         }
 
         if (articles.length === 0) {
@@ -253,7 +253,7 @@ export function registerKBCommand(program: Command): void {
     .option('--top <n>', 'Number of suggestions', '3')
     .option('--rag', 'Use RAG semantic search instead of LLM-based matching')
     .action(async (opts: { ticket: string; dir?: string; top: string; rag?: boolean }) => {
-      const tickets = loadTickets(opts.dir);
+      const tickets = await loadTickets(opts.dir);
 
       const ticket = tickets.find(t => t.id === opts.ticket || t.externalId === opts.ticket);
       if (!ticket) {
@@ -314,7 +314,7 @@ export function registerKBCommand(program: Command): void {
 
       // Original LLM-based matching
       const provider = getProvider();
-      const articles = loadKBArticles(opts.dir);
+      const articles = await loadKBArticles(opts.dir);
 
       if (articles.length === 0) {
         console.log(chalk.yellow('No KB articles found in export data.'));

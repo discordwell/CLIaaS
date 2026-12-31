@@ -480,8 +480,8 @@ export function registerMigrateCommand(program: Command): void {
 
       // Load source data
       const loadSpinner = ora('Loading source data...').start();
-      const tickets = loadTickets(opts.from);
-      const allMessages = loadMessages(opts.from);
+      const tickets = await loadTickets(opts.from);
+      const allMessages = await loadMessages(opts.from);
       const customers = loadCustomers(opts.from);
       loadSpinner.succeed(`Loaded ${tickets.length} tickets, ${allMessages.length} messages, ${customers.length} customers`);
 

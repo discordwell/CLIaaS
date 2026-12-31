@@ -14,9 +14,9 @@ export function registerExportCommand(program: Command): void {
     .option('--dir <dir>', 'Export directory (source)')
     .option('--out <file>', 'Output CSV file', './tickets.csv')
     .option('--include-messages', 'Include message bodies as additional rows')
-    .action((opts: { dir?: string; out: string; includeMessages?: boolean }) => {
+    .action(async (opts: { dir?: string; out: string; includeMessages?: boolean }) => {
       const spinner = ora('Exporting to CSV...').start();
-      const tickets = loadTickets(opts.dir);
+      const tickets = await loadTickets(opts.dir);
 
       if (tickets.length === 0) {
         spinner.fail('No tickets found.');
@@ -43,7 +43,7 @@ export function registerExportCommand(program: Command): void {
       }
 
       if (opts.includeMessages) {
-        const messages = loadMessages(opts.dir);
+        const messages = await loadMessages(opts.dir);
         rows.push('');
         rows.push(['message_id', 'ticket_id', 'author', 'type', 'body', 'created_at'].join(','));
         for (const m of messages) {
@@ -69,11 +69,11 @@ export function registerExportCommand(program: Command): void {
     .option('--out <file>', 'Output Markdown file', './report.md')
     .option('--status <status>', 'Filter by status')
     .option('--limit <n>', 'Max tickets', '50')
-    .action((opts: { dir?: string; out: string; status?: string; limit: string }) => {
+    .action(async (opts: { dir?: string; out: string; status?: string; limit: string }) => {
       const spinner = ora('Generating Markdown report...').start();
-      let tickets = loadTickets(opts.dir);
-      const messages = loadMessages(opts.dir);
-      const articles = loadKBArticles(opts.dir);
+      let tickets = await loadTickets(opts.dir);
+      const messages = await loadMessages(opts.dir);
+      const articles = await loadKBArticles(opts.dir);
 
       if (opts.status) tickets = tickets.filter(t => t.status === opts.status);
       const limit = parseInt(opts.limit, 10);

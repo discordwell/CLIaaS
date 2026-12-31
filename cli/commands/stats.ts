@@ -11,10 +11,10 @@ export function registerStatsCommand(program: Command): void {
     .command('stats')
     .description('Show queue metrics and data summary')
     .option('--dir <dir>', 'Export directory')
-    .action((opts: { dir?: string }) => {
-      const tickets = loadTickets(opts.dir);
-      const messages = loadMessages(opts.dir);
-      const articles = loadKBArticles(opts.dir);
+    .action(async (opts: { dir?: string }) => {
+      const tickets = await loadTickets(opts.dir);
+      const messages = await loadMessages(opts.dir);
+      const articles = await loadKBArticles(opts.dir);
 
       if (tickets.length === 0) {
         if (isJsonMode()) {

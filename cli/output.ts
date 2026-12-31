@@ -10,6 +10,9 @@
 
 import chalk from 'chalk';
 
+// chalk looks only at the terminal, not at https://no-color.org
+if (process.env.NO_COLOR && !process.env.FORCE_COLOR) chalk.level = 0;
+
 let _jsonMode = false;
 
 /** Enable or disable JSON output mode. Called once from the CLI entry point. */

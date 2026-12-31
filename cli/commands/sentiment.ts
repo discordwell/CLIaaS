@@ -13,8 +13,8 @@ export function registerSentimentCommand(program: Command): void {
     .option('--limit <n>', 'Number of tickets to analyze', '10')
     .action(async (opts: { dir?: string; status: string; limit: string }) => {
       const provider = getProvider();
-      const allTickets = loadTickets(opts.dir);
-      const allMessages = loadMessages(opts.dir);
+      const allTickets = await loadTickets(opts.dir);
+      const allMessages = await loadMessages(opts.dir);
 
       const queue = allTickets
         .filter(t => t.status === opts.status)

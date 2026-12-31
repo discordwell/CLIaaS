@@ -13,10 +13,11 @@ export function log(msg: string): void {
   process.stderr.write(`[cliaas-mcp] ${msg}\n`);
 }
 
-/** Build a successful MCP tool result. */
-export function textResult(data: unknown) {
-  const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
-  return { content: [{ type: 'text' as const, text }] };
+/** The answer of a tool. An `error` in it is a failure for the caller too, not a success that mentions one. */
+export function textResult(data: unknown): { content: Array<{ type: 'text'; text: string }>; isError?: true } {
+  const text = typeof data === 'string' ? data : JSON.stringify(data);
+  const failed = !!data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string';
+  return { content: [{ type: 'text', text }], ...(failed ? { isError: true } : {}) };
 }
 
 /** Build an MCP tool error result. */

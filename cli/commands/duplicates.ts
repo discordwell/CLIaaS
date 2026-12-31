@@ -16,7 +16,7 @@ export function registerDuplicatesCommand(program: Command): void {
     .option('--yes', 'Skip confirmation prompt when using --merge')
     .action(async (opts: { dir?: string; threshold: string; status?: string; limit: string; merge?: boolean; yes?: boolean }) => {
       const spinner = ora('Scanning for duplicate tickets...').start();
-      let tickets = loadTickets(opts.dir);
+      let tickets = await loadTickets(opts.dir);
 
       if (opts.status) {
         tickets = tickets.filter(t => t.status === opts.status);

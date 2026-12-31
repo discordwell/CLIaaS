@@ -21,8 +21,8 @@ export function registerDraftCommand(program: Command): void {
     .option('--rag-top <n>', 'Number of RAG context chunks', '5')
     .action(async (opts: { ticket: string; dir?: string; tone: string; context?: string; rag?: boolean; ragTop?: string }) => {
       const provider = getProvider();
-      const tickets = loadTickets(opts.dir);
-      const allMessages = loadMessages(opts.dir);
+      const tickets = await loadTickets(opts.dir);
+      const allMessages = await loadMessages(opts.dir);
 
       const ticket = tickets.find(t => t.id === opts.ticket || t.externalId === opts.ticket);
       if (!ticket) {
@@ -53,7 +53,7 @@ export function registerDraftCommand(program: Command): void {
           console.warn(chalk.yellow('Proceeding without RAG context...\n'));
         }
       } else if (opts.context) {
-        const articles = loadKBArticles(opts.dir);
+        const articles = await loadKBArticles(opts.dir);
         const contextIds = opts.context.split(',').map(s => s.trim());
         const matched = articles.filter(a => contextIds.includes(a.id) || contextIds.includes(a.externalId));
         if (matched.length > 0) {

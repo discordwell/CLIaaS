@@ -22,9 +22,9 @@ export function registerSLACommand(program: Command): void {
     .description('SLA compliance monitor \u2014 shows breach status for open tickets')
     .option('--dir <dir>', 'Export directory')
     .option('--status <status>', 'Filter by status (default: open,pending)')
-    .action((opts: { dir?: string; status?: string }) => {
-      const tickets = loadTickets(opts.dir);
-      const messages = loadMessages(opts.dir);
+    .action(async (opts: { dir?: string; status?: string }) => {
+      const tickets = await loadTickets(opts.dir);
+      const messages = await loadMessages(opts.dir);
       const statuses = opts.status?.split(',') ?? ['open', 'pending'];
 
       const active = tickets.filter(t => statuses.includes(t.status));

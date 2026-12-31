@@ -12,7 +12,7 @@ export function registerSummarizeCommand(program: Command): void {
     .option('--period <period>', 'Summary period: today, shift, week', 'today')
     .action(async (opts: { dir?: string; period: string }) => {
       const provider = getProvider();
-      const tickets = loadTickets(opts.dir);
+      const tickets = await loadTickets(opts.dir);
 
       if (tickets.length === 0) {
         console.log(chalk.yellow('No tickets found. Run an export first.'));

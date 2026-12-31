@@ -114,6 +114,17 @@ export class DbStore implements DeskStore {
     return this.select(this.db);
   }
 
+  async search(words: string[]): Promise<DeskRow[]> {
+    if (!words.length) return [];
+    const every = words.map((word) => {
+      const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+      return sql`(t.subject ilike ${like} or t.number::text ilike ${like} or eo.external_id ilike ${like} or c.name ilike ${like}
+        or coalesce(c.email, t.customer_email) ilike ${like} or o.name ilike ${like} or array_to_string(tg.tags, ' ') ilike ${like}
+        or exists (select 1 from messages m where m.conversation_id = cv.id and m.body ilike ${like}))`;
+    });
+    return this.select(this.db, sql`and ${sql.join(every, sql` and `)}`, 200);
+  }
+
   private async resolve(db: Db, ref: string): Promise<string | null> {
     const key = ref.trim().replace(/^#/, '');
     if (UUID.test(key)) return key;
