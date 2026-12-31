@@ -515,6 +515,9 @@ export class DbStore implements DeskStore {
       (select ticket_id from desk_events where workspace_id = ${this.workspaceId} and seq > ${seq}))`, 501);
     // An import brings old tickets, taking it out makes some disappear: neither shows in `updated_at`.
     const more = Number(head.total) - total;
-    return rows.length > 500 || more < 0 || more > rows.length ? { cursor: here, rows: [], reset: true } : { cursor: here, rows };
+    if (rows.length > 500 || more < 0 || more > rows.length) return { cursor: here, rows: [], reset: true };
+    const merged = await this.db.execute<{ id: string }>(sql`
+      select id from tickets where workspace_id = ${this.workspaceId} and merged_into_ticket_id is not null and updated_at > ${new Date(since)}`);
+    return { cursor: here, rows, ...(merged.rows.length ? { gone: merged.rows.map((r) => r.id) } : {}) };
   }
 }

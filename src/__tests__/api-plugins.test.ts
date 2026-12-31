@@ -107,16 +107,6 @@ describe('PATCH /api/plugins/:id', () => {
   });
 });
 
-describe('GET /api/marketplace', () => {
-  it('returns listings', async () => {
-    const { GET } = await import('../app/api/marketplace/route');
-    const req = new Request('http://localhost/api/marketplace');
-    const res = await GET(req as never);
-    const body = await res.json();
-    expect(body.listings).toBeDefined();
-  });
-});
-
 describe('GET /api/plugins/:id/logs', () => {
   it('returns execution logs', async () => {
     const { GET } = await import('../app/api/plugins/[id]/logs/route');

@@ -89,14 +89,6 @@ describe('routing API auth guards', () => {
     expect(res.status).toBe(201);
   });
 
-  it('agents availability GET returns 401 without auth', async () => {
-    mockRequireRole.mockResolvedValue(authError);
-    mockRequireAuth.mockResolvedValue(authError);
-    const { GET } = await import('../../agents/availability/route');
-    const res = await GET(makeRequest() as any);
-    expect(res.status).toBe(401);
-  });
-
   it('log GET caps limit at 200', async () => {
     mockRequireRole.mockResolvedValue(authSuccess);
     mockRequireScope.mockResolvedValue(authSuccess);

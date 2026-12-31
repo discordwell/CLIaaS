@@ -6,12 +6,13 @@ import type { DeskRow, DeskThread, Proposal } from "@/lib/desk/types";
 import { Body } from "./Body";
 import { Composer } from "./Composer";
 import { Log, Reasons } from "./Log";
+import { Notice } from "./Notice";
 import { ANSWER_MYSELF, draftOf, type InboxModel } from "./model";
 import { viewName, VIEWS } from "./views";
 import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, spanWords, STATUS_WORD, ticksOf, time } from "./words";
 
 export default function Ticket({ m }: { m: InboxModel }) {
-  if (m.selected.size > 1) return <Several m={m} />;
+  if (m.selected.size > 1 && (m.opened || !m.narrow)) return <Several m={m} />;
   const row = m.desk.row(m.cur);
   if (!row) return <Nothing m={m} />;
   return <One key={row.id} m={m} row={row} />;
@@ -34,12 +35,13 @@ function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
         <span>{CHANNEL_WORD[row.channel] ?? row.channel}</span>
         {due ? (
           <span className={due.state}>
-            waits {spanWords(due.waited)}{due.state === "late" ? `, ${spanWords(-due.left)} late` : `, due in ${spanWords(due.left)}`}
+            waits {spanWords(due.waited)}{due.state !== "late" ? `, due in ${spanWords(due.left)}` : due.waited < 24 * 60 ? `, ${spanWords(-due.left)} late` : ", late"}
           </span>
         ) : <span>{STATUS_WORD[row.status].toLowerCase()}</span>}
         {claim && <span className={claim.kind === "agent" ? "ag" : "soon"}>{claim.name} is writing here</span>}
       </div>
       <button className="foldline" onClick={() => m.toggleSide()} aria-label="Show the customer">{row.requester.name}<kbd>]</kbd></button>
+      <div className="say" role="status"><Notice m={m} /></div>
     </header>
   );
 }
@@ -63,15 +65,15 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
       const bottom = el.scrollHeight - el.clientHeight;
       el.scrollTop = asked ? Math.min(bottom, asked.offsetTop - 34) : bottom;
     }
-    seen.current = { loaded: !!thread, messages, end: el.scrollHeight - el.scrollTop - el.clientHeight < 60 };
-  }, [thread, m.mode]);
+    seen.current = { loaded: !!thread, messages, end: isAtEnd(el) };
+  }, [thread, m.mode, m.unfolded]);
 
   return (
     <section className="tick" aria-label={`Ticket ${row.number}`}>
       <Head m={m} row={row} />
       <div
         className="scroll ib-scroll" ref={box} tabIndex={0} data-place="ticket" aria-label="Conversation"
-        onScroll={(e) => { const el = e.currentTarget; seen.current.end = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}
+        onScroll={(e) => { seen.current.end = isAtEnd(e.currentTarget); }}
       >
         {thread
           ? <Log m={m} thread={thread} now={Math.floor(m.now / 60_000) * 60_000} unfolded={m.unfolded} outgoing={outgoing} />
@@ -87,9 +89,17 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
           </div>
         )}
       </div>
+      <button className={`below${(draft || handoff) && (m.mode === "read" || m.mode === "reject") ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
       <Foot m={m} row={row} thread={thread} draft={draft} held={handoff !== null} />
     </section>
   );
+}
+
+/** Also marks it on the element: below a draft that goes on, it says so. Nobody shall approve half a text. */
+function isAtEnd(el: HTMLElement): boolean {
+  const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+  el.toggleAttribute("data-more", left > 12);
+  return left < 60;
 }
 
 function Sure({ confidence }: { confidence: number }) {
@@ -163,7 +173,7 @@ function Foot({ m, row, thread, draft, held }: { m: InboxModel; row: DeskRow; th
   const solved = row.status === "solved" || row.status === "closed";
   return (
     <div className="idle">
-      <button onClick={() => m.write("reply")}>Reply<kbd>R</kbd></button>
+      <button onClick={() => m.write("reply")}>{m.desk.memory.unsent(row.id) === "reply" ? "Go on writing" : "Reply"}<kbd>R</kbd></button>
       <button onClick={() => m.write("note")}>Note<kbd>N</kbd></button>
       {!solved && <button onClick={() => void m.askAgent()} disabled={m.asking.has(row.id)}>Ask an agent<kbd>D</kbd></button>}
       <button className="r" onClick={(e) => m.open("status", e.currentTarget.getBoundingClientRect())}>{STATUS_WORD[row.status]}<kbd>S</kbd></button>
@@ -202,7 +212,7 @@ function Several({ m }: { m: InboxModel }) {
   return (
     <section className="tick" aria-label="Selected tickets">
       <header className="th">
-        <div className="back"><button onClick={() => m.select(new Set())}>Back</button></div>
+        <div className="back"><button onClick={() => m.back()}>Back</button></div>
         <h1>{many(m.selected.size, "ticket")} selected</h1>
         <div className="m facts">
           <span>{drafts.length ? many(drafts.length, "draft") : "no drafts"}</span>
@@ -233,8 +243,8 @@ function Several({ m }: { m: InboxModel }) {
       </div>
       <div className={`act${drafts.length ? " prop" : ""} first`}>
         {drafts.length > 0 && <button className="yes" disabled={!ready} onClick={() => m.approve()}>Approve and send {drafts.length}<kbd>A</kbd></button>}
-        <button onClick={(e) => m.open("status", e.currentTarget.getBoundingClientRect())}>Status<kbd>S</kbd></button>
-        <button onClick={(e) => m.open("assign", e.currentTarget.getBoundingClientRect())}>Assign<kbd>I</kbd></button>
+        <button className="only-phone" onClick={() => m.open("status")}>Status</button>
+        <button className="only-phone" onClick={() => m.open("assign")}>Assign</button>
         <button className="r" onClick={() => m.select(new Set())}>Clear<kbd>Esc</kbd></button>
       </div>
     </section>

@@ -5,7 +5,7 @@ import { newId, planChange } from './plan';
 import { runRules, type RuleMoment } from './rules';
 import { countStats, type Stats } from './stats';
 import type {
-  Action, ActResult, Actor, Article, Changes, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
+  Action, ActResult, Actor, Article, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
 } from './types';
 
 export interface DeskOptions extends Way {
@@ -130,6 +130,7 @@ export class Desk {
         visibility: change.message.kind === 'note' ? 'internal' : 'public', authorType: actor.kind === 'agent' || change.message.from.kind === 'agent' ? 'bot' : 'user',
       });
     }
+    if (change.message?.kind === 'note') await this.tellNamed(change.message, actor);
     if (moved.length) {
       const was = (type: string) => change.events.find((e) => e.type === type)?.from ?? undefined;
       await this.tell('ticket.updated', ticket, { previousStatus: was('status'), previousPriority: was('priority'), previousAssignee: was('assign') });
@@ -151,6 +152,16 @@ export class Desk {
       console.error('[desk] a rule failed', err);
       return null;
     }
+  }
+
+  /** Teammates named in a note as `@Name` get a notification. */
+  private async tellNamed(note: DeskMessage, author: Actor): Promise<void> {
+    const { workspaceId } = this.options;
+    if (!workspaceId || !note.body.includes('@')) return;
+    const named = (await this.store.people()).filter((p) => p.kind === 'person' && p.id && p.id !== author.id && note.body.includes(`@${p.name}`));
+    if (!named.length) return;
+    const { notifyMentioned } = await import('../mentions');
+    await notifyMentioned({ messageId: note.id, ticketId: note.ticketId, body: note.body, userIds: named.map((p) => p.id!), user: { name: author.name, email: '', workspaceId } });
   }
 
   private async tell(event: 'ticket.created' | 'ticket.updated' | 'ticket.resolved' | 'message.created', ticket: DeskRow, more: Record<string, unknown>): Promise<void> {

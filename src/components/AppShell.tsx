@@ -2,11 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { DensityProvider } from "./DensityProvider";
 import KeyboardShortcuts from "./KeyboardShortcuts";
 import PublicNav from "./PublicNav";
 import SampleBar from "./sample/SampleBar";
-import TicketDrawerProvider from "./TicketDrawerProvider";
 import Menu, { type Me } from "./shell/Menu";
 import Search from "./shell/Search";
 import { isUnder } from "./shell/entries";
@@ -45,20 +43,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const inbox = isUnder(pathname, "/tickets");
   return (
-    <DensityProvider>
-      <TicketDrawerProvider>
-        <div className="shell">
-          <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-90 focus:bg-paper focus:p-3">Skip the menu</a>
-          <Menu me={me} />
-          <div className="body">
-            {/* The inbox shows it itself: there it knows which ticket is open. */}
-            {me?.sample && !inbox && <SampleBar />}
-            <main id="content" tabIndex={-1}>{children}</main>
-          </div>
+    <>
+      <div className="shell">
+        <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-90 focus:bg-paper focus:p-3">Skip the menu</a>
+        <Menu me={me} />
+        <div className="body">
+          {/* The inbox shows it itself: there it knows which ticket is open. */}
+          {me?.sample && !inbox && <SampleBar />}
+          <main id="content" tabIndex={-1}>{children}</main>
         </div>
-        <Search sample={!!me?.sample} />
-        <KeyboardShortcuts />
-      </TicketDrawerProvider>
-    </DensityProvider>
+      </div>
+      <Search sample={!!me?.sample} />
+      <KeyboardShortcuts />
+    </>
   );
 }

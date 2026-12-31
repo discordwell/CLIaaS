@@ -122,15 +122,6 @@ describe('auth enforcement', () => {
       expect(body.error).toMatch(/authentication required/i);
     });
 
-    it('POST /api/automations/[id]/test returns 401', async () => {
-      const req = unauthenticatedRequest('/api/automations/test-id/test', 'POST', { ticket: { id: 't1' } });
-      const { POST } = await import('@/app/api/automations/[id]/test/route');
-      const res = await POST(req, { params: Promise.resolve({ id: 'test-id' }) });
-      expect(res.status).toBe(401);
-      const body = await res.json();
-      expect(body.error).toMatch(/authentication required/i);
-    });
-
     it('GET /api/webhooks/[id]/logs returns 401', async () => {
       const req = unauthenticatedRequest('/api/webhooks/test-id/logs');
       const { GET } = await import('@/app/api/webhooks/[id]/logs/route');

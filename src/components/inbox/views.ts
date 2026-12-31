@@ -41,28 +41,29 @@ export function inView(id: ViewId, t: DeskRow, me: Actor): boolean {
 
 export interface Group { name: string; tone?: 'late'; rows: DeskRow[] }
 
-const newest = (a: DeskRow, b: DeskRow): number => (a.lastAt > b.lastAt ? -1 : a.lastAt < b.lastAt ? 1 : 0);
+export const newest = (a: DeskRow, b: DeskRow): number => (a.lastAt > b.lastAt ? -1 : a.lastAt < b.lastAt ? 1 : 0);
 
-/** Split into groups by name, in the order the names are given. */
-function split(rows: DeskRow[], names: string[], which: (t: DeskRow) => number, order: Array<(a: DeskRow, b: DeskRow) => number>): Group[] {
+/** Groups by name, in the order the names are given; the first `urgentFirst` of them in the order of answering. */
+function split(rows: DeskRow[], names: string[], which: (t: DeskRow) => number, urgentFirst = names.length): Group[] {
   const parts: DeskRow[][] = names.map(() => []);
   for (const t of rows) parts[which(t)].push(t);
-  return names.map((name, i) => ({ name, rows: parts[i].sort(order[i]) })).filter((g) => g.rows.length);
+  return names.map((name, i) => ({ name, rows: i < urgentFirst ? parts[i].sort(byUrgency) : parts[i] })).filter((g) => g.rows.length);
 }
 
+/** `all` comes newest first and stays so where nothing is urgent. */
 export function groupsOf(id: ViewId, all: readonly DeskRow[], me: Actor, now: number): Group[] {
   const rows = all.filter((t) => inView(id, t, me));
   switch (id) {
     case 'reply':
-      return split(rows, ['Late', 'Due within the hour', 'Later'], (t) => ({ late: 0, soon: 1, later: 2 })[dueFor(t, now)!.state], [byUrgency, byUrgency, byUrgency])
+      return split(rows, ['Late', 'Due within the hour', 'Later'], (t) => ({ late: 0, soon: 1, later: 2 })[dueFor(t, now)!.state])
         .map((g) => (g.name === 'Late' ? { ...g, tone: 'late' as const } : g));
     case 'approval':
-      return split(rows, ['Drafts', 'Handed over'], (t) => (t.proposal ? 0 : 1), [byUrgency, byUrgency]);
+      return split(rows, ['Drafts', 'Handed over'], (t) => (t.proposal ? 0 : 1));
     case 'mine':
     case 'unassigned':
-      return split(rows, ['Needs a reply', 'Waiting for customer', 'On hold'], (t) => (needsReply(t) ? 0 : t.status === 'on_hold' ? 2 : 1), [byUrgency, newest, newest]);
+      return split(rows, ['Needs a reply', 'Waiting for customer', 'On hold'], (t) => (needsReply(t) ? 0 : t.status === 'on_hold' ? 2 : 1), 1);
     default:
-      return rows.length ? [{ name: '', rows: rows.sort(newest) }] : [];
+      return rows.length ? [{ name: '', rows }] : [];
   }
 }
 

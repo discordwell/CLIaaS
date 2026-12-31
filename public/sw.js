@@ -38,17 +38,9 @@ self.addEventListener('fetch', (event) => {
   // Skip non-GET requests
   if (request.method !== 'GET') return;
 
-  // API routes: network-only (avoid caching sensitive data)
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(
-      fetch(request)
-        .catch(() => new Response('{"error":"offline"}', {
-            status: 503,
-            headers: { 'Content-Type': 'application/json' },
-          }))
-    );
-    return;
-  }
+  // API routes are none of our business: nothing is cached, and the live stream
+  // of the inbox has to notice by itself when the connection is gone.
+  if (url.pathname.startsWith('/api/')) return;
 
   // Pages show tickets and customers: they are never kept on the device.
   if (request.mode === 'navigate') {

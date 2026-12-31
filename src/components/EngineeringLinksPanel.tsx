@@ -211,7 +211,7 @@ export default function EngineeringLinksPanel({
     <section className="mt-8 border-2 border-zinc-950 bg-white p-6">
       <div className="flex items-center justify-between">
         <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-zinc-500">
-          Engineering Links
+          Issues in Jira and Linear
         </h3>
         <div className="flex items-center gap-2">
           <button
@@ -219,14 +219,14 @@ export default function EngineeringLinksPanel({
             onClick={formMode === "link" ? closeForm : openLinkForm}
             className="border-2 border-zinc-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase text-zinc-600 hover:border-zinc-950"
           >
-            {formMode === "link" ? "Cancel" : "Link Existing Issue"}
+            {formMode === "link" ? "Cancel" : "Link an issue"}
           </button>
           <button
             type="button"
             onClick={formMode === "create" ? closeForm : openCreateForm}
             className="border-2 border-zinc-950 bg-zinc-950 px-4 py-2 font-mono text-xs font-bold uppercase text-white hover:bg-zinc-800"
           >
-            {formMode === "create" ? "Cancel" : "Create Issue"}
+            {formMode === "create" ? "Cancel" : "Create an issue"}
           </button>
         </div>
       </div>
@@ -329,12 +329,12 @@ export default function EngineeringLinksPanel({
       {/* Links list */}
       <div className="mt-4">
         {loading && links.length === 0 ? (
-          <p className="py-4 text-center font-mono text-xs text-zinc-400">
+          <p className="py-2 text-sm text-zinc-500">
             Loading...
           </p>
         ) : links.length === 0 ? (
-          <p className="py-4 text-center font-mono text-xs text-zinc-400">
-            No engineering links yet
+          <p className="py-2 text-sm text-zinc-500">
+            None yet.
           </p>
         ) : (
           <div className="divide-y divide-zinc-200">
