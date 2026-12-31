@@ -35,7 +35,9 @@ export async function importerFor(workspaceId?: string, dir?: string): Promise<I
 const KEEP_HOURS = 6;
 /** Unpacked, of one part and of all together. */
 const PART_LIMIT = 40_000_000;
-const LIMIT = 1_500_000_000;
+const LIMIT = 500_000_000;
+/** Packed, everything of one workspace that waits. */
+const WAITING = 500_000_000;
 
 export const isUpload = (id: string): boolean => /^[a-z0-9-]{20,40}$/.test(id);
 
@@ -49,10 +51,15 @@ function waiting(workspaceId: string | undefined): string {
   return root;
 }
 
-export function keepPart(workspaceId: string | undefined, id: string, part: number, bytes: Buffer): void {
-  const folder = join(waiting(workspaceId), id);
+/** False: this workspace has more waiting than any export needs. */
+export function keepPart(workspaceId: string | undefined, id: string, part: number, bytes: Buffer): boolean {
+  const root = waiting(workspaceId);
+  const there = readdirSync(root).flatMap((name) => readdirSync(join(root, name)).map((file) => statSync(join(root, name, file)).size));
+  if (there.reduce((sum, size) => sum + size, bytes.length) > WAITING) return false;
+  const folder = join(root, id);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   writeFileSync(join(folder, String(part)), bytes);
+  return true;
 }
 
 /** All parts together; null when one is missing or is not what it should be. */

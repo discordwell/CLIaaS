@@ -44,8 +44,11 @@ async function dropped(items: DataTransferItemList): Promise<Source[]> {
     }
   };
   // The list is gone after the first wait.
-  const entries = [...items].map((i) => i.webkitGetAsEntry()).filter((e): e is FileSystemEntry => !!e);
-  for (const e of entries) await walk(e, '');
+  const given = [...items].filter((i) => i.kind === 'file').map((i) => ({ entry: i.webkitGetAsEntry(), file: i.getAsFile() }));
+  for (const { entry, file } of given) {
+    if (entry) await walk(entry, '');
+    else if (file) found.push({ name: file.name, blob: file });
+  }
   return found.filter((f) => !/(^|\/)(\.DS_Store|Thumbs\.db)$/.test(f.name));
 }
 
@@ -237,6 +240,7 @@ function Bar({ done }: { done: number }) {
 function Earlier() {
   const [imports, setImports] = useState<ImportRecord[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
+  const [sure, setSure] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ name: string; result: Extract<UndoResult, { ok: false }> } | null>(null);
   const load = useCallback(async () => {
     const response = await fetch('/api/import');
@@ -250,6 +254,7 @@ function Earlier() {
     const response = await fetch(`/api/import/${name}${keep ? '?keep=worked' : ''}`, { method: 'DELETE' });
     const result = (await response.json().catch(() => ({ ok: false, code: 'not_found', error: 'That did not work. Nothing was changed.' }))) as UndoResult;
     setAsking(null);
+    setSure(null);
     setRefused(result.ok ? null : { name, result: { ...result, error: result.error ?? 'That did not work. Nothing was changed.' } });
     if (result.ok) await load();
   };
@@ -265,14 +270,16 @@ function Earlier() {
               <span className="font-bold">{r.from}</span>
               <span>{[r.added && `${plural(r.added, 'new ticket')}`, r.updated && `${number(r.updated)} updated`, !r.added && !r.updated && plural(r.counts.customers, 'customer')].filter(Boolean).join(', ')}</span>
               <span className="text-zinc-600">{new Date(r.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, {r.by}</span>
-              <button type="button" disabled={asking === r.name} onClick={() => void takeOut(r.name, false)} className="ml-auto underline underline-offset-4 disabled:text-zinc-400">{asking === r.name ? 'Taking out…' : 'Take out'}</button>
+              <button type="button" disabled={asking === r.name} onClick={() => (sure === r.name ? void takeOut(r.name, false) : setSure(r.name))} onBlur={() => setSure(null)} className={`ml-auto underline underline-offset-4 disabled:text-zinc-400 ${sure === r.name ? 'font-bold text-red-700' : ''}`}>
+                {asking === r.name ? 'Taking out…' : sure === r.name ? `Yes, take out ${r.added + r.updated ? plural(r.added + r.updated, 'ticket') : 'this import'}` : 'Take out'}
+              </button>
             </div>
             {refused?.name === r.name && (
               <div role="alert" className="mt-2 border-l-4 border-amber-500 pl-3">
                 <p>{refused.result.error}{refused.result.tickets && ` #${refused.result.tickets.slice(0, 8).join(', #')}${refused.result.tickets.length > 8 ? ' and more' : ''}`}</p>
                 {refused.result.code === 'worked_on' && (
                   <p className="mt-2 flex gap-4">
-                    <button type="button" onClick={() => void takeOut(r.name, true)} className="font-bold underline underline-offset-4">Keep those, take out the other {number(r.added + r.updated - (refused.result.tickets?.length ?? 0))}</button>
+                    <button type="button" onClick={() => void takeOut(r.name, true)} className="font-bold underline underline-offset-4">{refused.result.tickets?.length === 1 ? 'Keep it' : 'Keep them'}, take out the other {number(r.added + r.updated - (refused.result.tickets?.length ?? 0))}</button>
                     <button type="button" onClick={() => setRefused(null)} className="underline underline-offset-4">Leave it</button>
                   </p>
                 )}

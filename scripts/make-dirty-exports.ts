@@ -140,7 +140,7 @@ const western = (t: string): Buffer => Buffer.from(t.replace(/’/g, '\x92').rep
 const seconds = (d: Date): number => d.getTime() / 1000;
 const none = { nul: 0 };
 
-function zip(entries: Array<{ name: string; bytes: Buffer; packed?: Buffer; size?: number }>): Buffer {
+export function zip(entries: Array<{ name: string; bytes: Buffer; packed?: Buffer; size?: number }>): Buffer {
   const parts: Buffer[] = [];
   const list: Buffer[] = [];
   let at = 0;
@@ -186,7 +186,7 @@ export const FORMATS: Record<string, Format> = {
         url: `https://acme.zendesk.com/api/v2/tickets/${c.id}.json`, id: c.id, created_at: dateOf(c, iso), updated_at: iso(c.moved), subject: c.subject, description: c.mails[0].text,
         status: c.dirt === 'gone' ? 'deleted' : c.dirt === 'status' && !old ? ODD_STATUS : ZD_STATUS[c.status], priority: c.dirt === 'priority' ? ODD_PRIORITY : c.priority === 1 ? null : PRIORITIES[c.priority],
         tags: c.tags, via: { channel: 'email' }, requester: c.asked ? { id: c.asked.id, ...(c.asked.lost ? {} : { name: c.asked.name, email: c.asked.email }) } : null, assignee_id: c.owner?.id ?? null,
-        comments: mailsOf(c).map((m) => ({ id: m.id, author_id: m.from?.id ?? null, html_body: m.html, body: m.text, public: !m.note, created_at: iso(m.at), attachments: m.id % 40 ? [] : [{ id: m.id, file_name: 'photo.jpg', content_url: 'https://acme.zendesk.com/attachments/photo.jpg', size: 2048 }] })),
+        comments: mailsOf(c).map((m) => ({ id: m.id, author_id: m.from?.id ?? null, html_body: m.html, body: m.text, public: !m.note, created_at: iso(m.at), attachments: m.id % 40 || !m.text ? [] : [{ id: m.id, file_name: 'photo.jpg', content_url: 'https://acme.zendesk.com/attachments/photo.jpg', size: 2048 }] })),
       })));
       const users = [...w.people.filter((p) => !p.lost), ...w.staff].map((p) => utf8(json({ user: { id: p.id, name: p.name, email: p.email, role: p.staff ? 'agent' : 'end-user', organization_id: p.org ?? null } })));
       const stray = w.strays.map((m) => utf8(json({ ticket_id: 1, id: m.id, author_id: m.from!.id, body: m.text, public: true, created_at: iso(m.at) })));

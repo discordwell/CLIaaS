@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { nameOf } from '@/lib/desk/open';
 import { checked, Counted } from '@/lib/import/check';
 import { collect, forget, isUpload, withImporter } from '@/lib/import/http';
 
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
     const sent = collect(user.workspaceId, upload, parts);
     const model = sent && checked(sent);
     if (!model) return NextResponse.json({ error: 'The upload is not complete. Please try again.' }, { status: 400 });
-    const done = await importer.write(model, { ...about.data, by: process.env.DATABASE_URL ? user.name || user.email : process.env.CLIAAS_USER?.trim() || 'You' });
+    const done = await importer.write(model, { ...about.data, by: process.env.DATABASE_URL ? await nameOf(user) : process.env.CLIAAS_USER?.trim() || 'You' });
     forget(user.workspaceId, upload);
     return NextResponse.json({ import: done });
   });

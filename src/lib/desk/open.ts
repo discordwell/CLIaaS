@@ -43,7 +43,7 @@ async function userOf(workspaceId: string, called: string | undefined): Promise<
 
 const names = new Map<string, string>();
 
-async function nameOf(user: AuthUser): Promise<string> {
+export async function nameOf(user: AuthUser): Promise<string> {
   if (user.name) return user.name;
   const known = names.get(user.id);
   if (known) return known;

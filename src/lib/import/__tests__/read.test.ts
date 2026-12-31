@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { deflateRawSync } from 'zlib';
-import { FORMATS, makeExport, messageLine, ticketLine } from '../../../../scripts/make-dirty-exports';
+import { FORMATS, makeExport, messageLine, ticketLine, zip } from '../../../../scripts/make-dirty-exports';
 import { readExport } from '../read';
 import { htmlToText } from '../text';
 import type { ReadResult } from '../types';
@@ -53,6 +53,23 @@ describe('spreadsheets', () => {
     expect(model.tickets.map((t) => t.createdAt.slice(0, 10))).toEqual(['2026-04-03', '2026-04-25']);
   });
 
+  it('reads an Excel file: shared texts, dates as numbers, empty cells, a second sheet', async () => {
+    const xml = (body: string) => Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${body}`);
+    const row = (n: number, cells: string) => `<row r="${n}" spans="1:5">${cells}</row>`;
+    const file = zip([
+      { name: '[Content_Types].xml', bytes: xml('<Types/>') },
+      { name: 'xl/workbook.xml', bytes: xml('<workbook><sheets><sheet name="Tickets" sheetId="1" r:id="rId1"/><sheet name="People &amp; more" sheetId="2" r:id="rId2"/></sheets></workbook>') },
+      { name: 'xl/styles.xml', bytes: xml('<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy\\ hh:mm"/></numFmts><cellXfs count="2"><xf numFmtId="0" fontId="0"/><xf numFmtId="164" fontId="0" applyNumberFormat="1"/></cellXfs></styleSheet>') },
+      { name: 'xl/sharedStrings.xml', bytes: xml('<sst><si><t>Ticket</t></si><si><t>Subject</t></si><si><t>E-Mail</t></si><si><t>Status</t></si><si><t>Created</t></si><si><r><t>Lamp </t></r><r><rPr><b/></rPr><t xml:space="preserve">&amp; Müller</t></r></si><si><t>ana@x.example</t></si><si><t>open</t></si></sst>') },
+      { name: 'xl/worksheets/sheet1.xml', bytes: xml(`<worksheet><sheetData>${row(1, [0, 1, 2, 3, 4].map((s, i) => `<c r="${'ABCDE'[i]}1" t="s"><v>${s}</v></c>`).join(''))}${row(2, '<c r="A2"><v>17</v></c><c r="B2" t="s"><v>5</v></c><c r="C2" t="s"><v>6</v></c><c r="D2" t="s"><v>7</v></c><c r="E2" s="1"><v>46093.586805555555</v></c>')}${row(3, '<c r="A3"><v>18</v></c><c r="B3" t="inlineStr"><is><t>Second</t></is></c><c r="D3" t="s"><v>7</v></c>')}</sheetData></worksheet>`) },
+      { name: 'xl/worksheets/sheet2.xml', bytes: xml(`<worksheet><sheetData>${row(1, '<c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1" t="s"><v>2</v></c><c r="C1" t="inlineStr"><is><t>Phone</t></is></c>')}${row(2, '<c r="A2" t="inlineStr"><is><t>Cy</t></is></c><c r="B2" t="inlineStr"><is><t>cy@x.example</t></is></c><c r="C2"><v>491234</v></c>')}</sheetData></worksheet>`) },
+    ]);
+    const { model, tables } = await readExport([blob('list.xlsx', file as BlobPart)], { zone: 'Europe/Berlin' });
+    expect(model.tickets.map((t) => [t.externalId, t.subject, t.createdAt])).toEqual([['17', 'Lamp & Müller', '2026-03-12T13:05:00.000Z'], ['18', 'Second', '2026-03-12T13:05:00.000Z']]);
+    expect(model.customers).toMatchObject([{ name: 'ana@x.example' }, { name: 'Cy', phone: '491234' }, { name: 'Unknown' }]);
+    expect(tables.map((x) => [x.file, x.kind])).toEqual([['list.xlsx (Tickets)', 'tickets'], ['list.xlsx (People & more)', 'customers']]);
+  });
+
   it('knows a table of customers from a table of tickets', async () => {
     const { model } = await readExport([blob('people.csv', 'Name,Email,Company,Phone\nAna Roe,ana@x.example,Lamps,123\n')]);
     expect(model.tickets).toEqual([]);
@@ -87,7 +104,11 @@ describe('mail to text', () => {
   it('keeps what a person reads and marks what was quoted', () => {
     const html = '<style>p{}</style><p>Hello&nbsp;Bo,</p><p>see <a href="https://x.example/a?b=1&amp;c=2">the list</a>:</p><ul><li>one<li>two</ul><img src="https://t.example/p.gif" width="1" height="1"><img src="a.png" alt="Lamp">'
       + '<div class="gmail_quote">On Monday Bo wrote:<blockquote>Old <b>mail</b><br>second line</blockquote></div>';
-    expect(htmlToText(html)).toBe('Hello Bo,\n\nsee the list (https://x.example/a?b=1&c=2):\n\n- one\n- two\n\n[Lamp]\n> On Monday Bo wrote:\n>\n> > Old mail\n> > second line');
+    expect(htmlToText(html)).toBe('Hello Bo,\n\nsee the list (https://x.example/a?b=1&c=2):\n\n- one\n- two\n\n[Lamp]\nOn Monday Bo wrote:\n\n> Old mail\n> second line');
+  });
+
+  it('quotes what follows the mark of Outlook', () => {
+    expect(htmlToText('<div>Works now.</div><div id="divRplyFwdMsg"><b>From:</b> Support</div><div>Try again</div>')).toBe('Works now.\n\n> From: Support\n> Try again');
   });
 
   it('does not stand still on a tag that never ends', () => {

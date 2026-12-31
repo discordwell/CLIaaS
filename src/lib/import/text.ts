@@ -56,6 +56,7 @@ export function htmlToText(html: string): string {
   const stack: Array<{ tag: string; quote: boolean; href?: string; from: number }> = [];
   let quotes = 0;
   let quotesBefore = 0;
+  let old = false;
 
   const flush = (): void => {
     const text = pre ? line.trimEnd() : line.trim();
@@ -122,7 +123,9 @@ export function htmlToText(html: string): string {
     if (BLOCKS.has(name) || name === 'blockquote' || name === 'li' || name === 'tr') end(PARAGRAPHS.has(name) ? 2 : 1);
     const marks = `${attribute(tag, 'class')} ${attribute(tag, 'id')}`;
     if (/\bgmail_signature\b|\bmoz-signature\b/.test(marks)) { end(1); if (!silent) { line = '--'; flush(); } }
-    const quote = name === 'blockquote' || (/\bgmail_quote\b|\byahoo_quoted\b|\bmoz-cite-prefix\b|\bdivRplyFwdMsg\b/.test(marks) && !stack.some((s) => s.quote));
+    // Outlook marks only the place where the earlier mail begins: from there on all is quoted.
+    if (!old && (/\bdivRplyFwdMsg\b/.test(marks) || (name === 'div' && /border-top:\s*solid #(?:E1E1E1|B5C4DF) 1\.0pt/i.test(tag)))) { flush(); quotes++; old = true; gap = 2; }
+    const quote = name === 'blockquote' || (/\byahoo_quoted\b/.test(marks) && !stack.some((s) => s.quote));
     if (quote) { flush(); quotes++; }
     if (SILENT.has(name)) silent++;
     if (name === 'pre') pre++;
