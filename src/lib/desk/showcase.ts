@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { byUrgency, needsReply } from './desk';
+import { byUrgency, needsReply } from './due';
 import { FileStore } from './file-store';
 import { sampleFolder } from './sample';
 import type { DeskRow, DeskThread } from './types';

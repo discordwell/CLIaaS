@@ -8,25 +8,26 @@ import { currentWork, onWork, startWork, stopWork } from "./work";
 const STEPS = ["approve", "look", "work", "write", "own"] as const;
 type Step = (typeof STEPS)[number];
 
-/** Which steps are behind the visitor on this desk: skipped ones, and looking at the customer's side. */
+/** What is behind the visitor on this desk without the desk knowing it: skipped steps, and what they have read as the customer. */
+type Passed = Step | `read:${string}`;
 const PASSED = "cliaas-sample-passed";
 
-function readPassed(since: string): Step[] {
+function readPassed(since: string): Passed[] {
   try {
-    const stored = JSON.parse(localStorage.getItem(PASSED) ?? "null") as { since: string; steps: Step[] } | null;
+    const stored = JSON.parse(localStorage.getItem(PASSED) ?? "null") as { since: string; steps: Passed[] } | null;
     return stored?.since === since ? stored.steps : [];
   } catch {
     return [];
   }
 }
 
-export function pass(since: string, step: Step): void {
+export function pass(since: string, ...steps: Passed[]): void {
   try {
-    localStorage.setItem(PASSED, JSON.stringify({ since, steps: [...new Set([...readPassed(since), step])] }));
+    localStorage.setItem(PASSED, JSON.stringify({ since, steps: [...new Set([...readPassed(since), ...steps])] }));
   } catch { /* the step comes again, nothing else */ }
 }
 
-type Seen = Visit & { passed: Step[] };
+type Seen = Visit & { passed: Passed[] };
 
 /** The state of the visit, asked for again whenever `version` changes or, without one, when the desk's stream says so. */
 function useVisit(version: number | undefined): { visit: Seen | null; ask: () => Promise<void> } {
@@ -59,7 +60,8 @@ function useVisit(version: number | undefined): { visit: Seen | null; ask: () =>
 }
 
 const link = "whitespace-nowrap underline decoration-zinc-400 underline-offset-4 hover:decoration-zinc-950";
-const main = "whitespace-nowrap bg-zinc-950 px-3 font-medium leading-7 text-white hover:bg-zinc-700";
+// Marked important, because the inbox takes the looks of every button inside it away.
+const main = "whitespace-nowrap bg-zinc-950! px-3! font-medium leading-7! text-white! hover:bg-zinc-700!";
 
 function Post({ to, name, value, className, children }: { to: string; name?: string; value?: string; className: string; children: React.ReactNode }) {
   return (
@@ -71,7 +73,7 @@ function Post({ to, name, value, className, children }: { to: string; name?: str
 }
 
 /** Above the inbox while a visitor works at the sample desk: where they are, and one thing to do next. */
-export default function SampleBar({ openTicket, version }: { openTicket?: { id: string; number: string } | null; version?: number }) {
+export default function SampleBar({ openTicket, version, sending }: { openTicket?: { id: string; number: string } | null; version?: number; /** A reply is held back for a moment. */ sending?: boolean }) {
   const { visit, ask } = useVisit(version);
   const work = useSyncExternalStore(onWork, currentWork, currentWork);
   const skip = (step: Step) => {
@@ -86,7 +88,7 @@ export default function SampleBar({ openTicket, version }: { openTicket?: { id: 
         <span className="text-zinc-600"><span className="hidden xl:inline"> of Spokeday, an invented company</span>. Nothing is sent.</span>
       </p>
       <div className="order-last flex w-full min-w-0 items-center gap-x-4 pb-0.5 sm:order-none sm:w-auto sm:pb-0">
-        {visit && <Next visit={visit} open={openTicket?.number} work={work} skip={skip} />}
+        {visit && <Next visit={visit} open={openTicket?.number} sending={sending} work={work} skip={skip} />}
       </div>
       <div className="flex items-center gap-x-3 text-zinc-600 sm:gap-x-4">
         <Post to="/try/open" name="again" value="1" className={link}>Start again</Post>
@@ -96,7 +98,7 @@ export default function SampleBar({ openTicket, version }: { openTicket?: { id: 
   );
 }
 
-function Next({ visit, open, work, skip }: { visit: Seen; open?: string; work: ReturnType<typeof currentWork>; skip: (step: Step) => void }) {
+function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string; sending?: boolean; work: ReturnType<typeof currentWork>; skip: (step: Step) => void }) {
   const { answered, wrote, first, left, home, passed } = visit;
   const say = (text: string) => <span className="min-w-0 truncate">{text}</span>;
 
@@ -120,6 +122,11 @@ function Next({ visit, open, work, skip }: { visit: Seen; open?: string; work: R
       </>
     );
   }
+
+  if (wrote?.state === "answered" && !passed.includes(`read:${wrote.number}`)) {
+    return <>{say("Your ticket is answered.")}<Link href={`/try/customer/${wrote.number}`} className={main}>See what you got</Link></>;
+  }
+  if (sending && !answered) return say("It goes out in a moment.");
 
   const done: Record<Step, boolean> = { approve: !!answered || !first, look: !answered, work: left === 0, write: !!wrote, own: false };
   const step = STEPS.find((s) => !done[s] && !passed.includes(s)) ?? "own";

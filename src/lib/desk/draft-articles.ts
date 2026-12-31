@@ -357,7 +357,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
       ...(foreign ? ['The customer writes German, the article is in English. I cannot translate it.'] : []),
     ],
     sources: [{ id: article.id, title: article.title, quote }],
-    doubt: 'I compare words and do not understand the question. Please check that this is what the customer means.',
+    doubt: 'whether the customer means this. I only compare words, there is no model behind me.',
     confidence: Math.round(Math.min(0.85, 0.35 + 0.5 * covered) * (foreign ? 0.85 : 1) * 100) / 100,
   };
 }

@@ -21,17 +21,20 @@ const post = async (url: string, body: unknown): Promise<{ ok: boolean; error?: 
 const askAgent = (number: string) => void post("/api/desk/draft", { ref: number });
 
 /** Shows what happens to this ticket as it happens, and remembers that the visitor has been here. */
-export function Watch({ ticketId, since }: { ticketId: string; since: string }) {
+export function Watch({ ticketId, since, read }: { ticketId: string; since: string; /** The number of a ticket that is answered now. */ read?: string }) {
   const router = useRouter();
   useEffect(() => {
     pass(since, "look");
+    if (read) pass(since, `read:${read}`);
+  }, [since, read]);
+  useEffect(() => {
     const source = new EventSource("/api/desk/stream");
     source.onmessage = (event) => {
       const { rows, reset } = JSON.parse(event.data as string) as { rows: Array<{ id: string }>; reset?: boolean };
       if (reset || rows.some((r) => r.id === ticketId)) router.refresh();
     };
     return () => source.close();
-  }, [ticketId, since, router]);
+  }, [ticketId, router]);
   return null;
 }
 
