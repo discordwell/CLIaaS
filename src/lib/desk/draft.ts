@@ -7,7 +7,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { answerFromArticles, nearestArticles } from './draft-articles';
-import { byUrgency, needsReply, type Desk } from './desk';
+import type { Desk } from './desk';
+import { byUrgency, needsReply } from './due';
 import { sampleFolder } from './sample';
 import type { Action, ActResult, Actor, Article, DeskRow, DeskThread, Edits, Source } from './types';
 
@@ -88,7 +89,7 @@ async function fromModel(desk: Desk, thread: DeskThread, onItsOwn: boolean): Pro
       if (config.requireKbCitation && !answer.sources.some((s) => s.quote)) return { kind: 'handoff', why: 'I have an answer, but no article that supports it. Here only answers with a source may go out.' };
       const { detectPII } = await import('../ai/pii-detector');
       if (config.piiDetection && detectPII(answer.body).hasPII) {
-        return { ...answer, wait: true, doubt: ['The reply holds a card, phone or key number.', answer.doubt].filter(Boolean).join(' ') };
+        return { ...answer, wait: true, doubt: ['whether the card, phone or key number in it may go out.', answer.doubt].filter(Boolean).join(' ') };
       }
       return answer;
     },

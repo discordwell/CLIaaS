@@ -55,7 +55,7 @@ Answer with one JSON object and nothing else:
   "reply": "the text for the customer",
   "reasons": ["2 to 4 short facts from the ticket or the articles that lead to this answer"],
   "sources": [{ "id": "id of the article", "quote": "the sentence the answer rests on" }],
-  "doubt": "what you could not make sure of, or an empty string",
+  "doubt": "completes the sentence: Not sure about ... Empty when there is nothing",
   "confidence": 0.0 to 1.0,
   "status": "solved" when nothing is left to do, "pending" when the customer has to answer,
   "tags": ["at most 2 short tags, only when they help"]
@@ -122,7 +122,8 @@ function check(sources: unknown, articles: Article[]): { sources: Source[]; inve
       if (article) kept.push({ id: article.id, title: article.title });
     }
   }
-  return { sources: kept, invented };
+  // An article with a quotation needs no second line without one.
+  return { sources: kept.filter((s) => s.quote || !kept.some((k) => k.quote && k.id === s.id)), invented };
 }
 
 /** Throws when the model cannot be reached or answers nonsense. */
@@ -136,7 +137,7 @@ export async function askModel(model: Model, thread: DeskThread, everything: Art
 
   const { sources, invented } = check(reply.sources, articles);
   const confidence = typeof reply.confidence === 'number' && Number.isFinite(reply.confidence) ? Math.min(1, Math.max(0, reply.confidence)) : 0;
-  const doubt = [typeof reply.doubt === 'string' ? reply.doubt.trim() : '', invented ? 'It named a source that does not stand like this in the articles.' : ''].filter(Boolean).join(' ');
+  const doubt = [typeof reply.doubt === 'string' ? reply.doubt.trim() : '', invented ? 'one of the sources: it does not stand like this in the articles.' : ''].filter(Boolean).join(' ');
   const tags = texts(reply.tags).slice(0, 2);
   return {
     kind: 'propose', body, reasons: texts(reply.reasons).slice(0, 4), sources,

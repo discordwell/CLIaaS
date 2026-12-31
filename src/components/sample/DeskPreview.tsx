@@ -63,12 +63,12 @@ function Row({ ticket: t, now, current }: { ticket: DeskRow; now: number; curren
   return (
     <button
       name="ticket" value={t.number}
-      className={`relative grid w-full grid-cols-[14px_112px_minmax(0,1fr)_46px_40px] items-center gap-x-1.5 whitespace-nowrap px-3 text-left leading-[29px] hover:bg-zinc-50 ${current ? "bg-zinc-100 shadow-[inset_3px_0_0_#09090b]" : ""}`}
+      className={`relative grid w-full grid-cols-[14px_112px_minmax(0,1fr)_58px_40px] items-center gap-x-1.5 whitespace-nowrap px-3 text-left leading-[29px] hover:bg-zinc-50 ${current ? "bg-zinc-100 shadow-[inset_3px_0_0_#09090b]" : ""}`}
     >
       <span aria-hidden className={`font-mono text-[11px] font-bold ${urgent ? "text-red-600" : ""}`}>{urgent ? "!!" : t.priority === "high" ? "!" : ""}</span>
       <span className="truncate">{t.requester.name}</span>
       <span className="truncate text-zinc-500"><span className="mr-2 text-zinc-950">{t.subject}</span>{t.snippet}</span>
-      <span className="font-mono text-[11px] text-[#2f4bff]">{t.proposal ? "draft" : t.handoff ? "asks" : ""}</span>
+      <span className="font-mono text-[11px] text-[#2f4bff]">{t.proposal ? "draft" : t.handoff ? "asks you" : ""}</span>
       <span className="text-right font-mono text-[11px]">{waited(t, now)}</span>
     </button>
   );

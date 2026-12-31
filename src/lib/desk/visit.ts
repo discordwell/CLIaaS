@@ -3,7 +3,8 @@
 import { cookies } from 'next/headers';
 import { getSession } from '../auth';
 import { untouched } from './draft';
-import { Desk, byUrgency } from './desk';
+import { Desk } from './desk';
+import { byUrgency } from './due';
 import { SAMPLE_COOKIE, isSampleId, openSample, sampleSince } from './sample';
 import type { DeskRow } from './types';
 

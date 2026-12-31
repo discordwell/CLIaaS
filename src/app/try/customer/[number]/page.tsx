@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "What the customer sees" };
 
 const signed = (from: Actor): string =>
-  from.kind === "agent" ? `${from.name}, software agent at Spokeday` : from.name === "You" ? "You, for Spokeday" : `${from.name}, Spokeday`;
+  from.kind === "agent" ? (/agent$/i.test(from.name) ? `${from.name} at Spokeday` : `${from.name}, software agent at Spokeday`) : from.name === "You" ? "You, for Spokeday" : `${from.name}, Spokeday`;
 
 /** Mails are plain text; only bold print is shown as such. */
 const Text = ({ body }: { body: string }) => body.split(/\n{2,}/).map((paragraph, i) => (
@@ -45,7 +45,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ numbe
 
   return (
     <CustomerFrame sees={self ? "You are the customer now" : `This is what ${name} sees`} back={`/tickets/${ticket.number}`}>
-      <Watch ticketId={ticket.id} since={sampleSince(id)} />
+      <Watch ticketId={ticket.id} since={sampleSince(id)} read={ticket.lastFrom === "us" ? ticket.number : undefined} />
       <h1 className="text-pretty text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{ticket.subject}</h1>
       <p className="mt-2 font-mono text-xs text-zinc-500">Spokeday &lt;support@spokeday.example&gt;</p>
       <ol className="mt-6">
