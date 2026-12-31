@@ -145,7 +145,8 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
         continue;
       }
       const wrong = report.count('encoding');
-      const decoded = await decode(file.bytes, report, name);
+      const short = name.split('/').pop()!;
+      const decoded = await decode(file.bytes, report, short);
       seen.encoding = decoded.encoding;
       if (decoded.binary) {
         report.add('unknown_file', name);
@@ -157,9 +158,9 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
       if (!start) seen.what = 'Empty';
       else if (/^<!doctype html|^<html|^\{\\rtf/i.test(start)) report.add('unknown_file', name);
       else if (/\/manifest\.json$|^manifest\.json$/.test(name) && head.length < 20_000) seen.what = 'Notes about the export';
-      else if (/^[[{]/.test(start)) await records(name, jsonRecords(text, head, report, name), seen);
-      else if (start.startsWith('<')) await records(name, xmlRecords(text, report, name), seen);
-      else if (/[,;\t|]/.test(start.split('\n', 1)[0]) || /^sep=/i.test(start)) await rows(name, csvRows(text, head, report, name), seen);
+      else if (/^[[{]/.test(start)) await records(name, jsonRecords(text, head, report, short), seen);
+      else if (start.startsWith('<')) await records(name, xmlRecords(text, report, short), seen);
+      else if (/[,;\t|]/.test(start.split('\n', 1)[0]) || /^sep=/i.test(start)) await rows(name, csvRows(text, head, report, short), seen);
       else report.add('unknown_file', name);
       if (report.count('encoding') > wrong) seen.encoding = 'Windows-1252';
     } catch (err) {

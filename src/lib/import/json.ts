@@ -200,7 +200,7 @@ async function* fromStream(text: AsyncIterable<string>, report: Report, file: st
         } else if (open && inside.length <= 2 && LISTS.has(key)) {
           // It is a page: what follows are its records.
           const outer = inside.length > 1 ? keys[0] : '';
-          for (const _ of inside) around.push({ list: false, key: '' });
+          for (let i = 0; i < inside.length; i++) around.push({ list: false, key: '' });
           around.push({ list: true, key: !VAGUE.has(key) ? key : LISTS.has(outer) && !VAGUE.has(outer) ? outer : '' });
           start = -1;
           open = false;

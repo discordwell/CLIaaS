@@ -140,7 +140,6 @@ export function htmlToText(html: string): string {
   return out.join('\n');
 }
 
-// eslint-disable-next-line no-control-regex
 const UNSTORABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffe\uffff]/g;
 
 /** Text the stores can keep: no control characters, no halves of characters, line ends as \n. */

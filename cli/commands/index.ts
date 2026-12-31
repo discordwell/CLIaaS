@@ -10,6 +10,7 @@ import { registerConfigCommand } from './config.js';
 import { registerDemoCommand } from './demo.js';
 import { registerStatsCommand } from './stats.js';
 import { registerExportCommand } from './export.js';
+import { registerImportCommand } from './import.js';
 import { registerPipelineCommand } from './pipeline.js';
 import { registerWatchCommand } from './watch.js';
 import { registerBatchCommand } from './batch.js';
@@ -74,6 +75,7 @@ export function registerCommands(program: Command): void {
   registerDemoCommand(program);
   registerStatsCommand(program);
   registerExportCommand(program);
+  registerImportCommand(program);
   registerPipelineCommand(program);
   registerWatchCommand(program);
   registerBatchCommand(program);

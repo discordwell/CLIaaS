@@ -320,7 +320,7 @@ export class Builder {
 
   finish(): { model: ImportModel; people: Teammate[] } {
     const model = emptyModel();
-    const usualDayFirst = !this.options.zone?.startsWith('America/');
+    const usualDayFirst = this.options.dayFirst ?? !this.options.zone?.startsWith('America/');
     const { report } = this;
 
     // Two records with one mail address are one person.
@@ -376,14 +376,13 @@ export class Builder {
       const answers = (elsewhere.get(p.id)?.size ?? 0) >= 2;
       const told = p.team;
       const why = told ? 'The export says so' : reason.get(p.id) ?? (answers ? 'Writes on tickets of other people' : '');
-      const guess = told ?? (reason.has(p.id) || (answers && !p.known));
-      const isTeam = this.options.team?.[p.id] ?? guess;
+      const isTeam = told ?? (reason.has(p.id) || (answers && !p.known));
       if (isTeam) team.add(p.id);
       if (!p.name && !p.email) {
         report.add('unknown_person', `${p.id}`);
         p.name = `${p.source ? p.source[0].toUpperCase() + p.source.slice(1) : 'Person'} ${p.externalId}`;
       }
-      if (isTeam || (why && told !== false) || p.id in (this.options.team ?? {})) {
+      if (isTeam || (why && told !== false)) {
         people.push({ id: p.id, name: p.name || p.email!, ...(p.email ? { email: p.email } : {}), team: isTeam, why });
       }
     }

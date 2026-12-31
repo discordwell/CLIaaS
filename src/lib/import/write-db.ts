@@ -99,7 +99,7 @@ export async function writeModel(tx: Tx, workspaceId: string, model: ImportModel
   const integrations = new Map<string, string>();
   const everything = [...model.tickets, ...model.customers, ...model.team, ...model.organizations, ...model.articles];
   for (const provider of new Set(everything.map((r) => providerOf(r.source)))) {
-    const { rows } = await tx.execute<{ id: string }>(sql`insert into integrations (workspace_id, provider, status) values (${workspaceId}, ${provider}, ${provider === 'file' ? 'inactive' : 'active'})
+    const { rows } = await tx.execute<{ id: string }>(sql`insert into integrations (workspace_id, provider, status) values (${workspaceId}, ${provider}, ${job ? 'planned' : 'active'})
       on conflict (workspace_id, provider) do update set updated_at = now() returning id`);
     integrations.set(provider, rows[0].id);
   }
