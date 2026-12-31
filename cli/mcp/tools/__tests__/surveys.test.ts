@@ -25,6 +25,8 @@ vi.mock('@/lib/data-provider/index', () => ({
 }));
 
 // Mock scopes (enable all tools)
+vi.mock('../../../data', () => ({ loadTickets: () => mockLoadTickets() }));
+
 vi.mock('../scopes', () => ({
   isToolEnabled: vi.fn().mockReturnValue(true),
   scopeGuard: vi.fn().mockReturnValue(null),
@@ -82,10 +84,11 @@ describe('MCP survey tools', () => {
     registerSurveyTools(mockServer);
   });
 
-  it('registers 2 tools', () => {
-    expect(mockServer.tool).toHaveBeenCalledTimes(2);
+  it('registers 3 tools', () => {
+    expect(mockServer.tool).toHaveBeenCalledTimes(3);
     expect(registeredTools.has('survey_stats')).toBe(true);
     expect(registeredTools.has('survey_config')).toBe(true);
+    expect(registeredTools.has('survey_send')).toBe(true);
   });
 
   // ---- survey_stats ----
@@ -263,4 +266,102 @@ describe('MCP survey tools', () => {
   });
 
   // ---- survey_send ----
+
+  describe('survey_send', () => {
+    beforeEach(() => {
+      mockLoadTickets.mockResolvedValue([
+        {
+          id: 'tk-1',
+          externalId: 'EXT-1',
+          subject: 'Test ticket',
+          status: 'solved',
+          priority: 'normal',
+          source: 'zendesk',
+          requester: 'test@example.com',
+          tags: [],
+          createdAt: '2026-01-01',
+          updatedAt: '2026-01-01',
+        },
+      ]);
+      mockCreateSurveyResponse.mockResolvedValue({ id: 'sr-1' });
+    });
+
+    it('returns error for non-existent ticket', async () => {
+      const handler = registeredTools.get('survey_send')!;
+      const result = await handler({
+        ticketId: 'non-existent',
+        type: 'nps',
+        confirm: true,
+      }) as { content: Array<{ text: string }>, isError?: boolean };
+
+      expect(result.isError).toBe(true);
+    });
+
+    it('requires confirmation', async () => {
+      const handler = registeredTools.get('survey_send')!;
+      const result = await handler({
+        ticketId: 'tk-1',
+        type: 'nps',
+      }) as { content: Array<{ text: string }> };
+      const data = JSON.parse(result.content[0].text);
+
+      expect(data.confirmation_required).toBe(true);
+      expect(data.preview.surveyType).toBe('nps');
+      expect(data.preview.portalUrl).toMatch(/\/portal\/survey\//);
+    });
+
+    it('makes a link and does not claim to have sent it', async () => {
+      const handler = registeredTools.get('survey_send')!;
+      const result = await handler({
+        ticketId: 'tk-1',
+        type: 'nps',
+        confirm: true,
+      }) as { content: Array<{ text: string }> };
+      const data = JSON.parse(result.content[0].text);
+
+      expect(data.created).toBe(true);
+      expect(data.sent).toBe(false);
+      expect(data.token).toHaveLength(64);
+      expect(data.portalUrl).toMatch(/\/portal\/survey\/[a-f0-9]+#nps/);
+      expect(data.surveyType).toBe('nps');
+    });
+
+    it('creates pending survey response', async () => {
+      const handler = registeredTools.get('survey_send')!;
+      await handler({
+        ticketId: 'tk-1',
+        type: 'ces',
+        confirm: true,
+      });
+
+      expect(mockCreateSurveyResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ticketId: 'tk-1',
+          surveyType: 'ces',
+          token: expect.any(String),
+        }),
+      );
+    });
+
+    it('finds ticket by external ID', async () => {
+      const handler = registeredTools.get('survey_send')!;
+      const result = await handler({
+        ticketId: 'EXT-1',
+        type: 'nps',
+        confirm: true,
+      }) as { content: Array<{ text: string }> };
+      const data = JSON.parse(result.content[0].text);
+
+      expect(data.created).toBe(true);
+      expect(data.sent).toBe(false);
+      expect(data.ticketId).toBe('tk-1');
+    });
+
+    it('fails when the survey could not be stored', async () => {
+      mockCreateSurveyResponse.mockRejectedValue(new Error('DB down'));
+      const result = await registeredTools.get('survey_send')!({ ticketId: 'tk-1', type: 'nps', confirm: true }) as { content: Array<{ text: string }>, isError?: boolean };
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('DB down');
+    });
+  });
 });

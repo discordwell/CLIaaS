@@ -50,7 +50,9 @@ These 15 are there without any setting. Together they take about 2,400 tokens.
 
 One prompt, `clear-queue`, works through the queue. Tickets can be mentioned as `@cliaas:ticket://1024`.
 
-More tools load on request: `cliaas mcp --tools kb,reports`, or `CLIAAS_TOOLS=all`. The groups are `tickets`, `kb`, `automation`, `people`, `reports` and `connect`; `cliaas mcp --help` says what is in them.
+More tools load on request: `cliaas mcp --tools kb,people`, or `CLIAAS_TOOLS=all`. The groups are `tickets`, `kb`, `automation`, `people` and `connect`; `cliaas mcp --help` says what is in them.
+
+Parts that are not finished (campaigns, chatbots, workflows, forums, schedules, reports, quality reviews, plugins, compliance and others) are hidden and off. `CLIAAS_UNFINISHED=1` shows their commands and tool groups. They say what they cannot do yet, for example that no campaign is sent.
 
 ## Rules the desk enforces
 
@@ -72,6 +74,7 @@ House rules for every agent live in `house-rules.md` in the data folder, or in P
 | `CLIAAS_AGENT` | Name of the agent in the inbox. Default: the MCP client's name |
 | `CLIAAS_USER` | Name of the person at the command line |
 | `CLIAAS_TOOLS` | Tool groups to load besides the default ones |
+| `CLIAAS_UNFINISHED` | `1` shows the parts that are not finished |
 
 A checkout reads them from `.env`, the npm package from `~/.cliaas/.env`.
 
@@ -83,7 +86,7 @@ cli/desk.ts             opens the desk, finds the next ticket and fitting articl
 cli/commands/           everyday.ts, approve.ts, watch.ts, init.ts, and the rest
 cli/mcp/desk-tools.ts   the default tools
 cli/mcp/text.ts         what a ticket looks like for a model
-cli/mcp/groups.ts       the tool groups
+cli/mcp/groups.ts       the tool groups, finished and not
 src/lib/desk/           rules, both stores, and remote.ts for a desk on a server
 scripts/play-queue.ts   plays the whole scene without a model and counts calls and tokens
 ```

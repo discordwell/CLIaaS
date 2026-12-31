@@ -6,8 +6,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { textResult, errorResult } from '../util.js';
+import { withConfirmation, recordMCPAction } from './confirm.js';
+import { scopeGuard } from './scopes.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
-import { getCustomerActivities, getCustomerNotes } from '@/lib/customers/customer-store.js';
+import { getCustomerActivities, addCustomerNote,
+  getCustomerNotes } from '@/lib/customers/customer-store.js';
 
 export function registerCustomerTools(server: McpServer): void {
   // ---- customer_show ----
@@ -84,4 +87,57 @@ export function registerCustomerTools(server: McpServer): void {
     },
   );
 
+  // ---- customer_note ----
+  server.tool(
+    'customer_note',
+    'Add a note to a customer (requires confirm=true)',
+    {
+      customerId: z.string().describe('Customer ID'),
+      noteType: z
+        .enum(['note', 'call_log', 'meeting'])
+        .optional()
+        .describe('Type of note (default: note)'),
+      body: z.string().describe('Note body text'),
+      authorId: z.string().optional().describe('Author user ID'),
+      confirm: z.boolean().optional().describe('Must be true to create the note'),
+    },
+    async ({ customerId, noteType, body, authorId, confirm }) => {
+      const guard = scopeGuard('customer_note');
+      if (guard) return guard;
+
+      const result = withConfirmation(confirm, {
+        description: `Add ${noteType ?? 'note'} to customer ${customerId}`,
+        preview: {
+          customerId,
+          noteType: noteType ?? 'note',
+          bodyPreview: body.length > 200 ? body.slice(0, 200) + '...' : body,
+        },
+        execute: async () => {
+          if (process.env.DATABASE_URL) return { error: 'Customer notes cannot be stored in Postgres yet. Nothing was stored.' };
+          if (!(await (await getDataProvider()).loadCustomers()).some((c) => c.id === customerId)) return { error: `There is no customer ${customerId}. Nothing was stored.` };
+          const note = addCustomerNote({
+            customerId,
+            noteType: noteType ?? 'note',
+            body,
+            authorId,
+          });
+
+          const now = new Date().toISOString();
+          recordMCPAction({
+            tool: 'customer_note',
+            action: 'create',
+            params: { customerId, noteType: noteType ?? 'note' },
+            timestamp: now,
+            result: 'success',
+          });
+
+          return { created: true, note, timestamp: now };
+        },
+      });
+
+      if (result.needsConfirmation) return result.result;
+      const value = await result.value;
+      return textResult(value);
+    },
+  );
 }

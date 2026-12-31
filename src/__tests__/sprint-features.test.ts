@@ -277,17 +277,14 @@ describe('Campaigns', () => {
     expect(updated!.name).toBe('Updated Name');
   });
 
-  it('sendCampaign transitions status to sent', async () => {
+  it('sendCampaign refuses, because nothing delivers a campaign', async () => {
     const c = campaigns.createCampaign({
       name: 'Send Test',
       channel: 'email',
       subject: 'Test',
       templateBody: 'Body',
     });
-    const sent = await campaigns.sendCampaign(c.id);
-    expect(sent).not.toBeNull();
-    expect(sent!.status).toBe('sent');
-    expect(sent!.sentAt).toBeTruthy();
+    await expect(campaigns.sendCampaign(c.id)).rejects.toThrow('Nothing was sent');
   });
 
   it('getCampaignAnalytics returns breakdown', async () => {

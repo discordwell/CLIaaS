@@ -795,7 +795,7 @@ describe('5.3 PII -> Compliance -> Audit', () => {
     }
   });
 
-  it('scanEntity returns empty detections when DB unavailable (no fields)', async () => {
+  it('scanEntity gives no all-clear when there is no database to look in', async () => {
     // Mock getDb to return null (no DB)
     vi.doMock('@/db', () => ({
       getDb: () => null,
@@ -809,9 +809,7 @@ describe('5.3 PII -> Compliance -> Audit', () => {
 
     const { scanEntity } = await import('@/lib/compliance/pii-masking');
 
-    // scanEntity with no DB returns empty (getEntityFields returns null)
-    const results = await scanEntity('message', 'msg-1', 'ws-1');
-    expect(results).toEqual([]);
+    await expect(scanEntity('message', 'msg-1', 'ws-1')).rejects.toThrow('Nothing was scanned');
   });
 
   it('getPiiStats returns zero counts when DB unavailable', async () => {

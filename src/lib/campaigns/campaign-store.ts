@@ -289,40 +289,8 @@ export async function sendCampaign(id: string, workspaceId?: string): Promise<Ca
   if (!campaign) return null;
   if (campaign.status !== 'draft' && campaign.status !== 'scheduled') return null;
 
-  const now = new Date().toISOString();
-
-  // Mark as sending
-  const idx = campaigns.findIndex(c => c.id === id);
-  campaigns[idx] = {
-    ...campaigns[idx],
-    status: 'sending',
-    updatedAt: now,
-  };
-
-  // Create placeholder recipients (in a real system, these would come from the segment query)
-  const demoRecipientEmails = ['user1@example.com', 'user2@example.com', 'user3@example.com'];
-  for (const email of demoRecipientEmails) {
-    recipients.push({
-      id: `recip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      campaignId: id,
-      workspaceId,
-      email,
-      status: 'sent',
-      sentAt: now,
-    });
-  }
-
-  // Mark as sent
-  campaigns[idx] = {
-    ...campaigns[idx],
-    status: 'sent',
-    sentAt: now,
-    updatedAt: now,
-  };
-
-  persistCampaigns();
-  persistRecipients();
-  return campaigns[idx];
+  // Recipients and delivery are not built. A campaign marked as sent would be a lie.
+  throw new Error('Campaigns cannot be sent yet: choosing recipients and delivering to them is not built. Nothing was sent.');
 }
 
 export async function getCampaignAnalytics(id: string, workspaceId?: string): Promise<CampaignAnalytics | null> {

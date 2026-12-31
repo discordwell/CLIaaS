@@ -221,20 +221,6 @@ describe('Phase 6: Sync health store', () => {
 
 // ── Phase 7: Canned Responses UI Gap ────────────────────────
 
-describe('Phase 7: cannedResponseId in ticket_reply MCP', () => {
-  it('actions.ts includes cannedResponseId parameter', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../../cli/mcp/tools/actions.ts'),
-      'utf8',
-    );
-    expect(content).toContain('cannedResponseId');
-    expect(content).toContain('resolveMergeVariables');
-    expect(content).toContain('getCannedResponse');
-    expect(content).toContain('incrementCannedUsage');
-  });
-});
-
 describe('Phase 9: Mention and notification infrastructure', () => {
   it('mentions table exists in schema', async () => {
     const fs = await import('fs');
