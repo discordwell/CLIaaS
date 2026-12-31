@@ -48,13 +48,21 @@ export function openSample(id: string): FileStore {
   return openFileStore(`sample:${id}`, () => (found && existsSync(log) ? found : (found = { ...locateSample(log), maxBytes: MAX_BYTES })));
 }
 
-export function locateSample(log: string): FileDesk {
-  const folder = sampleFolder();
+/** When this desk was opened. What is older belongs to the sample. */
+export function sampleSince(id: string): string {
+  return sinceOf(join(visitors(), `${id}.jsonl`));
+}
+
+function sinceOf(log: string): string {
   if (!existsSync(log)) {
     mkdirSync(dirname(log), { recursive: true });
     appendFileSync(log, `${JSON.stringify({ sampleSince: new Date().toISOString() })}\n`);
   }
-  const { sampleSince } = JSON.parse(readFileSync(log, 'utf-8').split('\n', 1)[0]) as { sampleSince: string };
+  return (JSON.parse(readFileSync(log, 'utf-8').split('\n', 1)[0]) as { sampleSince: string }).sampleSince;
+}
+
+export function locateSample(log: string): FileDesk {
+  const folder = sampleFolder();
   const { anchor } = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf-8')) as { anchor: string };
-  return { base: [folder], seedLog: join(folder, 'desk.jsonl'), log, shiftMs: Date.parse(sampleSince) - Date.parse(anchor) };
+  return { base: [folder], seedLog: join(folder, 'desk.jsonl'), log, shiftMs: Date.parse(sinceOf(log)) - Date.parse(anchor) };
 }

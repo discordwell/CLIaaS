@@ -216,6 +216,9 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // On somebody's own machine the program begins with the work, not with its advertisement
+  if (pathname === '/' && process.env.CLIAAS_MODE === 'local') return NextResponse.redirect(new URL('/tickets', request.url));
+
   // Allow public routes (with cleaned headers)
   if (isPublic(pathname)) {
     const response = NextResponse.next({ request: { headers: requestHeaders } });

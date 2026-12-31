@@ -1,43 +1,17 @@
-"use client";
-
 import Link from "next/link";
 
+const LINK = "text-zinc-600 hover:text-zinc-950";
+
+/** Above the pages that anybody can read. */
 export default function PublicNav() {
   return (
-    <nav className="sticky top-0 z-50 border-b-2 border-line bg-panel/95 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-3 sm:px-10">
-        <Link
-          href="/"
-          className="font-mono text-sm font-bold uppercase tracking-widest text-foreground"
-        >
-          CLIaaS
-        </Link>
-        <div className="flex items-center gap-4">
-          <Link
-            href="/#pricing"
-            className="hidden font-mono text-xs font-bold uppercase text-muted transition-colors hover:text-foreground sm:block"
-          >
-            Pricing
-          </Link>
-          <Link
-            href="/docs"
-            className="hidden font-mono text-xs font-bold uppercase text-muted transition-colors hover:text-foreground sm:block"
-          >
-            Docs
-          </Link>
-          <Link
-            href="/sign-in"
-            className="font-mono text-xs font-bold uppercase text-muted transition-colors hover:text-foreground"
-          >
-            Sign In
-          </Link>
-          <Link
-            href="/sign-up"
-            className="border-2 border-foreground bg-foreground px-4 py-2 font-mono text-xs font-bold uppercase text-background transition-opacity hover:opacity-80"
-          >
-            Get Started
-          </Link>
-        </div>
+    <nav className="sticky top-0 z-50 border-b border-zinc-950 bg-white text-zinc-950">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-5 px-5 sm:gap-7 sm:px-10">
+        <Link href="/" className="mr-auto text-lg font-bold tracking-tight">CLIaaS</Link>
+        <Link href="/#pricing" className={`${LINK} hidden sm:block`}>Pricing</Link>
+        <Link href="/docs" className={`${LINK} hidden sm:block`}>Docs</Link>
+        <Link href="/sign-in" className={LINK}>Sign in</Link>
+        <Link href="/sign-up" className="border border-zinc-950 px-4 py-1.5 font-medium hover:bg-zinc-100">Sign up</Link>
       </div>
     </nav>
   );
