@@ -248,7 +248,7 @@ function notMine(text: string, passages: Passage[]): string | null {
   return null;
 }
 
-const THANKS = /^(ok(ay)?|great|perfect|super|cool|yes|ja|nice|wonderful|prima|alles klar|got it|that('s| is| has)? ?(it|worked?|did it|helped|fixed it)|it works( now)?|works( now)?|das war'?s|hat geklappt|funktioniert( jetzt)?|((many|vielen|lieben|herzlichen) )?(thanks?( you)?|thx|danke)( (so|very) much| a lot| again| sch(ö|oe)n)?|[\s.,!:)-]|for (your|the) (quick |fast )?(help|answer|reply)|f(ü|ue)r die (schnelle )?(hilfe|antwort))+$/i;
+const THANKS = /^(ok(ay)?|great|perfect|super|cool|yes|ja|nice|wonderful|prima|alles klar|got it|that('s| is| has)? ?(it|worked?|did it|helped|fixed it)|it works( now)?|works( now)?|das war'?s|hat geklappt|funktioniert( jetzt)?|((many|vielen|lieben|herzlichen) )?(thanks?( you)?|thx|danke?)( (so|very) much| a lot| again| sch(ö|oe)n)?|[\s.,!:)-]|for (your|the) (quick |fast )?(help|answer|reply)|f(ü|ue)r die (schnelle )?(hilfe|antwort))+$/i;
 
 // ---- the answer ----
 
@@ -323,12 +323,15 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
   if (language !== 'en' && language !== 'de') return { kind: 'handoff', why: 'The customer does not write in English or German. I only know these two.' };
 
   // The question may stand in one sentence of a long mail: each is tried, together with the subject.
-  const parts = [text, ...sentences(text).map((s) => (first ? `${thread.ticket.subject}. ${s}` : s))];
+  const { subject } = thread.ticket;
+  const parts = [text, ...sentences(first ? text.slice(subject.length + 2) : text).map((s) => (first ? `${subject}. ${s}` : s))];
   const best = parts.flatMap((part) => search(part, language, passages).slice(0, 1)).sort((a, b) => b.score * b.covered - a.score * a.covered)[0];
   // One word is enough only when it is nearly the whole question, and an article is named after it or nowhere else has it.
   const word = best?.hits.length === 1 && best.covered > 0.7 ? [...best.hits[0].stems] : [];
   const named = word.some((s) => best.passage.inHeading.has(s) || best.passage.inTitle.has(s) || (best.passage.own.has(s) && passages.filter((p) => p.own.has(s)).length === 1));
-  const enough = named || (best?.hits.length >= 2 && best.covered >= 0.45 && best.score >= 3.4);
+  // Where much of the question is left over, at least the heading has to be about it.
+  const headed = best?.hits.some((c) => [...c.stems].some((s) => best.passage.inHeading.has(s) || best.passage.inTitle.has(s)));
+  const enough = named || (best?.hits.length >= 2 && best.score >= 3.4 && best.covered >= (headed ? 0.45 : 0.65));
   if (!enough) {
     return {
       kind: 'handoff',
