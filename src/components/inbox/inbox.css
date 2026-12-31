@@ -246,7 +246,7 @@
   .comp.nt .to b { color: var(--wait); }
   .comp .act { background: none; }
   .yes.noted { background: var(--wait); }
-  .idle { flex: none; display: flex; gap: 2px; border-top: 1px solid var(--line); padding: 5px var(--pad) 5px calc(var(--gut) - 12px); }
+  .idle { flex: none; display: flex; min-height: 43px; gap: 2px; border-top: 1px solid var(--line); padding: 5px var(--pad) 5px calc(var(--gut) - 12px); }
   .idle button { height: 32px; padding: 0 12px; font-weight: 500; }
   .idle button:hover:not(:disabled) { background: var(--wash); }
   .idle .r { margin-left: auto; margin-right: -12px; color: var(--dim); }
@@ -414,7 +414,10 @@
     .log:has(+ .mat) { padding-bottom: 10px; }
     /* What the agent did just before its draft needs no day of its own. */
     .log:has(+ .mat.prop) div:has(> [data-asked]) ~ div > .day:has(+ .h) { display: none; }
-    .tick > .below { align-self: flex-end; margin-top: -22px; }
+    .tick > .below { flex: none; align-self: flex-end; margin-top: -22px; }
+    /* The draft's text runs into the bar, which says enough; only a draft that is out of sight is announced. */
+    .talk:has(> .mat.prop) + .below { display: none; }
+    .talk[data-unread] ~ .below.prop { display: block; align-self: stretch; height: 40px; margin-top: -40px; padding: 0 16px; line-height: 40px; font-size: 14px; text-align: left; font-weight: 600; background: var(--paper); color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
     .ph { padding: 14px 16px 0; }
     .ph time, .sure i, .whys .ph { display: none; }
     .text .ph .sure { display: flex; }

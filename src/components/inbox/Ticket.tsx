@@ -87,7 +87,10 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
         )}
         {m.narrow && about}
       </div>
-      <More box={box} prop={m.narrow && about !== null && !writing} />
+      <More box={box} />
+      {m.narrow && about && !writing && (
+        <button className="below prop" onClick={() => { const el = box.current!; el.scrollTo({ top: el.querySelector<HTMLElement>(".mat")!.offsetTop, behavior: "smooth" }); }}>{draft ? "Read the draft" : "Read what to decide"}</button>
+      )}
       <div className={`decide${about ? writing ? " write" : " prop" : ""}`}>
         {!m.narrow && about}
         <Foot m={m} row={row} thread={thread} draft={draft} held={handoff !== null} />
@@ -97,16 +100,17 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
   );
 }
 
-const More = ({ box, prop }: { box: React.RefObject<HTMLDivElement | null>; prop?: boolean }) => (
-  <button className={`below${prop ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
+const More = ({ box }: { box: React.RefObject<HTMLDivElement | null> }) => (
+  <button className="below" tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
 );
 
 /** Also marks it on the element: a text that goes on below says so. Nobody shall approve half of it. */
 function isAtEnd(el: HTMLElement): boolean {
   const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-  // On a phone the draft is in the conversation; its reasons below it are no part of what is sent.
+  el.toggleAttribute("data-more", left > 20);
+  // On a phone the draft is in the conversation, perhaps below a long message.
   const draft = el.matches(".talk") ? el.querySelector(".draft") : null;
-  el.toggleAttribute("data-more", draft ? draft.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom : left > 20);
+  el.toggleAttribute("data-unread", draft !== null && draft.getBoundingClientRect().top > el.getBoundingClientRect().bottom - 60);
   return left < 60;
 }
 
@@ -216,6 +220,8 @@ function Foot({ m, row, thread, draft, held }: { m: InboxModel; row: DeskRow; th
       </div>
     );
   }
+  // Its draft is still on the way: what can be done with it comes along.
+  if (row.proposal && !thread) return <div className="idle" />;
   const solved = row.status === "solved" || row.status === "closed";
   return (
     <div className="idle">
