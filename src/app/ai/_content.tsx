@@ -162,7 +162,8 @@ export default function AICommandCenterContent() {
         fetch("/api/ai/qa").then((r) => r.json()),
       ]);
 
-      setAgentStats(agentRes.stats ?? null);
+      const s = agentRes.stats;
+      setAgentStats(s ? { ...s, totalRuns: s.totalResolutions, resolved: s.aiResolved, recentResults: [] } : null);
       setInsights(insightsRes.insights ?? null);
       setInsightsMode(insightsRes.mode ?? "");
       setQAOverview(qaRes.overview ?? null);
@@ -191,7 +192,11 @@ export default function AICommandCenterContent() {
       if (data.error) {
         setError(data.error);
       } else {
-        setAgentResult(data.result);
+        const r = data.result;
+        setAgentResult({
+          ticketId, resolved: r.kind === "propose", confidence: r.confidence ?? 0, suggestedReply: r.body ?? "", reasoning: r.reasons?.join(" ") ?? "",
+          escalated: r.kind === "handoff", escalationReason: r.why, kbArticlesUsed: r.sources?.map((s: { title: string }) => s.title) ?? [],
+        });
         fetchData(); // refresh stats
       }
     } catch (err) {
@@ -258,7 +263,7 @@ export default function AICommandCenterContent() {
     setApprovalLoading(true);
     try {
       const res = await fetch(
-        "/api/ai/resolutions?status=queued_for_approval"
+        "/api/ai/resolutions?status=pending"
       );
       const data = await res.json();
       setApprovalQueue(data.resolutions ?? []);

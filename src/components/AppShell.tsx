@@ -9,7 +9,7 @@ import KeyboardShortcuts from "./KeyboardShortcuts";
 import { DensityProvider } from "./DensityProvider";
 
 /** Routes that render NO nav at all (they have their own or need none). */
-const NO_NAV_PREFIXES = ["/portal", "/sign-in", "/sign-up", "/chat/embed", "/demo-recording"];
+const NO_NAV_PREFIXES = ["/portal", "/try", "/onboarding", "/sign-in", "/sign-up", "/chat/embed"];
 const NO_NAV_EXACT = ["/"];
 
 /** Public pages — show PublicNav when logged out, sidebar when logged in. */

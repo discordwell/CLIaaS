@@ -69,6 +69,15 @@ function applyEdits(
   return { patch, events };
 }
 
+/** Nobody answers a conversation that went on without them. */
+function arrivedSince(thread: DeskThread, seen: string | undefined): ActResult | null {
+  if (seen === undefined) return null;
+  const newer = thread.messages.slice(thread.messages.findIndex((m) => m.id === seen) + 1).filter((m) => m.kind === 'reply');
+  return newer.length
+    ? refuse('conflict', `${newer.length === 1 ? 'A message' : `${newer.length} messages`} arrived since you read this ticket.`, newer)
+    : null;
+}
+
 export function planChange(thread: DeskThread, action: Action, actor: Actor, policy: Policy, now: Date): Change | ActResult {
   const { ticket } = thread;
   const at = now.toISOString();
@@ -85,11 +94,8 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
   switch (action.type) {
     case 'reply': {
       if (!body) return refuse('invalid', 'The reply is empty.');
-      if (action.seen !== undefined) {
-        const seenAt = thread.messages.findIndex((m) => m.id === action.seen);
-        const newer = thread.messages.slice(seenAt + 1).filter((m) => m.kind === 'reply');
-        if (newer.length) return refuse('conflict', `${newer.length === 1 ? 'A message' : `${newer.length} messages`} arrived since you read this ticket.`, newer);
-      }
+      const stale = arrivedSince(thread, action.seen);
+      if (stale) return stale;
       if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence)) {
         return planChange(thread, {
           type: 'propose', body, reasons: action.reasons ?? [], sources: action.sources, doubt: action.doubt,
@@ -135,6 +141,8 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
 
     case 'propose': {
       if (!body) return refuse('invalid', 'The draft is empty.');
+      const stale = arrivedSince(thread, action.seen);
+      if (stale) return stale;
       if (!(action.confidence >= 0 && action.confidence <= 1)) return refuse('invalid', 'Confidence is a number from 0 to 1.');
       const checked = applyEdits(thread, action.edits, event);
       if (checked.error) return refuse('invalid', checked.error);
@@ -187,7 +195,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
 
     case 'claim': {
       const held = liveClaim(ticket.claim, now);
-      if (held && !samePerson(held.actor, actor)) return refuse('conflict', `${held.actor.name} is working on this ticket.`);
+      if (held && (action.alone || !samePerson(held.actor, actor))) return refuse('conflict', `${held.actor.name} is working on this ticket.`);
       const minutes = Math.min(Math.max(action.minutes ?? CLAIM_MINUTES, 1), 60);
       return change({
         // Also when it is only prolonged: the event is what tells other screens about the new time.

@@ -4,8 +4,7 @@
  */
 
 import { getAuditLog } from '@/lib/automation/executor';
-import { getAgentStats } from '@/lib/ai/agent';
-import { getROIMetrics } from '@/lib/ai/roi-tracker';
+import { listResolutions } from '@/lib/ai/store';
 
 export interface AuditReportSection {
   type: string;
@@ -24,10 +23,9 @@ export interface AuditReport {
   };
 }
 
-export async function generateAuditReport(generatedBy = 'system'): Promise<AuditReport> {
+export async function generateAuditReport(generatedBy = 'system', workspaceId?: string): Promise<AuditReport> {
   const automationLog = getAuditLog();
-  const aiStats = getAgentStats();
-  const roiMetrics = getROIMetrics();
+  const drafts = await listResolutions({ workspaceId, limit: 200 });
 
   const sections: AuditReportSection[] = [];
 
@@ -50,29 +48,15 @@ export async function generateAuditReport(generatedBy = 'system'): Promise<Audit
   // AI resolutions
   sections.push({
     type: 'ai_resolutions',
-    count: aiStats.totalRuns,
-    entries: aiStats.recentResults.map(r => ({
+    count: drafts.total,
+    entries: drafts.records.map(r => ({
       ticketId: r.ticketId,
-      resolved: r.resolved,
+      status: r.status,
       confidence: r.confidence,
-      escalated: r.escalated,
-      escalationReason: r.escalationReason,
+      reviewedBy: r.reviewedBy,
+      reviewedAt: r.reviewedAt,
       kbArticlesUsed: r.kbArticlesUsed,
     })),
-  });
-
-  // ROI summary
-  sections.push({
-    type: 'ai_roi_summary',
-    count: 1,
-    entries: [{
-      totalResolutions: roiMetrics.totalResolutions,
-      aiResolved: roiMetrics.aiResolved,
-      escalated: roiMetrics.escalated,
-      resolutionRate: roiMetrics.resolutionRate,
-      avgConfidence: roiMetrics.avgConfidence,
-      estimatedTimeSavedMinutes: roiMetrics.estimatedTimeSavedMinutes,
-    }],
   });
 
   // DB audit events (if available)
@@ -115,7 +99,7 @@ export async function generateAuditReport(generatedBy = 'system'): Promise<Audit
     summary: {
       totalEvents,
       automationExecutions: automationLog.length,
-      aiResolutions: aiStats.totalRuns,
+      aiResolutions: drafts.total,
     },
   };
 }

@@ -5,7 +5,6 @@ import {
   listResolutions,
   type AIResolutionRecord,
 } from '@/lib/ai/store';
-import { approveEntry, rejectEntry } from '@/lib/ai/approval-queue';
 
 // In-memory mode tests (no DB)
 
@@ -36,31 +35,6 @@ describe('AI Resolution API flow', () => {
     const single = await getResolution('res-api-1');
     expect(single).not.toBeNull();
     expect(single!.status).toBe('pending');
-  });
-
-  it('reject flow: does not send reply', async () => {
-    await saveResolution(mockResolution);
-
-    const result = await rejectEntry('res-api-1', 'admin-1');
-    expect(result).not.toBeNull();
-    expect(result!.status).toBe('rejected');
-
-    // Verify the stored record is updated
-    const record = await getResolution('res-api-1');
-    expect(record!.status).toBe('rejected');
-    expect(record!.reviewedBy).toBe('admin-1');
-  });
-
-  it('returns null when approving non-existent resolution', async () => {
-    const result = await approveEntry('nonexistent', 'admin-1');
-    expect(result).toBeNull();
-  });
-
-  it('returns null when rejecting already-rejected resolution', async () => {
-    await saveResolution(mockResolution);
-    await rejectEntry('res-api-1', 'admin-1');
-    const result = await rejectEntry('res-api-1', 'admin-2');
-    expect(result).toBeNull();
   });
 
   it('filters resolutions by status', async () => {

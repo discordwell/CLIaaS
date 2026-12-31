@@ -1,5 +1,5 @@
 /**
- * MCP AI tools: ai_config, ai_stats, ai_approve, ai_reject.
+ * MCP AI tools: ai_config, ai_stats.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -75,75 +75,4 @@ export function registerAITools(server: McpServer): void {
     },
   );
 
-  // ---- ai_approve ----
-  server.tool(
-    'ai_approve',
-    'Approve a pending AI resolution and send the reply (requires confirm=true)',
-    {
-      resolutionId: z.string().describe('Resolution ID to approve'),
-      confirm: z.boolean().optional().describe('Must be true to approve'),
-    },
-    async ({ resolutionId, confirm }) => {
-      const guard = scopeGuard('ai_approve');
-      if (guard) return guard;
-
-      const result = withConfirmation(confirm, {
-        description: `Approve AI resolution ${resolutionId}`,
-        preview: { resolutionId },
-        execute: async () => {
-          const { approveEntry } = await import('@/lib/ai/approval-queue.js');
-          const entry = await approveEntry(resolutionId, 'mcp-agent');
-
-          if (!entry) return { error: 'Resolution not found or not pending' };
-
-          recordMCPAction({
-            tool: 'ai_approve', action: 'approve',
-            params: { resolutionId },
-            timestamp: new Date().toISOString(), result: 'success',
-          });
-
-          return { approved: true, entry };
-        },
-      });
-
-      if (result.needsConfirmation) return result.result;
-      return textResult(await result.value);
-    },
-  );
-
-  // ---- ai_reject ----
-  server.tool(
-    'ai_reject',
-    'Reject a pending AI resolution (requires confirm=true)',
-    {
-      resolutionId: z.string().describe('Resolution ID to reject'),
-      confirm: z.boolean().optional().describe('Must be true to reject'),
-    },
-    async ({ resolutionId, confirm }) => {
-      const guard = scopeGuard('ai_reject');
-      if (guard) return guard;
-
-      const result = withConfirmation(confirm, {
-        description: `Reject AI resolution ${resolutionId}`,
-        preview: { resolutionId },
-        execute: async () => {
-          const { rejectEntry } = await import('@/lib/ai/approval-queue.js');
-          const entry = await rejectEntry(resolutionId, 'mcp-agent');
-
-          if (!entry) return { error: 'Resolution not found or not pending' };
-
-          recordMCPAction({
-            tool: 'ai_reject', action: 'reject',
-            params: { resolutionId },
-            timestamp: new Date().toISOString(), result: 'success',
-          });
-
-          return { rejected: true, entry };
-        },
-      });
-
-      if (result.needsConfirmation) return result.result;
-      return textResult(await result.value);
-    },
-  );
 }

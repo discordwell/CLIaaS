@@ -274,7 +274,7 @@ describe('MCP Tool Verification (Phase 6)', () => {
   describe('Module-level coverage', () => {
     const expectedModuleCounts: Record<string, number> = {
       tickets: 3,
-      actions: 17,
+      actions: 16,
       chatbots: 14,
       wfm: 13,
       'business-hours': 13,
@@ -297,7 +297,7 @@ describe('MCP Tool Verification (Phase 6)', () => {
       messages: 5,
       customers: 4,
       crm: 4,
-      ai: 4,
+      ai: 2,
       campaigns: 3,
       surveys: 3,
       'side-conversations': 3,
@@ -324,7 +324,7 @@ describe('MCP Tool Verification (Phase 6)', () => {
       'tickets_list', 'tickets_show', 'tickets_search',
       'ticket_update', 'ticket_reply', 'ticket_note', 'ticket_create',
       'rule_create', 'rule_toggle', 'rule_list', 'rule_get',
-      'ai_resolve', 'ai_config', 'ai_stats',
+      'ai_config', 'ai_stats',
       'campaign_list', 'campaign_create', 'campaign_send',
       'pii_scan', 'pii_detections', 'hipaa_status',
       'chatbot_list', 'chatbot_create', 'chatbot_toggle', 'chatbot_delete',

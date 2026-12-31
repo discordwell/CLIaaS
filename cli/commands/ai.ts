@@ -47,44 +47,13 @@ export function registerAICommands(program: Command): void {
 
   // ---- ai resolve ----
   ai.command('resolve')
-    .description('Trigger AI resolution for a ticket')
-    .argument('<ticketId>', 'Ticket ID')
+    .description('Let the connected model draft an answer to a ticket')
+    .argument('<ticketId>', 'Ticket number or ID')
     .action(async (ticketId: string) => {
-      try {
-        const { getDataProvider } = await import('@/lib/data-provider/index.js');
-        const { getAgentConfig } = await import('@/lib/ai/store.js');
-        const { resolveTicket } = await import('@/lib/ai/resolution-pipeline.js');
-
-        const provider = await getDataProvider();
-        const tickets = await provider.loadTickets();
-        const ticket = tickets.find(t => t.id === ticketId || t.externalId === ticketId);
-        if (!ticket) {
-          console.error(`Ticket "${ticketId}" not found`);
-          process.exitCode = 1;
-          return;
-        }
-
-        const messages = await provider.loadMessages(ticket.id);
-        let kbArticles: import('@/lib/data-provider/types.js').KBArticle[] = [];
-        try { kbArticles = await provider.loadKBArticles(); } catch { /* no KB */ }
-
-        const config = await getAgentConfig('default');
-        const outcome = await resolveTicket(ticket, messages, kbArticles, {
-          configOverride: { ...config, enabled: true },
-          workspaceId: 'default',
-        });
-
-        console.log(JSON.stringify({
-          action: outcome.action,
-          resolutionId: outcome.resolutionId,
-          confidence: outcome.result.confidence,
-          reasoning: outcome.result.reasoning,
-          suggestedReply: outcome.result.suggestedReply.slice(0, 500),
-        }, null, 2));
-      } catch (err) {
-        console.error('Resolution failed:', err instanceof Error ? err.message : err);
-        process.exitCode = 1;
-      }
+      const [{ openDesk }, { draft }] = await Promise.all([import('@/lib/desk/open.js'), import('@/lib/desk/draft.js')]);
+      const done = await draft(await openDesk(), ticketId);
+      console.log(JSON.stringify(done.ok ? { did: done.did, proposal: done.proposal, handoff: done.ticket.handoff } : { error: done.error }, null, 2));
+      if (!done.ok) process.exitCode = 1;
     });
 
   // ---- ai resolutions ----
@@ -114,33 +83,16 @@ export function registerAICommands(program: Command): void {
       console.log(JSON.stringify(stats, null, 2));
     });
 
-  // ---- ai approve ----
-  ai.command('approve')
-    .description('Approve a pending AI resolution')
-    .argument('<id>', 'Resolution ID')
-    .action(async (id: string) => {
-      const { approveEntry } = await import('@/lib/ai/approval-queue.js');
-      const result = await approveEntry(id, 'cli-user');
-      if (!result) {
-        console.error('Resolution not found or not in pending status');
-        process.exitCode = 1;
-        return;
-      }
-      console.log('Approved:', JSON.stringify(result, null, 2));
-    });
-
-  // ---- ai reject ----
-  ai.command('reject')
-    .description('Reject a pending AI resolution')
-    .argument('<id>', 'Resolution ID')
-    .action(async (id: string) => {
-      const { rejectEntry } = await import('@/lib/ai/approval-queue.js');
-      const result = await rejectEntry(id, 'cli-user');
-      if (!result) {
-        console.error('Resolution not found or not in pending status');
-        process.exitCode = 1;
-        return;
-      }
-      console.log('Rejected:', JSON.stringify(result, null, 2));
-    });
+  // ---- ai approve, ai reject ----
+  for (const type of ['approve', 'reject'] as const) {
+    ai.command(type)
+      .description(type === 'approve' ? 'Approve the draft on a ticket and send it' : 'Reject the draft on a ticket')
+      .argument('<ticketId>', 'Ticket number or ID')
+      .action(async (ticketId: string) => {
+        const { openDesk } = await import('@/lib/desk/open.js');
+        const done = await (await openDesk()).act(ticketId, { type });
+        console.log(done.ok ? `${type === 'approve' ? 'Sent' : 'Rejected'}: #${done.ticket.number}` : done.error);
+        if (!done.ok) process.exitCode = 1;
+      });
+  }
 }

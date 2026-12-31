@@ -38,7 +38,7 @@ describe('AppNavWrapper', () => {
 
   it('renders AppNav for normal routes like /dashboard', () => {
     render(<AppNavWrapper />);
-    // AppNav has Sign Out button; PublicNav has Get Started link
+    // AppNav has Sign Out button; PublicNav has Sign up link
     expect(screen.getByText('Sign Out')).toBeInTheDocument();
   });
 
@@ -75,16 +75,16 @@ describe('AppNavWrapper', () => {
   it('renders PublicNav for /docs', () => {
     mockedUsePathname.mockReturnValue('/docs');
     render(<AppNavWrapper />);
-    // PublicNav has "Get Started" and "Sign In" — no "Sign Out"
-    expect(screen.getByText('Get Started')).toBeInTheDocument();
-    expect(screen.getByText('Sign In')).toBeInTheDocument();
+    // PublicNav has "Sign up" and "Sign in" — no "Sign Out"
+    expect(screen.getByText('Sign up')).toBeInTheDocument();
+    expect(screen.getByText('Sign in')).toBeInTheDocument();
     expect(screen.queryByText('Sign Out')).not.toBeInTheDocument();
   });
 
   it('renders PublicNav for /docs sub-routes', () => {
     mockedUsePathname.mockReturnValue('/docs/api');
     render(<AppNavWrapper />);
-    expect(screen.getByText('Get Started')).toBeInTheDocument();
+    expect(screen.getByText('Sign up')).toBeInTheDocument();
     expect(screen.queryByText('Sign Out')).not.toBeInTheDocument();
   });
 
