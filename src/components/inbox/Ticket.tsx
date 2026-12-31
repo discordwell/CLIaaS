@@ -6,12 +6,13 @@ import type { DeskRow, DeskThread, Proposal } from "@/lib/desk/types";
 import { Body } from "./Body";
 import { Composer } from "./Composer";
 import { Log, Reasons } from "./Log";
+import { Notice } from "./Notice";
 import { ANSWER_MYSELF, draftOf, type InboxModel } from "./model";
 import { viewName, VIEWS } from "./views";
 import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, spanWords, STATUS_WORD, ticksOf, time } from "./words";
 
 export default function Ticket({ m }: { m: InboxModel }) {
-  if (m.selected.size > 1) return <Several m={m} />;
+  if (m.selected.size > 1 && (m.opened || !m.narrow)) return <Several m={m} />;
   const row = m.desk.row(m.cur);
   if (!row) return <Nothing m={m} />;
   return <One key={row.id} m={m} row={row} />;
@@ -40,6 +41,7 @@ function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
         {claim && <span className={claim.kind === "agent" ? "ag" : "soon"}>{claim.name} is writing here</span>}
       </div>
       <button className="foldline" onClick={() => m.toggleSide()} aria-label="Show the customer">{row.requester.name}<kbd>]</kbd></button>
+      <div className="say" role="status"><Notice m={m} /></div>
     </header>
   );
 }
@@ -87,7 +89,7 @@ function One({ m, row }: { m: InboxModel; row: DeskRow }) {
           </div>
         )}
       </div>
-      <button className={`below${draft || handoff ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
+      <button className={`below${(draft || handoff) && (m.mode === "read" || m.mode === "reject") ? " prop" : ""}`} tabIndex={-1} onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8 })}>more<kbd>Space</kbd></button>
       <Foot m={m} row={row} thread={thread} draft={draft} held={handoff !== null} />
     </section>
   );
@@ -210,7 +212,7 @@ function Several({ m }: { m: InboxModel }) {
   return (
     <section className="tick" aria-label="Selected tickets">
       <header className="th">
-        <div className="back"><button onClick={() => m.select(new Set())}>Back</button></div>
+        <div className="back"><button onClick={() => m.back()}>Back</button></div>
         <h1>{many(m.selected.size, "ticket")} selected</h1>
         <div className="m facts">
           <span>{drafts.length ? many(drafts.length, "draft") : "no drafts"}</span>

@@ -145,7 +145,7 @@ function Palette({ m }: { m: InboxModel }) {
   const { extras } = m;
   const found = useMemo(() => {
     const words = typed.split(/\s+/);
-    const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && words.every((w) => c.name.toLowerCase().includes(w)))
+    const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && !(m.narrow && (c.group === "List" || c.name === "All keys")) && words.every((w) => c.name.toLowerCase().includes(w)))
       .map((c) => ({ id: c.name, name: c.name, group: c.group as string, keys: c.keys, run: c.run }))
       .sort((a, b) => (typed ? Number(b.name.toLowerCase().startsWith(typed)) - Number(a.name.toLowerCase().startsWith(typed)) : 0));
     const test = typed.length > 1 ? matcher(typed, m.desk.me, m.now) : null;

@@ -389,7 +389,7 @@ export class InboxModel {
         this.address('replace');
         this.wantsFocus = 'list';
       } else this.mode = this.restMode(open);
-    }
+    } else if (this.narrow && !open) this.opened = false;
     this.settle();
   }
 
@@ -424,6 +424,12 @@ export class InboxModel {
   selectedDrafts(): string[] {
     if (this.selected.size < 2) return [];
     return this.layout().ids.filter((id) => this.selected.has(id) && this.desk.row(id)?.proposal).slice(0, READ_AT_ONCE);
+  }
+
+  /** On a phone the drafts need the whole screen. */
+  readSelected(): void {
+    this.opened = true;
+    this.settle();
   }
 
   targets(): string[] {
