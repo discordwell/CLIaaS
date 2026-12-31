@@ -41,17 +41,25 @@ async function userOf(workspaceId: string, called: string | undefined): Promise<
   return { kind: 'person', id: user.id, name: user.name || user.email || 'You' };
 }
 
-const names = new Map<string, string>();
+/** Somebody whose session still lives although they were shut out. */
+export class ShutOut extends Error {}
+
+const KNOW_FOR_MS = 30_000;
+const known = new Map<string, { name: string; active: boolean; until: number }>();
+
+/** After somebody has changed their name. */
+export const forgetName = (userId: string): void => void known.delete(userId);
 
 async function nameOf(user: AuthUser): Promise<string> {
-  if (user.name) return user.name;
-  const known = names.get(user.id);
-  if (known) return known;
-  const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
-  const rows = await getDb()?.select({ name: users.name }).from(users).where(eq(users.id, user.id)).limit(1);
-  const name = rows?.[0]?.name || user.email || 'Teammate';
-  names.set(user.id, name);
-  return name;
+  let person = known.get(user.id);
+  if (!person || person.until < Date.now()) {
+    const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+    const [row] = (await getDb()?.select({ name: users.name, status: users.status }).from(users).where(eq(users.id, user.id)).limit(1)) ?? [];
+    person = { name: row?.name || user.email || 'Teammate', active: row?.status === 'active', until: Date.now() + KNOW_FOR_MS };
+    known.set(user.id, person);
+  }
+  if (!person.active) throw new ShutOut('This account was closed.');
+  return person.name;
 }
 
 /** For a web request whose user is known already. Calls with an API key are software: an agent, never a person. */

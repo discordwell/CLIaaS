@@ -17,6 +17,7 @@ const PUBLIC_PATHS = [
   '/demo',
   '/try',
   '/portal',
+  '/offline',
   '/api/health',
   '/api/metrics',
   '/api/auth/signin',
@@ -34,7 +35,6 @@ const PUBLIC_PATHS = [
   '/api/csat',
   '/api/docs',
   '/api/chat/widget.js',
-  '/help',
   '/api/scim/v2',
   // SMS/WhatsApp webhook (Twilio)
   '/api/channels/sms/inbound',
@@ -87,7 +87,8 @@ function isStaticAsset(pathname: string): boolean {
     pathname.startsWith('/_next') ||
     pathname.startsWith('/ra/') ||
     pathname.startsWith('/favicon') ||
-    (!pathname.startsWith('/api/') && /\.[a-z0-9]{2,5}$/i.test(pathname))
+    // Files of `public`. Not just anything with a dot: a customer's page is /customers/bo@shop.com.
+    (!pathname.startsWith('/api/') && /\.(svg|png|jpe?g|gif|ico|webp|js|css|map|json|txt|xml|woff2?|mp4|webm|vtt|webmanifest)$/i.test(pathname))
   );
 }
 
@@ -110,22 +111,9 @@ export async function middleware(request: NextRequest) {
     requestHeaders.delete(header);
   }
 
-  // Always allow static assets
+  // Always allow static assets, but never with an identity somebody wrote into the request
   if (isStaticAsset(pathname)) {
-    return NextResponse.next();
-  }
-
-  // Subdomain-based help center routing: help.cliaas.com → /help/[brandSlug]
-  const host = request.headers.get('host') ?? '';
-  const baseDomain = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? 'cliaas.com').replace(/^www\./, '');
-  if (host !== baseDomain && host !== `www.${baseDomain}` && host.endsWith(`.${baseDomain}`)) {
-    const subdomain = host.replace(`.${baseDomain}`, '');
-    // Only rewrite if not already on a /help/ path and not an API/static route
-    if (!pathname.startsWith('/help/') && !pathname.startsWith('/api/') && !pathname.startsWith('/_next')) {
-      const url = request.nextUrl.clone();
-      url.pathname = `/help/${subdomain}${pathname}`;
-      return NextResponse.rewrite(url, { headers: requestHeaders });
-    }
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // Generate/propagate request correlation ID

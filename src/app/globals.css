@@ -74,6 +74,7 @@
   .page h2 { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
   .page section { margin-top: 32px; }
   .page section > h2 + * { margin-top: 8px; }
+  .page section > p + .list { margin-top: 12px; }
 
   .tabs { display: flex; gap: 20px; margin-top: 10px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .tabs a, .tabs button { padding: 7px 0 8px; color: var(--dim); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }

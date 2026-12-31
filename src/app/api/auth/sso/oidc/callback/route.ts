@@ -22,7 +22,7 @@ const COOKIE_OPTIONS = {
  *  1. Validates state against the oidc-state cookie
  *  2. Exchanges the code for tokens
  *  3. Verifies the ID token or fetches userinfo
- *  4. Creates a session and redirects to /dashboard
+ *  4. Creates a session and redirects to the inbox
  */
 export async function GET(request: NextRequest) {
   try {
@@ -130,7 +130,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Set session cookie on the redirect response (not via cookies() API)
-    const response = NextResponse.redirect(new URL('/dashboard', origin));
+    const response = NextResponse.redirect(new URL('/tickets', origin));
     response.cookies.set('cliaas-session', result.token, COOKIE_OPTIONS);
     response.cookies.delete('oidc-state');
 
