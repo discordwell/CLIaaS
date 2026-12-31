@@ -11,6 +11,7 @@ import { localDesk, type FileStore } from '../desk/file-store';
 import { openLocalStore } from '../desk/open';
 import { newId } from '../desk/plan';
 import { sampleFolder } from '../desk/sample';
+import { readJsonlFile } from '../jsonl-store';
 import type { Action, DeskMessage, DeskRow, Priority, Status } from '../desk/types';
 import type {
   CSATRating, Customer, DataProvider, KBArticle, KBArticleCreateParams, MergeHistoryEntry, Message, MessageCreateParams, Organization,
@@ -18,6 +19,9 @@ import type {
   Ticket, TicketCreateParams, TicketMergeParams, TicketMergeResult, TicketSource, TicketSplitParams, TicketSplitResult,
   TicketUnmergeParams, TicketUpdateParams,
 } from './types';
+
+/** Ratings of a desk without a database, in its data folder. */
+export const RATINGS_FILE = 'csat.jsonl';
 
 function readFolders<T extends { id?: string }>(dirs: string[], filename: string): T[] {
   const seen = new Set<string>();
@@ -61,9 +65,12 @@ export class JsonlProvider implements DataProvider {
 
   private readonly store: FileStore;
   private readonly folders: () => string[];
+  /** The desk of this machine, not a sample and not a folder somebody named. */
+  private readonly mine: boolean;
 
   /** A folder, the store of a sample desk, or nothing for the desk of this machine. */
   constructor(from?: string | FileStore) {
+    this.mine = !from;
     if (from && typeof from !== 'string') {
       this.store = from;
       this.folders = () => [sampleFolder()];
@@ -108,7 +115,7 @@ export class JsonlProvider implements DataProvider {
   }
 
   async loadCSATRatings(): Promise<CSATRating[]> {
-    return [];
+    return this.mine ? readJsonlFile<CSATRating>(RATINGS_FILE) : [];
   }
 
   async loadSurveyResponses(_type?: SurveyType): Promise<SurveyResponse[]> {

@@ -17,6 +17,18 @@ export async function GET() {
       { url: 'http://localhost:3000', description: 'Development' },
     ],
     paths: {
+      '/api/desk': { get: { summary: 'Everything to start with: who you are, the team, all tickets, and a cursor', tags: ['Desk'] } },
+      '/api/desk/changes': { get: { summary: 'Tickets that changed since the cursor', tags: ['Desk'], parameters: [{ name: 'cursor', in: 'query', schema: { type: 'string' } }] } },
+      '/api/desk/tickets': { post: { summary: 'A new ticket: subject, body, requester', tags: ['Desk'] } },
+      '/api/desk/tickets/{ref}': {
+        get: { summary: 'One ticket with its conversation, history and drafts', tags: ['Desk'] },
+        post: { summary: 'One step: reply, note, set, propose, approve, reject, claim, release, handoff, undo', tags: ['Desk'] },
+      },
+      '/api/desk/bulk': { post: { summary: 'The same step on many tickets', tags: ['Desk'] } },
+      '/api/desk/articles': { get: { summary: 'The articles agents answer from', tags: ['Desk'] }, post: { summary: 'A new article: title, body, category, visibility', tags: ['Desk'] } },
+      '/api/desk/articles/{id}': { put: { summary: 'Change an article', tags: ['Desk'] }, delete: { summary: 'Delete an article', tags: ['Desk'] } },
+      '/api/desk/policy': { get: { summary: 'What agents may do, and the reply times', tags: ['Desk'] }, put: { summary: 'Change them (people only)', tags: ['Desk'] } },
+      '/api/desk/stats': { get: { summary: 'The numbers of the reports', tags: ['Desk'], parameters: [{ name: 'days', in: 'query', schema: { type: 'integer', enum: [1, 7, 30, 90] } }, { name: 'tz', in: 'query', schema: { type: 'string' } }] } },
       '/api/tickets': {
         get: {
           summary: 'List tickets',
@@ -584,6 +596,7 @@ export async function GET() {
       },
     },
     tags: [
+      { name: 'Desk', description: 'What the web app itself works with' },
       { name: 'Tickets', description: 'Ticket management' },
       { name: 'Automation', description: 'Rules and automation' },
       { name: 'Analytics', description: 'Reporting and analytics' },

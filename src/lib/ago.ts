@@ -24,3 +24,5 @@ export function span(minutes: number): string {
   const hours = Math.round(m / 60);
   return hours % 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${hours / 24} d`;
 }
+
+export const daysAgo = (days: number): Date => new Date(Date.now() - days * 86_400_000);

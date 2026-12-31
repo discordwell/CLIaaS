@@ -1,68 +1,26 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { verify, PORTAL_COOKIE_NAME } from "@/lib/portal/cookie";
+import { PORTAL_COOKIE_NAME, verify } from "@/lib/portal/cookie";
 
-export default async function PortalLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const cookieStore = await cookies();
-  const raw = cookieStore.get(PORTAL_COOKIE_NAME)?.value;
-  const email = raw ? verify(raw) : null;
+export const metadata: Metadata = { title: { default: "Help", template: "%s | Help" } };
 
+export default async function PortalLayout({ children }: { children: React.ReactNode }) {
+  const cookie = (await cookies()).get(PORTAL_COOKIE_NAME)?.value;
+  const email = cookie ? verify(cookie) : null;
   return (
-    <div className="min-h-screen bg-zinc-100">
-      <nav className="border-b-2 border-zinc-950 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
-          <Link href="/portal" className="text-lg font-bold text-zinc-950">
-            CLIaaS <span className="font-mono text-xs font-bold uppercase text-zinc-500">Support Portal</span>
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link
-              href="/portal/tickets"
-              className="font-mono text-xs font-bold uppercase text-zinc-600 hover:text-zinc-950"
-            >
-              My Tickets
-            </Link>
-            <Link
-              href="/portal/kb"
-              className="font-mono text-xs font-bold uppercase text-zinc-600 hover:text-zinc-950"
-            >
-              Knowledge Base
-            </Link>
-            <Link
-              href="/portal/tickets/new"
-              className="border-2 border-zinc-950 bg-zinc-950 px-4 py-1.5 font-mono text-xs font-bold uppercase text-white hover:bg-zinc-800"
-            >
-              New Ticket
-            </Link>
-            {email ? (
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs text-zinc-500" title={email}>
-                  {email.length > 20 ? email.slice(0, 18) + "…" : email}
-                </span>
-                <form action="/api/portal/auth/signout" method="POST">
-                  <button
-                    type="submit"
-                    className="font-mono text-xs font-bold text-zinc-500 hover:text-zinc-950"
-                  >
-                    Sign Out
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <Link
-                href="/portal"
-                className="font-mono text-xs font-bold text-zinc-500 hover:text-zinc-950"
-              >
-                Sign In
-              </Link>
-            )}
-          </div>
+    <div className="min-h-dvh">
+      <header className="border-b border-hair">
+        <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 text-[14px]">
+          <Link href="/portal/kb" className="mr-auto font-bold text-ink">Help</Link>
+          <Link href="/portal/kb" className="text-dim hover:text-ink">Articles</Link>
+          <Link href="/portal" className="text-dim hover:text-ink">Your tickets</Link>
+          {email && (
+            <form action="/api/portal/auth/signout" method="POST"><button className="text-dim hover:text-ink" title={email}>Sign out</button></form>
+          )}
         </div>
-      </nav>
-      {children}
+      </header>
+      <main className="page !mx-auto !max-w-[760px] !px-5">{children}</main>
     </div>
   );
 }

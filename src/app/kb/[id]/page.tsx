@@ -5,7 +5,7 @@ import { cache } from "react";
 import ArticleText from "@/components/ArticleText";
 import Page from "@/components/Page";
 import DeleteArticle from "@/components/articles/DeleteArticle";
-import { day } from "@/lib/ago";
+import { day, daysAgo } from "@/lib/ago";
 import { deskOfPage } from "@/lib/desk/page";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export default async function ArticlePage({ params }: Props) {
   const found = await load((await params).id);
   if (!found) notFound();
   const { article, desk } = found;
-  const [{ proposals }, rows] = await Promise.all([desk.store.activity(new Date(Date.now() - DAYS * 86_400_000)), desk.rows()]);
+  const [{ proposals }, rows] = await Promise.all([desk.store.activity(daysAgo(DAYS)), desk.rows()]);
   const answers = [...new Set(proposals.filter((p) => p.state === "sent" && p.sources.some((s) => s.id === article.id)).map((p) => p.ticketId))]
     .flatMap((id) => rows.find((r) => r.id === id) ?? []);
 

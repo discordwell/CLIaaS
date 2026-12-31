@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Page, { Empty } from "@/components/Page";
 import { plain } from "@/lib/article-text";
+import { daysAgo } from "@/lib/ago";
 import { deskOfPage } from "@/lib/desk/page";
 
 export const metadata: Metadata = { title: "Articles" };
@@ -13,7 +14,7 @@ const READERS = { public: "", internal: "team only", draft: "draft" };
 export default async function ArticlesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
   const desk = await deskOfPage();
-  const [all, { proposals }] = await Promise.all([desk.store.library(), desk.store.activity(new Date(Date.now() - DAYS * 86_400_000))]);
+  const [all, { proposals }] = await Promise.all([desk.store.library(), desk.store.activity(daysAgo(DAYS))]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const articles = all.filter((a) => words.every((w) => `${a.title}\n${a.category}\n${a.body}`.toLowerCase().includes(w)));
   const used = new Map<string, number>();

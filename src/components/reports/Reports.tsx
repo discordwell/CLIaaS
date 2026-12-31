@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Page, { Empty } from "@/components/Page";
 import { ago, span } from "@/lib/ago";
-import type { Stats } from "@/lib/desk/stats";
+import type { DeskNumbers } from "@/app/api/desk/stats/route";
 import Columns from "./Columns";
 
 const PERIODS: Array<[number, string]> = [[1, "Today"], [7, "7 days"], [30, "30 days"], [90, "90 days"]];
@@ -13,7 +13,7 @@ const percent = (part: number, whole: number): string => `${Math.round((part / w
 
 export default function Reports({ start }: { start: number }) {
   const [days, setDays] = useState(start);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [stats, setStats] = useState<DeskNumbers | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
   const load = useCallback(async (wanted: number, signal?: AbortSignal) => {
@@ -22,7 +22,7 @@ export default function Reports({ start }: { start: number }) {
     try {
       const res = await fetch(`/api/desk/stats?days=${wanted}&tz=${encodeURIComponent(zone)}`, { signal });
       if (!res.ok) throw new Error();
-      setStats((await res.json()) as Stats);
+      setStats((await res.json()) as DeskNumbers);
       setState("ready");
     } catch {
       if (!signal?.aborted) setState("failed");
@@ -69,16 +69,17 @@ function Figure({ name, value, hint, tone = "text-ink" }: { name: string; value:
   );
 }
 
-function Numbers({ stats: s }: { stats: Stats }) {
+function Numbers({ stats: s }: { stats: DeskNumbers }) {
   const decided = s.drafts.asWritten + s.drafts.edited + s.drafts.rejected;
   return (
     <>
-      <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-5">
+      <dl className={`mt-6 grid grid-cols-2 gap-x-8 gap-y-6 ${s.ratings.count ? "sm:grid-cols-6" : "sm:grid-cols-5"}`}>
         <Figure name="Came in" value={s.came.toLocaleString("en")} hint={s.came === 1 ? "ticket" : "tickets"} />
         <Figure name="Answered" value={s.replies.toLocaleString("en")} hint={s.replies ? `replies on ${s.answered.toLocaleString("en")} ${s.answered === 1 ? "ticket" : "tickets"}` : "replies"} />
         <Figure name="Usual wait" value={s.wait.median === null ? "none" : span(s.wait.median)} hint={s.wait.ninety === null ? "nobody was answered" : `9 of 10 within ${span(s.wait.ninety)}`} />
         <Figure name="In time" value={s.wait.count ? percent(s.wait.inTime, s.wait.count) : "none"} hint={<Link className="link" href="/settings/reply-times">{s.wait.count ? `of ${s.wait.count.toLocaleString("en")} answers` : "reply times"}</Link>} />
         <Figure name="Late now" value={s.now.late.toLocaleString("en")} tone={s.now.late ? "text-late" : "text-ink"} hint={`of ${s.now.needsReply.toLocaleString("en")} that need a reply`} />
+        {s.ratings.average !== null && <Figure name="Rated" value={s.ratings.average.toFixed(1)} hint={`of 5, by ${s.ratings.count.toLocaleString("en")} ${s.ratings.count === 1 ? "customer" : "customers"}`} />}
       </dl>
 
       <section>
@@ -163,7 +164,7 @@ function Numbers({ stats: s }: { stats: Stats }) {
   );
 }
 
-function Drafts({ drafts, of }: { drafts: Stats["drafts"]; of: number }) {
+function Drafts({ drafts, of }: { drafts: DeskNumbers["drafts"]; of: number }) {
   const parts: Array<[string, number, string]> = [
     ["sent as written", drafts.asWritten, "bg-go"], ["changed, then sent", drafts.edited, "bg-wait"], ["rejected", drafts.rejected, "bg-late"],
   ];
