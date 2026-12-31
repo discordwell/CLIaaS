@@ -12,13 +12,18 @@ import { dirname, join } from 'path';
 import { applyChange, summarize, type TicketState } from './fold';
 import { liveClaim, newId, planReceived } from './plan';
 import { dataDir } from './paths';
+import { HOUSE_RULES } from './types';
 import type {
-  ActResult, Actor, Article, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
+  ActResult, Activity, Actor, Article, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
 } from './types';
+import { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES } from '../sla-targets';
+import type { Rule } from '../automation/engine';
 
-export const DEFAULT_POLICY: Policy = { mode: 'propose', minConfidence: 0.9 };
+export const DEFAULT_POLICY = {
+  mode: 'propose', minConfidence: 0.9, replyWithin: DEFAULT_FIRST_RESPONSE_TARGET_MINUTES as Record<Priority, number>,
+} satisfies Policy;
 
-type LogLine = (Change & { create?: DeskRow }) | { policy: Policy };
+type LogLine = (Change & { create?: DeskRow }) | { policy: Policy } | { article: Article } | { articleGone: string } | { rule: Rule } | { ruleGone: string };
 
 export interface FileDesk {
   /** Folders with tickets.jsonl and the rest. Read only. */
@@ -43,7 +48,7 @@ interface RawTicket {
 interface RawMessage { id: string; ticketId: string; author?: string; body?: string; type?: string; createdAt?: string; approvedBy?: string; attachments?: DeskMessage['attachments'] }
 interface RawPerson { id: string; externalId?: string; name?: string; email?: string; orgId?: string; plan?: string }
 interface RawOrg { id: string; externalId?: string; name?: string }
-interface RawArticle { id: string; title?: string; body?: string; categoryPath?: string[] }
+interface RawArticle { id: string; title?: string; body?: string; categoryPath?: string[]; status?: string; visibility?: Article['visibility']; updatedAt?: string }
 
 const DATE_KEYS = new Set(['createdAt', 'updatedAt', 'at', 'until', 'decidedAt']);
 
@@ -65,7 +70,7 @@ export function readLines<T>(path: string, shiftMs = 0): T[] {
   return items;
 }
 
-const BASE_FILES = ['tickets.jsonl', 'messages.jsonl', 'customers.jsonl', 'organizations.jsonl', 'kb_articles.jsonl', 'team.jsonl'];
+const BASE_FILES = ['tickets.jsonl', 'messages.jsonl', 'customers.jsonl', 'organizations.jsonl', 'kb_articles.jsonl', 'team.jsonl', 'rules.jsonl', 'house-rules.md'];
 
 const stamp = (path: string): string => {
   try {
@@ -90,7 +95,7 @@ export function localDesk(dir?: string): FileDesk {
   // The newest import first: it knows best what became of a ticket. Their names begin with the date.
   base.push(...subfolders(join(home, 'imports')).sort().reverse());
   if (!dir) base.push('./exports', ...subfolders('./exports'));
-  return { base: base.filter((p) => existsSync(join(p, 'tickets.jsonl'))), log: join(home, 'desk.jsonl') };
+  return { base: base.filter((p) => existsSync(join(p, 'tickets.jsonl')) || existsSync(join(p, 'house-rules.md'))), log: join(home, 'desk.jsonl') };
 }
 
 export function withLock<T>(target: string, run: () => T): T {
@@ -127,7 +132,8 @@ export class FileStore implements DeskStore {
   private byNumber = new Map<string, string>();
   private byRequester = new Map<string, string[]>();
   private team = new Map<string, Actor>();
-  private kb: Article[] = [];
+  private kb = new Map<string, Article>();
+  private ruleBook = new Map<string, Rule>();
   private currentPolicy: Policy = DEFAULT_POLICY;
   private baseStamp = '';
   private logOffset = 0;
@@ -158,7 +164,8 @@ export class FileStore implements DeskStore {
     this.byNumber.clear();
     this.byRequester.clear();
     this.team.clear();
-    this.kb = [];
+    this.kb.clear();
+    this.ruleBook.clear();
     this.requesters = [];
     this.knownRequesters.clear();
     this.currentPolicy = DEFAULT_POLICY;
@@ -200,9 +207,15 @@ export class FileStore implements DeskStore {
       this.knownRequesters.add(c.id);
     }
     for (const a of readLines<RawArticle>(join(dir, 'kb_articles.jsonl'))) {
-      if (this.kb.some((k) => k.id === a.id)) continue;
-      this.kb.push({ id: a.id, title: a.title ?? '', body: a.body ?? '', category: a.categoryPath?.join(' / ') ?? '' });
+      if (this.kb.has(a.id)) continue;
+      this.kb.set(a.id, {
+        id: a.id, title: a.title ?? '', body: a.body ?? '', category: a.categoryPath?.join(' / ') ?? '',
+        visibility: a.visibility ?? (a.status === 'draft' ? 'draft' : 'public'), ...(a.updatedAt ? { updatedAt: a.updatedAt } : {}),
+      });
     }
+    for (const r of readLines<Rule>(join(dir, 'rules.jsonl'))) this.ruleBook.set(r.id, r);
+    const rules = join(dir, 'house-rules.md');
+    if (existsSync(rules)) this.kb.set('house-rules', { id: 'house-rules', title: HOUSE_RULES, body: readFileSync(rules, 'utf-8').trim(), category: HOUSE_RULES, visibility: 'internal' });
 
     const assignees = new Set<string>();
     const requesterOf = new Map<string, string>();
@@ -285,9 +298,14 @@ export class FileStore implements DeskStore {
 
   private apply(line: LogLine): void {
     if ('policy' in line) {
-      this.currentPolicy = line.policy;
+      // A program that knows only some of the fields leaves the others as they are.
+      this.currentPolicy = { ...this.currentPolicy, ...line.policy };
       return;
     }
+    if ('article' in line) return void this.kb.set(line.article.id, line.article);
+    if ('articleGone' in line) return void this.kb.delete(line.articleGone);
+    if ('rule' in line) return void this.ruleBook.set(line.rule.id, line.rule);
+    if ('ruleGone' in line) return void this.ruleBook.delete(line.ruleGone);
     if (!('ticketId' in line)) return;
     if (line.create && !this.tickets.has(line.ticketId)) {
       this.add({ row: { ...line.create }, messages: [], events: [], proposals: [] });
@@ -331,6 +349,21 @@ export class FileStore implements DeskStore {
     return state ? this.view(state) : null;
   }
 
+  async search(words: string[]): Promise<DeskRow[]> {
+    this.refresh();
+    if (!words.length) return [];
+    const now = new Date();
+    return [...this.tickets.values()]
+      .filter(({ row, messages }) => {
+        const { name, email, company } = row.requester;
+        const text = [row.number, row.subject, name, email, company, ...row.tags, ...messages.map((m) => m.body)].join('\n').toLowerCase();
+        return words.every((w) => text.includes(w));
+      })
+      .map((s) => this.show(s.row, now))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+      .slice(0, 200);
+  }
+
   /** Every message, or those of one ticket. For the older readers of the store. */
   async messages(ref?: string): Promise<DeskMessage[]> {
     this.refresh();
@@ -344,8 +377,37 @@ export class FileStore implements DeskStore {
   }
 
   async articles(): Promise<Article[]> {
+    return (await this.library()).filter((a) => a.visibility !== 'draft');
+  }
+
+  async library(): Promise<Article[]> {
     this.refresh();
-    return this.kb;
+    return [...this.kb.values()].map((a) => (a.category === HOUSE_RULES && a.visibility !== 'draft' ? { ...a, visibility: 'internal' } : a));
+  }
+
+  async rules(): Promise<Rule[]> {
+    this.refresh();
+    return [...this.ruleBook.values()];
+  }
+
+  async customers(): Promise<Requester[]> {
+    this.refresh();
+    const known = new Set(this.requesters.map((r) => r.email ?? r.id ?? r.name));
+    // Whoever first wrote here has a ticket, but no line in customers.jsonl.
+    const others = [...this.byRequester].filter(([key]) => !known.has(key)).map(([, ids]) => this.tickets.get(ids[0])!.row.requester);
+    return [...this.requesters, ...others];
+  }
+
+  async activity(since: Date): Promise<Activity> {
+    this.refresh();
+    const from = since.toISOString();
+    const states = [...this.tickets.values()];
+    return {
+      messages: states.filter((s) => s.messages.some((m) => m.at >= from))
+        .flatMap((s) => s.messages.map(({ ticketId, at, from: by, kind, approvedBy }) => ({ ticketId, at, from: by, kind, approvedBy }))),
+      events: states.flatMap((s) => s.events.filter((e) => e.at >= from)),
+      proposals: states.flatMap((s) => s.proposals.filter((p) => p.at >= from || (p.decidedAt ?? '') >= from)),
+    };
   }
 
   async policy(): Promise<Policy> {
@@ -420,8 +482,28 @@ export class FileStore implements DeskStore {
     return 'thread' in done ? done.thread : null;
   }
 
+  private append(line: LogLine): void {
+    withLock(this.locate().log, () => this.write(this.refresh(), line));
+  }
+
   async setPolicy(policy: Policy): Promise<void> {
-    withLock(this.locate().log, () => this.write(this.refresh(), { policy }));
+    this.append({ policy });
+  }
+
+  async saveArticle(article: Article): Promise<void> {
+    this.append({ article });
+  }
+
+  async removeArticle(id: string): Promise<void> {
+    this.append({ articleGone: id });
+  }
+
+  async saveRule(rule: Rule): Promise<void> {
+    this.append({ rule });
+  }
+
+  async removeRule(id: string): Promise<void> {
+    this.append({ ruleGone: id });
   }
 }
 

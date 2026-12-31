@@ -1,12 +1,11 @@
 /**
- * Unified event dispatcher — fan-out to webhooks, plugins, SSE, automation, and AI resolution.
+ * Unified event dispatcher — fan-out to webhooks, plugins, SSE and AI resolution.
  * Fire-and-forget via Promise.allSettled, error isolation per channel.
  */
 
 import { dispatchWebhook, type WebhookEventType } from '../webhooks';
 import { executePluginHook } from '../plugins';
 import { eventBus, type EventType as SSEEventType } from '../realtime/events';
-import { evaluateAutomation } from '../automation/executor';
 import { enqueueAIResolution, enqueuePiiScan, enqueueAutoQA } from '../queue/dispatch';
 import { createLogger } from '../logger';
 
@@ -104,21 +103,6 @@ const SSE_EVENT_MAP: Partial<Record<CanonicalEvent, SSEEventType>> = {
   'ticket.unmerged': 'ticket:unmerged',
 };
 
-// ---- Automation event type mapping ----
-
-type AutomationTriggerType = 'trigger' | 'sla';
-
-const AUTOMATION_EVENT_MAP: Partial<Record<CanonicalEvent, AutomationTriggerType>> = {
-  'ticket.created': 'trigger',
-  'ticket.updated': 'trigger',
-  'message.created': 'trigger',
-  'sla.breached': 'sla',
-  'side_conversation.replied': 'trigger',
-  'ticket.merged': 'trigger',
-  'ticket.split': 'trigger',
-  'ticket.unmerged': 'trigger',
-};
-
 // ---- PII scan eligible events ----
 
 const PII_SCAN_EVENTS: Set<CanonicalEvent> = new Set([
@@ -176,16 +160,6 @@ export function dispatch(
           type: sseType,
           data,
           timestamp: Date.now(),
-        });
-      }
-    }),
-
-    // 4. Automation engine (skip for automation.executed to avoid loops)
-    Promise.resolve().then(() => {
-      const triggerType = AUTOMATION_EVENT_MAP[event];
-      if (triggerType) {
-        void evaluateAutomation(event, data, triggerType).catch((err) => {
-          logger.error({ channel: 'automation', event, error: err instanceof Error ? err.message : 'Unknown' }, 'Automation evaluation failed');
         });
       }
     }),

@@ -48,50 +48,6 @@ function ensureDefaults(): void {
     brands.push(...saved);
     return;
   }
-
-  // Fall back to demo defaults
-  brands.push(
-    {
-      id: 'brand-main',
-      name: 'Main Support',
-      subdomain: 'main',
-      logo: '/logo.svg',
-      primaryColor: '#09090b',
-      portalTitle: 'Help Center',
-      kbEnabled: true,
-      chatEnabled: true,
-      createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-      accentColor: '#3b82f6',
-      faviconUrl: '/favicon.ico',
-      headerHtml: '',
-      footerHtml: '',
-      customCss: '',
-      helpCenterEnabled: true,
-      helpCenterTitle: 'Help Center',
-      defaultLocale: 'en',
-      supportedLocales: ['en'],
-    },
-    {
-      id: 'brand-enterprise',
-      name: 'Enterprise',
-      subdomain: 'enterprise',
-      logo: '/logo-ent.svg',
-      primaryColor: '#1d4ed8',
-      portalTitle: 'Enterprise Support Portal',
-      kbEnabled: true,
-      chatEnabled: false,
-      createdAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-      accentColor: '#2563eb',
-      faviconUrl: '/favicon.ico',
-      headerHtml: '',
-      footerHtml: '',
-      customCss: '',
-      helpCenterEnabled: true,
-      helpCenterTitle: 'Enterprise Knowledge Base',
-      defaultLocale: 'en',
-      supportedLocales: ['en', 'fr', 'de'],
-    }
-  );
 }
 
 // ---- Public API ----

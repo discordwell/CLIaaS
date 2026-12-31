@@ -1,7 +1,6 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-
-const BASE_URL = () => process.env.CLIAAS_API_URL || 'http://localhost:3000';
+import { web } from '../web.js';
 
 export function registerVoiceCommands(program: Command): void {
   const voice = program
@@ -14,8 +13,7 @@ export function registerVoiceCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       try {
-        const baseUrl = BASE_URL();
-        const res = await fetch(`${baseUrl}/api/channels/voice`);
+        const res = await web(`/api/channels/voice`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -101,8 +99,7 @@ export function registerVoiceCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       try {
-        const baseUrl = BASE_URL();
-        const res = await fetch(`${baseUrl}/api/channels/voice/calls`);
+        const res = await web(`/api/channels/voice/calls`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 

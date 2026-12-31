@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { openHere } from '../../desk.js';
 import { textResult, errorResult } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
@@ -43,8 +44,10 @@ export function registerTimeTools(server: McpServer): void {
         description: `Log ${durationMinutes}m for ticket ${ticketId}`,
         preview: entryData,
         execute: async () => {
+          const thread = await (await openHere()).thread(ticketId);
+          if (!thread) return { error: `There is no ticket ${ticketId}. Nothing was logged.` };
           const { logManualTime } = await import('@/lib/time-tracking');
-          const entry = logManualTime(entryData);
+          const entry = logManualTime({ ...entryData, ticketId: thread.ticket.id });
           const now = new Date().toISOString();
 
           recordMCPAction({

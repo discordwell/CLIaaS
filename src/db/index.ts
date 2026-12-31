@@ -29,7 +29,7 @@ function init(): boolean {
   }
 
   try {
-    _pool = global.__cliaasPool ?? new Pool({ connectionString });
+    _pool = global.__cliaasPool ?? new Pool({ connectionString, allowExitOnIdle: true });
     if (process.env.NODE_ENV !== 'production') global.__cliaasPool = _pool;
     _db = drizzle(_pool, { schema });
     return true;
@@ -52,7 +52,7 @@ function initRls(): boolean {
   }
 
   try {
-    _rlsPool = global.__cliaasRlsPool ?? new Pool({ connectionString });
+    _rlsPool = global.__cliaasRlsPool ?? new Pool({ connectionString, allowExitOnIdle: true });
     if (process.env.NODE_ENV !== 'production') global.__cliaasRlsPool = _rlsPool;
     _rlsDb = drizzle(_rlsPool, { schema });
     return true;

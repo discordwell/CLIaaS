@@ -5,12 +5,13 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket } from '../util.js';
+import { randomBytes } from 'crypto';
+import { loadTickets } from '../../data.js';
+import { textResult, errorResult, findTicket } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
 import type { SurveyType, SurveyTrigger } from '@/lib/data-provider/types.js';
-import { randomBytes } from 'crypto';
 
 export function registerSurveyTools(server: McpServer): void {
   // ---- survey_stats ----
@@ -162,7 +163,7 @@ export function registerSurveyTools(server: McpServer): void {
   // ---- survey_send ----
   server.tool(
     'survey_send',
-    'Manually trigger a survey for a ticket (generates token and portal link, requires confirm=true)',
+    'Make a survey link for a ticket (requires confirm=true). It is not sent to anybody.',
     {
       ticketId: z.string().describe('Ticket ID or external ID'),
       type: z.enum(['csat', 'nps', 'ces']).describe('Survey type to send'),
@@ -173,7 +174,7 @@ export function registerSurveyTools(server: McpServer): void {
       const guard = scopeGuard('survey_send');
       if (guard) return guard;
 
-      const tickets = await safeLoadTickets(dir);
+      const tickets = await loadTickets(dir);
       const ticket = findTicket(tickets, ticketId);
       if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
 
@@ -186,17 +187,8 @@ export function registerSurveyTools(server: McpServer): void {
         execute: async () => {
           const now = new Date().toISOString();
 
-          // Try to create a pending survey response with the token
-          try {
-            const provider = await getDataProvider(dir);
-            await provider.createSurveyResponse({
-              ticketId: ticket.id,
-              surveyType: type as SurveyType,
-              token,
-            });
-          } catch {
-            // Non-DB mode — token still works via URL hash fallback
-          }
+          const provider = await getDataProvider(dir);
+          await provider.createSurveyResponse({ ticketId: ticket.id, surveyType: type as SurveyType, token });
 
           recordMCPAction({
             tool: 'survey_send', action: 'send',
@@ -205,20 +197,24 @@ export function registerSurveyTools(server: McpServer): void {
           });
 
           return {
-            sent: true,
+            created: true,
+            sent: false,
             ticketId: ticket.id,
             surveyType: type,
             token,
             portalUrl,
-            message: `Survey link generated. Share this URL with the customer: ${portalUrl}`,
+            message: `Nobody was written to. The customer can answer at ${portalUrl} once they have the link.`,
             timestamp: now,
           };
         },
       });
 
       if (result.needsConfirmation) return result.result;
-      const value = await result.value;
-      return textResult(value);
+      try {
+        return textResult(await result.value);
+      } catch (err) {
+        return errorResult(`No survey was made. ${err instanceof Error ? err.message : String(err)}`);
+      }
     },
   );
 }

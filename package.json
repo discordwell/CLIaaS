@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "bin": {
-    "cliaas": "./cli/dist/index.js"
+    "cliaas": "./packages/cliaas/dist/index.js"
   },
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
-    "build:cli": "tsx cli/index.ts --help > /dev/null",
+    "build:cli": "pnpm -C packages/cliaas build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

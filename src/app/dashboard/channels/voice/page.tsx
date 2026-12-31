@@ -7,7 +7,6 @@ import {
   type VoiceCall,
   type VoiceAgent,
   type VoiceQueueMetrics,
-  seedDemoData,
 } from '@/lib/channels/voice-store';
 import { getIVRConfig, type IVRMenu, type IVRMenuItem } from '@/lib/channels/voice-ivr';
 
@@ -310,7 +309,6 @@ function getMockAgents(): VoiceAgent[] {
 
 export default function VoiceAdminPage() {
   // Seed demo data, then get real data; fall back to mock if empty
-  seedDemoData();
   const realAgents = getAgents();
   const agents = realAgents.length > 0 ? realAgents : getMockAgents();
 

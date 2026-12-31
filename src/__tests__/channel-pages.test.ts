@@ -10,21 +10,12 @@ const TEST_DIR = '/tmp/cliaas-test-channels-' + process.pid;
 // ---- C13: Omnichannel Dashboard tests ----
 
 describe('Omnichannel Dashboard — /dashboard/channels', () => {
-  it('page module exports a default function component', async () => {
-    const mod = await import('../app/dashboard/channels/page');
-    expect(typeof mod.default).toBe('function');
-  });
 
   it('layout module exports metadata and a default function', async () => {
     const mod = await import('../app/dashboard/channels/layout');
     expect(typeof mod.default).toBe('function');
     expect(mod.metadata).toBeDefined();
     expect(mod.metadata.title).toContain('Channels');
-  });
-
-  it('page has force-dynamic export', async () => {
-    const mod = await import('../app/dashboard/channels/page');
-    expect(mod.dynamic).toBe('force-dynamic');
   });
 });
 

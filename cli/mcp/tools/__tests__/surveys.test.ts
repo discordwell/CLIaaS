@@ -25,6 +25,8 @@ vi.mock('@/lib/data-provider/index', () => ({
 }));
 
 // Mock scopes (enable all tools)
+vi.mock('../../../data', () => ({ loadTickets: () => mockLoadTickets() }));
+
 vi.mock('../scopes', () => ({
   isToolEnabled: vi.fn().mockReturnValue(true),
   scopeGuard: vi.fn().mockReturnValue(null),
@@ -308,7 +310,7 @@ describe('MCP survey tools', () => {
       expect(data.preview.portalUrl).toMatch(/\/portal\/survey\//);
     });
 
-    it('generates token and portal URL on confirmation', async () => {
+    it('makes a link and does not claim to have sent it', async () => {
       const handler = registeredTools.get('survey_send')!;
       const result = await handler({
         ticketId: 'tk-1',
@@ -317,7 +319,8 @@ describe('MCP survey tools', () => {
       }) as { content: Array<{ text: string }> };
       const data = JSON.parse(result.content[0].text);
 
-      expect(data.sent).toBe(true);
+      expect(data.created).toBe(true);
+      expect(data.sent).toBe(false);
       expect(data.token).toHaveLength(64);
       expect(data.portalUrl).toMatch(/\/portal\/survey\/[a-f0-9]+#nps/);
       expect(data.surveyType).toBe('nps');
@@ -349,22 +352,16 @@ describe('MCP survey tools', () => {
       }) as { content: Array<{ text: string }> };
       const data = JSON.parse(result.content[0].text);
 
-      expect(data.sent).toBe(true);
+      expect(data.created).toBe(true);
+      expect(data.sent).toBe(false);
       expect(data.ticketId).toBe('tk-1');
     });
 
-    it('still succeeds when createSurveyResponse fails', async () => {
+    it('fails when the survey could not be stored', async () => {
       mockCreateSurveyResponse.mockRejectedValue(new Error('DB down'));
-
-      const handler = registeredTools.get('survey_send')!;
-      const result = await handler({
-        ticketId: 'tk-1',
-        type: 'nps',
-        confirm: true,
-      }) as { content: Array<{ text: string }> };
-      const data = JSON.parse(result.content[0].text);
-
-      expect(data.sent).toBe(true);
+      const result = await registeredTools.get('survey_send')!({ ticketId: 'tk-1', type: 'nps', confirm: true }) as { content: Array<{ text: string }>, isError?: boolean };
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('DB down');
     });
   });
 });

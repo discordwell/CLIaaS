@@ -34,6 +34,10 @@ export function registerCrmTools(server: McpServer): void {
     async ({ customerId, provider, crmObjectType, crmObjectId, confirm }) => {
       if (!confirm) return textResult({ message: 'Set confirm=true to link record' });
       try {
+        const { getDataProvider } = await import('@/lib/data-provider/index.js');
+        if (!(await (await getDataProvider()).loadCustomers()).some((c) => c.id === customerId)) {
+          return errorResult(`There is no customer ${customerId}. Nothing was linked.`);
+        }
         const linkStore = await import('@/lib/integrations/link-store.js');
         const link = linkStore.createCrmLink({
           workspaceId: 'default',

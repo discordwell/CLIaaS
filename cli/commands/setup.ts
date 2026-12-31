@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import chalk from 'chalk';
 import { existsSync } from 'fs';
 import { homedir } from 'os';
-import { isJsonMode, output, outputError } from '../output.js';
+import { isJsonMode, output } from '../output.js';
 
 interface SetupStep {
   step: string;

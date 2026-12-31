@@ -6,7 +6,8 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket } from '../util.js';
+import { loadTickets } from '../../data.js';
+import { textResult, errorResult, findTicket } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 import {
@@ -17,16 +18,13 @@ import {
   deleteCannedResponse,
   incrementCannedUsage,
 } from '@/lib/canned/canned-store.js';
-import {
-  getMacros,
-  getMacro,
-  createMacro,
-  incrementMacroUsage,
-  type MacroAction,
-} from '@/lib/canned/macro-store.js';
+import { getMacro, getMacros, createMacro, incrementMacroUsage, type MacroAction } from '@/lib/canned/macro-store.js';
 import { getDefaultSignature } from '@/lib/canned/signature-store.js';
+import { unfinished } from '../../unfinished.js';
+import { openHere } from '../../desk.js';
+import { applyMacro } from '../../macro.js';
+import { agentName } from '../desk-tools.js';
 import { resolveMergeVariables, type MergeContext } from '@/lib/canned/merge.js';
-import { executeMacroActions } from '@/lib/canned/macro-executor.js';
 
 export function registerCannedTools(server: McpServer): void {
   // ---- search_canned_responses ----
@@ -73,7 +71,7 @@ export function registerCannedTools(server: McpServer): void {
 
         let resolvedBody = cr.body;
         if (ticketId) {
-          const tickets = await safeLoadTickets(dir);
+          const tickets = await loadTickets(dir);
           const ticket = findTicket(tickets, ticketId);
           const context: MergeContext = {
             ticket: ticket ? { id: ticket.id, subject: ticket.subject, status: ticket.status, priority: ticket.priority } : { id: ticketId },
@@ -197,7 +195,7 @@ export function registerCannedTools(server: McpServer): void {
     },
     async ({ text, ticketId, dir }) => {
       try {
-        const tickets = await safeLoadTickets(dir);
+        const tickets = await loadTickets(dir);
         const ticket = findTicket(tickets, ticketId);
         const context: MergeContext = {
           ticket: ticket ? { id: ticket.id, subject: ticket.subject, status: ticket.status, priority: ticket.priority } : { id: ticketId },
@@ -244,7 +242,7 @@ export function registerCannedTools(server: McpServer): void {
       name: z.string().describe('Macro name'),
       description: z.string().optional().describe('Description'),
       actions: z.array(z.object({
-        type: z.string().describe('Action type'),
+        type: z.enum(['set_status', 'set_priority', 'add_tag', 'remove_tag', 'assign', 'assign_group', 'add_reply', 'add_note', 'set_custom_field']),
         value: z.string().optional().describe('Action value'),
         field: z.string().optional().describe('Field name (for set_custom_field)'),
       })).describe('Array of actions'),
@@ -270,70 +268,25 @@ export function registerCannedTools(server: McpServer): void {
     },
   );
 
-  // ---- apply_macro (native) ----
+  // ---- apply_macro ----
   server.tool(
-    'apply_native_macro',
-    'Apply a native macro to a ticket (requires confirm=true)',
-    {
-      macroId: z.string().describe('Macro ID'),
-      ticketId: z.string().describe('Ticket ID'),
-      confirm: z.boolean().optional().describe('Must be true to apply'),
-      dir: z.string().optional().describe('Export directory override'),
-    },
-    async ({ macroId, ticketId, confirm, dir }) => {
-      const guard = scopeGuard('apply_native_macro');
-      if (guard) return guard;
-
+    'apply_macro',
+    'Apply a macro to a ticket. Its reply waits for a person when the desk asks for that.',
+    { macroId: z.string().describe('Id from list_macros'), ticket: z.coerce.string().describe('Number') },
+    async ({ macroId, ticket }) => {
       const macro = getMacro(macroId);
-      if (!macro) return errorResult(`Macro "${macroId}" not found.`);
-
-      const tickets = await safeLoadTickets(dir);
-      const ticket = findTicket(tickets, ticketId);
-      if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
-
-      const result = withConfirmation(confirm, {
-        description: `Apply macro "${macro.name}" to ticket ${ticket.id}`,
-        preview: { macroId, macroName: macro.name, ticketId: ticket.id, actions: macro.actions.length },
-        execute: () => {
-          const context: MergeContext = {
-            ticket: { id: ticket.id, subject: ticket.subject, status: ticket.status, priority: ticket.priority },
-            customer: { name: ticket.requester, email: ticket.requester },
-          };
-          const ticketCtx = {
-            id: ticket.id,
-            status: ticket.status,
-            priority: ticket.priority,
-            assignee: ticket.assignee ?? null,
-            tags: [...ticket.tags],
-          };
-
-          const execResult = executeMacroActions(macro.actions, ticketCtx, context);
-          incrementMacroUsage(macroId);
-
-          // Apply changes to in-memory ticket
-          if (execResult.changes.status) ticket.status = execResult.changes.status as typeof ticket.status;
-          if (execResult.changes.priority) ticket.priority = execResult.changes.priority as typeof ticket.priority;
-          if (execResult.changes.assignee !== undefined) ticket.assignee = (execResult.changes.assignee as string) || undefined;
-
-          recordMCPAction({ tool: 'apply_native_macro', action: 'apply', params: { macroId, ticketId: ticket.id }, timestamp: new Date().toISOString(), result: 'success' });
-
-          return {
-            applied: true,
-            macroName: macro.name,
-            ticketId: ticket.id,
-            actionsExecuted: execResult.actionsExecuted,
-            changes: execResult.changes,
-            replies: execResult.replies,
-            notes: execResult.notes,
-            errors: execResult.errors,
-          };
-        },
-      });
-
-      if (result.needsConfirmation) return result.result;
-      return textResult(result.value);
+      if (!macro) return errorResult(`There is no macro ${macroId}. list_macros gives the ids.`);
+      try {
+        const done = await applyMacro(await openHere({ kind: 'agent', name: agentName(server) }), ticket, macro);
+        incrementMacroUsage(macroId);
+        return textResult(`"${macro.name}" on #${ticket}: ${done.join(', ') || 'it was so already'}.`);
+      } catch (err) {
+        return errorResult(err instanceof Error ? err.message : String(err));
+      }
     },
   );
+
+  if (!unfinished()) return;
 
   // ---- get_signature ----
   server.tool(

@@ -1,219 +1,83 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { loadCustomers } from "@/lib/data";
-import {
-  getCustomerActivities,
-  getCustomerNotes,
-} from "@/lib/customers/customer-store";
+import { notFound } from "next/navigation";
+import { cache } from "react";
 import CrmPanel from "@/components/CrmPanel";
+import Page, { Empty } from "@/components/Page";
 import RelatedObjectsPanel from "@/components/RelatedObjectsPanel";
+import { ago, day } from "@/lib/ago";
+import { needsReply } from "@/lib/desk";
+import { customerRef, ticketsOf } from "@/lib/desk/customers";
+import { deskOfPage } from "@/lib/desk/page";
+import type { DeskRow } from "@/lib/desk/types";
+import { unfinishedOn } from "@/lib/features/unfinished";
 
 export const dynamic = "force-dynamic";
 
-const activityIcon: Record<string, string> = {
-  ticket_created: "NEW",
-  ticket_resolved: "OK",
-  ticket_updated: "UPD",
-  page_viewed: "VIEW",
-  survey_submitted: "CSAT",
-  customer_merged: "MERGE",
-};
+type Props = { params: Promise<{ id: string }> };
 
-const noteTypeLabel: Record<string, string> = {
-  note: "NOTE",
-  call_log: "CALL",
-  meeting: "MTG",
-};
+const load = cache(async (id: string) => {
+  const desk = await deskOfPage();
+  const ref = decodeURIComponent(id);
+  const [customers, rows] = await Promise.all([desk.store.customers(), desk.rows()]);
+  const customer = customers.find((c) => customerRef(c) === ref) ?? customers.find((c) => c.email?.toLowerCase() === ref.toLowerCase());
+  return customer && { customer, rows, customers };
+});
 
-export default async function CustomerDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  return { title: (await load((await params).id))?.customer.name ?? "Customers" };
+}
 
-  const customers = await loadCustomers();
-  const customer = customers.find(
-    (c) => c.id === id || c.email?.toLowerCase() === id.toLowerCase(),
-  );
+const STATUS: Record<DeskRow["status"], string> = { open: "open", pending: "with the customer", on_hold: "on hold", solved: "solved", closed: "closed" };
 
-  if (!customer) {
-    return (
-      <main className="mx-auto min-h-screen w-full max-w-4xl px-6 py-12 text-zinc-950">
-        <div className="border-2 border-zinc-950 bg-white p-8">
-          <p className="font-mono text-sm text-zinc-500">Customer not found: {id}</p>
-          <Link
-            href="/customers"
-            className="mt-4 inline-block font-mono text-xs font-bold uppercase underline"
-          >
-            Back to Customers
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
-  const [activities, notes] = await Promise.all([
-    getCustomerActivities(customer.id),
-    getCustomerNotes(customer.id),
-  ]);
+export default async function CustomerPage({ params }: Props) {
+  const found = await load((await params).id);
+  if (!found) notFound();
+  const { customer, customers, rows } = found;
+  const tickets = ticketsOf(customer, rows);
+  const colleagues = customer.company ? customers.filter((c) => c.company === customer.company && customerRef(c) !== customerRef(customer)) : [];
+  const first = tickets.reduce<string | null>((at, t) => (!at || t.createdAt < at ? t.createdAt : at), null);
+  const facts: Array<[string, React.ReactNode]> = [
+    ["E-mail", customer.email && <a className="link" href={`mailto:${customer.email}`}>{customer.email}</a>],
+    ["Company", customer.company], ["Plan", customer.plan], ["First wrote", first && day(first)],
+  ];
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-4xl px-6 py-12 text-zinc-950">
-      {/* HEADER */}
-      <header className="border-2 border-zinc-950 bg-white p-8 sm:p-12">
-        <nav className="mb-6 flex items-center gap-2 font-mono text-xs text-zinc-500">
-          <Link href="/dashboard" className="hover:underline">
-            Dashboard
-          </Link>
-          <span>/</span>
-          <Link href="/customers" className="hover:underline">
-            Customers
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-zinc-950">
-            {customer.name || customer.email}
-          </span>
-        </nav>
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-          Customer 360
-        </p>
-        <h1 className="mt-4 text-3xl font-bold">
-          {customer.name || "Unnamed Customer"}
-        </h1>
-        <div className="mt-4 flex flex-wrap gap-6 font-mono text-sm text-zinc-600">
-          <span>
-            <span className="font-bold text-zinc-400">EMAIL</span>{" "}
-            {customer.email || "\u2014"}
-          </span>
-          <span>
-            <span className="font-bold text-zinc-400">SOURCE</span>{" "}
-            {customer.source}
-          </span>
-          {customer.createdAt && (
-            <span>
-              <span className="font-bold text-zinc-400">SINCE</span>{" "}
-              {new Date(customer.createdAt).toLocaleDateString()}
-            </span>
-          )}
-        </div>
-      </header>
-
-      {/* STATS ROW */}
-      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          { label: "Activities", value: activities.length },
-          { label: "Notes", value: notes.length },
-          { label: "Source", value: customer.source },
-          { label: "ID", value: customer.id },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            className="border-2 border-zinc-950 bg-white p-4"
-          >
-            <p className="font-mono text-xs font-bold uppercase text-zinc-400">
-              {stat.label}
-            </p>
-            <p className="mt-1 truncate font-mono text-lg font-bold">
-              {stat.value}
-            </p>
-          </div>
+    <Page title={customer.name} back={{ href: "/customers", name: "Customers" }}>
+      <dl className="mt-3 flex flex-wrap gap-x-10 gap-y-2">
+        {facts.filter(([, value]) => value).map(([name, value]) => (
+          <div key={name} className="min-w-0"><dt className="text-[12.5px] text-dim">{name}</dt><dd className="truncate text-ink">{value}</dd></div>
         ))}
-      </div>
-
-      {/* TIMELINE */}
-      <section className="mt-8 border-2 border-zinc-950 bg-white p-6">
-        <h2 className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-          Activity Timeline
-        </h2>
-        {activities.length === 0 ? (
-          <p className="mt-4 font-mono text-sm text-zinc-400">
-            No activities recorded.
+      </dl>
+      <section>
+        <h2>{tickets.length} {tickets.length === 1 ? "ticket" : "tickets"}</h2>
+        {!tickets.length ? <Empty title="No tickets">{customer.name} has not written yet.</Empty> : (
+          <ul className="list items">
+            {tickets.map((t) => (
+              <li key={t.id}>
+                <Link href={`/tickets/${encodeURIComponent(t.number)}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-2 sm:grid-cols-[64px_minmax(0,1fr)_132px_88px] sm:items-baseline">
+                  <span className="mono hidden text-dim sm:block">#{t.number}</span>
+                  <span className="min-w-0 truncate"><span className="font-medium text-ink">{t.subject}</span> <span className="text-dim">{t.snippet}</span></span>
+                  <span className={`row-start-2 sm:row-start-auto ${needsReply(t) ? "text-wait" : "text-dim"}`}>
+                    {t.proposal ? <span className="text-agent">draft ready</span> : needsReply(t) ? "waits for us" : STATUS[t.status]}
+                  </span>
+                  <span className="mono text-right text-dim">{ago(t.lastAt)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {colleagues.length > 0 && (
+        <section>
+          <h2>Also at {customer.company}</h2>
+          <p className="flex flex-wrap gap-x-5 gap-y-1">
+            {colleagues.slice(0, 30).map((c) => <Link key={customerRef(c)} className="link" href={`/customers/${encodeURIComponent(customerRef(c))}`}>{c.name}</Link>)}
+            {colleagues.length > 30 && <Link className="link text-dim" href={`/customers?q=${encodeURIComponent(customer.company!)}`}>all {colleagues.length + 1}</Link>}
           </p>
-        ) : (
-          <div className="mt-4 space-y-3">
-            {activities.slice(0, 20).map((a) => (
-              <div
-                key={a.id}
-                className="flex items-start gap-4 border-b border-zinc-100 pb-3 last:border-0"
-              >
-                <span className="mt-0.5 inline-block min-w-[3rem] border border-zinc-300 bg-zinc-50 px-1.5 py-0.5 text-center font-mono text-[10px] font-bold uppercase text-zinc-600">
-                  {activityIcon[a.activityType] ?? a.activityType.slice(0, 4).toUpperCase()}
-                </span>
-                <div className="flex-1">
-                  <p className="font-mono text-sm font-medium">
-                    {a.activityType.replace(/_/g, " ")}
-                    {a.entityType && a.entityId && (
-                      <span className="ml-2 text-zinc-400">
-                        [{a.entityType}:{a.entityId}]
-                      </span>
-                    )}
-                  </p>
-                  {Object.keys(a.metadata).length > 0 && (
-                    <p className="mt-0.5 font-mono text-xs text-zinc-500">
-                      {Object.entries(a.metadata)
-                        .map(([k, v]) => `${k}: ${v}`)
-                        .join(" | ")}
-                    </p>
-                  )}
-                </div>
-                <span className="shrink-0 font-mono text-xs text-zinc-400">
-                  {new Date(a.createdAt).toLocaleDateString()}{" "}
-                  {new Date(a.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* NOTES */}
-      <section className="mt-8 border-2 border-zinc-950 bg-white p-6">
-        <h2 className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-          Notes
-        </h2>
-        {notes.length === 0 ? (
-          <p className="mt-4 font-mono text-sm text-zinc-400">No notes yet.</p>
-        ) : (
-          <div className="mt-4 space-y-4">
-            {notes.map((n) => (
-              <div
-                key={n.id}
-                className="border border-zinc-200 bg-zinc-50 p-4"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="inline-block border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-600">
-                    {noteTypeLabel[n.noteType] ?? n.noteType}
-                  </span>
-                  <span className="font-mono text-xs text-zinc-400">
-                    {new Date(n.createdAt).toLocaleDateString()}{" "}
-                    {new Date(n.createdAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                  {n.authorId && (
-                    <span className="font-mono text-xs text-zinc-400">
-                      by {n.authorId}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 whitespace-pre-wrap font-mono text-sm text-zinc-700">
-                  {n.body}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* CRM PROFILES */}
-      <CrmPanel customerId={customer.id} customerEmail={customer.email} />
-
-      {/* RELATED OBJECTS */}
-      <RelatedObjectsPanel entityType="customer" entityId={customer.id} />
-    </main>
+        </section>
+      )}
+      {unfinishedOn() && customer.id && <><CrmPanel customerId={customer.id} customerEmail={customer.email ?? ""} /><RelatedObjectsPanel entityType="customer" entityId={customer.id} /></>}
+    </Page>
   );
 }

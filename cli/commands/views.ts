@@ -36,7 +36,7 @@ export function registerViewCommands(program: Command): void {
         }
         console.log('');
       } catch (err) {
-        console.error('Error:', err instanceof Error ? err.message : err);
+        console.error('Error:', err instanceof Error ? err.message : err); process.exitCode = 1;
       }
     });
 
@@ -52,16 +52,16 @@ export function registerViewCommands(program: Command): void {
           const { eq } = await import('drizzle-orm');
           const [row] = await conn.db.select().from(conn.schema.views)
             .where(eq(conn.schema.views.id, id)).limit(1);
-          if (!row) { console.error('View not found'); return; }
+          if (!row) { console.error('View not found'); process.exitCode = 1; return; }
           console.log(JSON.stringify(row, null, 2));
         } else {
           const { getView } = await import('@/lib/views/store.js');
           const view = getView(id);
-          if (!view) { console.error('View not found'); return; }
+          if (!view) { console.error('View not found'); process.exitCode = 1; return; }
           console.log(JSON.stringify(view, null, 2));
         }
       } catch (err) {
-        console.error('Error:', err instanceof Error ? err.message : err);
+        console.error('Error:', err instanceof Error ? err.message : err); process.exitCode = 1;
       }
     });
 
@@ -102,7 +102,7 @@ export function registerViewCommands(program: Command): void {
           console.log(`Created view: ${view.id}`);
         }
       } catch (err) {
-        console.error('Error:', err instanceof Error ? err.message : err);
+        console.error('Error:', err instanceof Error ? err.message : err); process.exitCode = 1;
       }
     });
 
@@ -124,12 +124,12 @@ export function registerViewCommands(program: Command): void {
           const { eq } = await import('drizzle-orm');
           const [row] = await conn.db.select({ query: conn.schema.views.query })
             .from(conn.schema.views).where(eq(conn.schema.views.id, id)).limit(1);
-          if (!row) { console.error('View not found'); return; }
+          if (!row) { console.error('View not found'); process.exitCode = 1; return; }
           query = row.query;
         } else {
           const { getView } = await import('@/lib/views/store.js');
           const view = getView(id);
-          if (!view) { console.error('View not found'); return; }
+          if (!view) { console.error('View not found'); process.exitCode = 1; return; }
           query = view.query;
         }
 
@@ -143,7 +143,7 @@ export function registerViewCommands(program: Command): void {
         }
         console.log('');
       } catch (err) {
-        console.error('Error:', err instanceof Error ? err.message : err);
+        console.error('Error:', err instanceof Error ? err.message : err); process.exitCode = 1;
       }
     });
 
@@ -162,15 +162,15 @@ export function registerViewCommands(program: Command): void {
           const [deleted] = await conn.db.delete(conn.schema.views)
             .where(and(eq(conn.schema.views.id, id), eq(conn.schema.views.workspaceId, wsId), ne(conn.schema.views.viewType, 'system')))
             .returning({ id: conn.schema.views.id });
-          if (!deleted) { console.error('View not found or system view'); return; }
+          if (!deleted) { console.error('View not found or system view'); process.exitCode = 1; return; }
           console.log(`Deleted view: ${id}`);
         } else {
           const { deleteView } = await import('@/lib/views/store.js');
-          if (!deleteView(id)) { console.error('View not found or system view'); return; }
+          if (!deleteView(id)) { console.error('View not found or system view'); process.exitCode = 1; return; }
           console.log(`Deleted view: ${id}`);
         }
       } catch (err) {
-        console.error('Error:', err instanceof Error ? err.message : err);
+        console.error('Error:', err instanceof Error ? err.message : err); process.exitCode = 1;
       }
     });
 }

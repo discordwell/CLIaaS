@@ -6,7 +6,7 @@
  */
 
 import { eq, and, isNull } from 'drizzle-orm';
-import type { LocalChange, HostedEntity, SyncConflict } from './conflict.js';
+import type { LocalChange, HostedEntity } from './conflict.js';
 import { partitionChanges } from './conflict.js';
 
 // ---- Types ----

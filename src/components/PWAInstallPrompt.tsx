@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -7,7 +8,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+/** Listens everywhere, because the browser offers it once; asks only in the settings, where it covers nobody's reply. */
 export default function PWAInstallPrompt() {
+  const settings = usePathname() === "/settings";
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -28,7 +31,7 @@ export default function PWAInstallPrompt() {
     return () => window.removeEventListener("beforeinstallprompt", handlePrompt);
   }, []);
 
-  if (!deferredPrompt || dismissed) return null;
+  if (!deferredPrompt || dismissed || !settings) return null;
 
   async function handleInstall() {
     if (!deferredPrompt) return;
@@ -46,38 +49,10 @@ export default function PWAInstallPrompt() {
   }
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md border-2 border-zinc-950 bg-white p-4 shadow-lg sm:left-auto sm:right-6">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="font-mono text-xs font-bold uppercase">
-            Install CLIaaS
-          </p>
-          <p className="mt-1 text-xs text-zinc-600">
-            Add CLIaaS to your home screen for quick access and offline support.
-          </p>
-        </div>
-        <button
-          onClick={handleDismiss}
-          className="shrink-0 text-zinc-400 hover:text-zinc-600"
-          aria-label="Dismiss"
-        >
-          &times;
-        </button>
-      </div>
-      <div className="mt-3 flex gap-2">
-        <button
-          onClick={handleInstall}
-          className="border-2 border-zinc-950 bg-zinc-950 px-4 py-1.5 font-mono text-xs font-bold uppercase text-white hover:bg-zinc-800"
-        >
-          Install
-        </button>
-        <button
-          onClick={handleDismiss}
-          className="border-2 border-zinc-300 px-4 py-1.5 font-mono text-xs font-bold uppercase text-zinc-600 hover:border-zinc-950"
-        >
-          Not Now
-        </button>
-      </div>
+    <div className="fixed inset-x-0 bottom-0 z-50 flex flex-wrap items-center gap-3 border-t border-ink bg-paper px-5 py-3 text-[14px]">
+      <p className="mr-auto">CLIaaS can be installed as an app on this device.</p>
+      <button className="btn btn-main" onClick={handleInstall}>Install</button>
+      <button className="btn btn-bare" onClick={handleDismiss}>Not now</button>
     </div>
   );
 }

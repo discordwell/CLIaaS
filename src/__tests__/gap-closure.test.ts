@@ -221,36 +221,6 @@ describe('Phase 6: Sync health store', () => {
 
 // ── Phase 7: Canned Responses UI Gap ────────────────────────
 
-describe('Phase 7: cannedResponseId in ticket_reply MCP', () => {
-  it('actions.ts includes cannedResponseId parameter', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../../cli/mcp/tools/actions.ts'),
-      'utf8',
-    );
-    expect(content).toContain('cannedResponseId');
-    expect(content).toContain('resolveMergeVariables');
-    expect(content).toContain('getCannedResponse');
-    expect(content).toContain('incrementCannedUsage');
-  });
-});
-
-// ── Phase 8: Collision detection ────────────────────────────
-
-// ── Phase 9: Mentions Dispatch ──────────────────────────────
-
-describe('Phase 9: NotificationBell in layout', () => {
-  it('AppNav renders NotificationBell', async () => {
-    const fs = await import('fs');
-    const content = fs.readFileSync(
-      require('path').resolve(__dirname, '../components/AppNav.tsx'),
-      'utf8',
-    );
-    expect(content).toContain('NotificationBell');
-    expect(content).toContain('<NotificationBell');
-  });
-});
-
 describe('Phase 9: Mention and notification infrastructure', () => {
   it('mentions table exists in schema', async () => {
     const fs = await import('fs');

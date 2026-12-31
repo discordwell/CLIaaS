@@ -1,11 +1,12 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
+import { scoringInput } from '../scoring.js';
 import { output, isJsonMode } from '../output.js';
 import { getQADashboard } from '@/lib/qa/qa-store.js';
 import { getAutoQAConfig, upsertAutoQAConfig } from '@/lib/qa/autoqa-config-store.js';
 import { getFlags, dismissFlag } from '@/lib/qa/qa-flags-store.js';
 import { getCoachingAssignments } from '@/lib/qa/qa-coaching-store.js';
-import { getPredictions, getAccuracyStats } from '@/lib/predictions/csat-prediction-store.js';
+import { getAccuracyStats } from '@/lib/predictions/csat-prediction-store.js';
 import { getAtRiskCustomers, getHealthScore } from '@/lib/customers/health-score-store.js';
 
 export function registerQACommands(program: Command): void {
@@ -19,20 +20,8 @@ export function registerQACommands(program: Command): void {
     .description('Run AutoQA on a ticket (real LLM/heuristic scoring)')
     .action(async (ticketId: string) => {
       const { runAutoQA } = await import('@/lib/ai/autoqa.js');
-      const { loadTickets, loadMessages } = await import('@/lib/data.js');
-
-      const tickets = await loadTickets();
-      const ticket = tickets.find(t => t.id === ticketId);
-      if (!ticket) {
-        console.log(chalk.red('Ticket not found.'));
-        return;
-      }
-
-      const messages = await loadMessages(ticketId);
-      const agentReplies = messages.filter(m => m.type === 'reply' && m.author !== ticket.requester);
-      const responseText = agentReplies.length > 0 ? agentReplies[agentReplies.length - 1].body : messages[messages.length - 1]?.body ?? '';
-
-      const result = await runAutoQA(ticketId, 'default', { ticket, messages, responseText }, { skipSampling: true });
+      const input = await scoringInput(ticketId);
+      const result = await runAutoQA(input.ticket.id, 'default', input, { skipSampling: true });
 
       if (result.skipped) {
         console.log(chalk.yellow(`Skipped: ${result.skipReason}`));
@@ -140,7 +129,7 @@ export function registerQACommands(program: Command): void {
     .description('Dismiss a flag')
     .action((flagId: string) => {
       const result = dismissFlag(flagId, 'cli-user');
-      if (!result) { console.log(chalk.red('Flag not found.')); return; }
+      if (!result) { console.error(chalk.red('Flag not found.')); process.exitCode = 1; return; }
       console.log(chalk.green(`Flag ${flagId} dismissed.`));
     });
 
@@ -168,14 +157,7 @@ export function registerQACommands(program: Command): void {
     .description('Predict CSAT for a ticket')
     .action(async (ticketId: string) => {
       const { predictCSAT } = await import('@/lib/predictions/csat-predictor.js');
-      const { loadTickets, loadMessages } = await import('@/lib/data.js');
-
-      const tickets = await loadTickets();
-      const ticket = tickets.find(t => t.id === ticketId);
-      if (!ticket) { console.log(chalk.red('Ticket not found.')); return; }
-
-      const messages = await loadMessages(ticketId);
-      const result = predictCSAT({ ticket, messages });
+      const result = predictCSAT(await scoringInput(ticketId));
 
       output(result, () => {
         const riskColor = result.riskLevel === 'high' ? chalk.red : result.riskLevel === 'medium' ? chalk.yellow : chalk.green;

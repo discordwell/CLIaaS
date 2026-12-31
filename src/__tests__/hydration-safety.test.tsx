@@ -7,84 +7,10 @@
  * The core invariant: state initializers must return the SAME value on both
  * server and client, deferring browser-only reads to useEffect.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 
-// ---- AppNavWrapper hydration safety ----
-
-vi.mock('next/navigation', () => ({
-  usePathname: vi.fn(),
-}));
-vi.mock('@/components/AppNav', () => ({
-  default: () => <div data-testid="app-nav">AppNav</div>,
-}));
-vi.mock('@/components/PublicNav', () => ({
-  default: () => <div data-testid="public-nav">PublicNav</div>,
-}));
-vi.mock('@/components/CommandPalette', () => ({
-  default: () => null,
-}));
-
-import { usePathname } from 'next/navigation';
-import AppNavWrapper from '@/components/AppNavWrapper';
-
-describe('AppNavWrapper hydration safety (#418)', () => {
-  const mockUsePathname = usePathname as ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    Object.defineProperty(document, 'cookie', {
-      writable: true,
-      value: '',
-    });
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('uses useEffect for cookie check (loggedIn state does not read document.cookie in initializer)', () => {
-    // If document.cookie were read in the state initializer, it would cause
-    // a hydration mismatch because the server has no document.cookie.
-    // We verify the component source pattern: useState(false) + useEffect.
-    mockUsePathname.mockReturnValue('/docs');
-    document.cookie = 'cliaas-logged-in=1';
-
-    // After render + effects, it correctly shows AppNav
-    const { getByTestId } = render(<AppNavWrapper />);
-    expect(getByTestId('app-nav')).toBeTruthy();
-  });
-
-  it('shows PublicNav on /docs when no cookie, matching SSR output', () => {
-    mockUsePathname.mockReturnValue('/docs');
-    document.cookie = '';
-
-    const { getByTestId } = render(<AppNavWrapper />);
-    expect(getByTestId('public-nav')).toBeTruthy();
-  });
-
-  it('non-public routes show AppNav regardless of cookie state', () => {
-    mockUsePathname.mockReturnValue('/dashboard');
-    document.cookie = '';
-
-    const { getByTestId } = render(<AppNavWrapper />);
-    expect(getByTestId('app-nav')).toBeTruthy();
-  });
-
-  it('re-checks cookie when pathname changes', () => {
-    // Start without cookie on /docs
-    mockUsePathname.mockReturnValue('/docs');
-    document.cookie = '';
-
-    const { getByTestId, rerender } = render(<AppNavWrapper />);
-    expect(getByTestId('public-nav')).toBeTruthy();
-
-    // Simulate: user logs in, navigates to /docs again
-    document.cookie = 'cliaas-logged-in=1';
-    mockUsePathname.mockReturnValue('/docs/getting-started');
-    rerender(<AppNavWrapper />);
-    expect(getByTestId('app-nav')).toBeTruthy();
-  });
-});
+vi.mock('next/navigation', () => ({ usePathname: () => '/settings' }));
 
 // ---- PWAInstallPrompt hydration safety ----
 

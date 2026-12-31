@@ -1,173 +1,79 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import Page from "@/components/Page";
+import { span } from "@/lib/ago";
+import { mailStatus } from "@/lib/email/status";
+import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
+import { listWebhooks } from "@/lib/webhooks";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
-import ConnectorCard from "@/components/ConnectorCard";
-import SettingsUserSections from "@/components/settings/SettingsUserSections";
+import { UNFINISHED, unfinishedOn } from "@/lib/features/unfinished";
 
-const llmProviders = [
-  {
-    name: "Claude",
-    id: "claude",
-    desc: "Anthropic Claude Sonnet — best for nuanced support replies",
-    envVar: "ANTHROPIC_API_KEY",
-    configCmd: "cliaas config set-key claude sk-ant-...",
-    model: "claude-sonnet-4-5-20250929",
-  },
-  {
-    name: "OpenAI",
-    id: "openai",
-    desc: "GPT-4o — fast, versatile general-purpose model",
-    envVar: "OPENAI_API_KEY",
-    configCmd: "cliaas config set-key openai sk-...",
-    model: "gpt-4o",
-  },
-  {
-    name: "OpenClaw / Custom",
-    id: "openclaw",
-    desc: "Any OpenAI-compatible endpoint: OpenClaw, Ollama, Together, LM Studio",
-    envVar: "OPENCLAW_API_KEY (optional)",
-    configCmd:
-      "cliaas config set-openclaw --base-url http://localhost:18789/v1 --model gpt-4o",
-    model: "configurable",
-  },
-];
-
+export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
 
-export default function SettingsPage() {
-  const connectors = getAllConnectorStatuses();
+interface Line { href: string; name: string; about: string; now?: string }
+
+export default async function SettingsPage() {
+  const { desk, user, accounts } = await visitorOfPage();
+  const admin = mayAdminister(user);
+  const [people, policy, rows] = await Promise.all([desk.people(), desk.policy(), desk.rows()]);
+  const team = people.filter((p) => p.kind === "person").length;
+  const tags = new Set(rows.flatMap((r) => r.tags)).size;
+  const hooks = admin ? listWebhooks(user.workspaceId).filter((w) => w.enabled).length : 0;
+  const helpdesks = admin ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
+  const mail = mailStatus();
+
+  const groups: Array<[string, Array<Line | false>]> = [
+    ["You", [accounts && { href: "/settings/profile", name: "Name and password", about: "How you are called and how you sign in", now: desk.me.name }]],
+    ["The desk", [
+      accounts && admin && { href: "/settings/team", name: "Team", about: "Who works here and what they may do", now: `${team} ${team === 1 ? "person" : "people"}` },
+      { href: "/settings/reply-times", name: "Reply times", about: "When a ticket is late", now: policy.replyWithin && `urgent ${span(policy.replyWithin.urgent)}, normal ${span(policy.replyWithin.normal)}` },
+      { href: "/settings/tags", name: "Tags", about: "Rename them, put two together, throw one away", now: tags ? String(tags) : "none yet" },
+      accounts && user.role === "owner" && { href: "/billing", name: "Plan and billing", about: "What you pay and what you use" },
+    ]],
+    ["In and out", [
+      { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
+      admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
+      admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
+      admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
+      accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },
+    ]],
+    ["More", [
+      { href: "/portal", name: "Customer portal", about: "Where customers see their tickets and read articles" },
+      { href: "/docs", name: "Documentation", about: "Command line, agents, API" },
+    ]],
+  ];
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-5xl px-6 py-12 text-zinc-950">
-      {/* HEADER */}
-      <header className="border-2 border-zinc-950 bg-white p-8 sm:p-12">
-        <nav className="mb-6 flex items-center gap-2 font-mono text-xs text-zinc-500">
-          <Link href="/dashboard" className="hover:underline">
-            Dashboard
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-zinc-950">Settings</span>
-        </nav>
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-          Settings
-        </p>
-        <h1 className="mt-4 text-4xl font-bold">Configuration</h1>
-        <p className="mt-4 text-lg font-medium text-zinc-600">
-          Manage helpdesk connectors, verify credentials, and pull data from
-          each platform. All credentials are stored in environment variables.
-        </p>
-      </header>
-
-      {/* PROFILE & TEAM (client-side, auth-gated) */}
-      <SettingsUserSections />
-
-      {/* TEMPLATES & MACROS */}
-      <section className="mt-8 border-2 border-zinc-950 bg-white p-8">
-        <h2 className="text-2xl font-bold">Templates & Macros</h2>
-        <p className="mt-2 text-sm font-medium text-zinc-600">
-          Manage canned responses, macros, and email signatures.
-        </p>
-        <div className="mt-6 grid gap-4 sm:grid-cols-4">
-          <Link href="/settings/canned-responses"
-            className="block border-2 border-zinc-200 p-5 hover:border-zinc-950 transition-colors">
-            <p className="text-lg font-bold">Canned Responses</p>
-            <p className="mt-1 text-sm text-zinc-600">Reusable reply templates with merge variables</p>
-          </Link>
-          <Link href="/settings/macros"
-            className="block border-2 border-zinc-200 p-5 hover:border-zinc-950 transition-colors">
-            <p className="text-lg font-bold">Macros</p>
-            <p className="mt-1 text-sm text-zinc-600">One-click multi-action bundles</p>
-          </Link>
-          <Link href="/settings/signatures"
-            className="block border-2 border-zinc-200 p-5 hover:border-zinc-950 transition-colors">
-            <p className="text-lg font-bold">Email Signatures</p>
-            <p className="mt-1 text-sm text-zinc-600">Agent signatures for outgoing replies</p>
-          </Link>
-          <Link href="/settings/tags"
-            className="block border-2 border-zinc-200 p-5 hover:border-zinc-950 transition-colors">
-            <p className="text-lg font-bold">Tags</p>
-            <p className="mt-1 text-sm text-zinc-600">Manage tags, colors, and usage</p>
-          </Link>
-          <Link href="/settings/views"
-            className="block border-2 border-zinc-200 p-5 hover:border-zinc-950 transition-colors">
-            <p className="text-lg font-bold">Views</p>
-            <p className="mt-1 text-sm text-zinc-600">Manage shared and personal ticket views</p>
-          </Link>
-        </div>
-      </section>
-
-      {/* CONNECTORS */}
-      <section className="mt-8 border-2 border-zinc-950 bg-white p-8">
-        <h2 className="text-2xl font-bold">Helpdesk Connectors</h2>
-        <p className="mt-2 text-sm font-medium text-zinc-600">
-          {connectors.filter(c => c.configured).length} of {connectors.length} connectors configured
-        </p>
-        <div className="mt-6 space-y-6">
-          {connectors.map((c) => (
-            <ConnectorCard key={c.id} connector={c} />
-          ))}
-        </div>
-      </section>
-
-      {/* LLM PROVIDERS */}
-      <section className="mt-8 border-2 border-zinc-950 bg-white p-8">
-        <h2 className="text-2xl font-bold">LLM Providers</h2>
-        <p className="mt-2 text-sm font-medium text-zinc-600">
-          Select your preferred LLM for triage, drafting, KB suggestions, and
-          summaries. All providers use the same prompt pipeline.
-        </p>
-        <div className="mt-6 space-y-6">
-          {llmProviders.map((p) => (
-            <div key={p.id} className="border-2 border-zinc-200 p-5">
-              <div className="flex items-center justify-between">
-                <p className="text-lg font-bold">{p.name}</p>
-                <code className="bg-zinc-100 px-2 py-1 font-mono text-xs">
-                  {p.model}
-                </code>
-              </div>
-              <p className="mt-1 text-sm font-medium text-zinc-600">
-                {p.desc}
-              </p>
-              <div className="mt-3">
-                <code className="bg-zinc-950 px-2 py-1 font-mono text-xs text-emerald-400">
-                  {p.envVar}
-                </code>
-              </div>
-              <code className="mt-4 block border-t-2 border-zinc-200 bg-zinc-950 p-4 font-mono text-sm text-emerald-400">
-                {p.configCmd}
-              </code>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* QUICK COMMANDS */}
-      <section className="mt-8 border-2 border-zinc-950 bg-zinc-950 p-8 text-zinc-100">
-        <h2 className="text-2xl font-bold text-white">Quick Commands</h2>
-        <div className="mt-6 space-y-3 font-mono text-sm">
-          <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
-            <code className="text-emerald-400">cliaas config show</code>
-            <span className="text-zinc-500">View current config</span>
-          </div>
-          <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
-            <code className="text-emerald-400">
-              cliaas config set-provider claude
-            </code>
-            <span className="text-zinc-500">Set LLM provider</span>
-          </div>
-          <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
-            <code className="text-emerald-400">
-              cliaas config set-key claude sk-ant-...
-            </code>
-            <span className="text-zinc-500">Set API key</span>
-          </div>
-          <div className="flex items-start justify-between">
-            <code className="text-emerald-400">
-              cliaas config set-openclaw --base-url ... --model ...
-            </code>
-            <span className="text-zinc-500">Custom endpoint</span>
-          </div>
-        </div>
-      </section>
-    </main>
+    <Page title="Settings">
+      {groups.map(([name, lines]) => {
+        const shown = lines.filter((l): l is Line => !!l);
+        return shown.length > 0 && (
+          <section key={name} className="!mt-7 max-sm:first-of-type:!mt-2">
+            <h2>{name}</h2>
+            <ul className="list items">
+              {shown.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 py-2.5 sm:grid-cols-[180px_minmax(0,1fr)_auto]">
+                    <span className="font-medium text-ink">{l.name}</span>
+                    <span className="col-span-2 row-start-2 text-dim sm:col-span-1 sm:row-start-auto">{l.about}</span>
+                    {l.now && <span className="text-right">{l.now}</span>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {unfinishedOn() ? (
+        <section>
+          <h2>Not finished</h2>
+          <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.map((u) => <Link key={u.name} className="link" href={u.open ?? u.pages[0]}>{u.name}</Link>)}</p>
+        </section>
+      ) : (
+        <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off. CLIAAS_UNFINISHED=1 switches them on.</p>
+      )}
+      {!accounts && <p className="hint mt-6 max-w-[60ch]">This desk is files on this machine. Accounts, a team and API keys come with a database (DATABASE_URL).</p>}
+    </Page>
   );
 }

@@ -42,26 +42,6 @@ function ensureDefaults(): void {
     cleanExpired();
     return;
   }
-
-  // Fall back to demo defaults
-  sandboxes.push(
-    {
-      id: 'sandbox-staging',
-      name: 'Staging Environment',
-      createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-      sourceWorkspaceId: 'ws-main',
-      status: 'active',
-      expiresAt: new Date(Date.now() + 23 * 86400000).toISOString(),
-    },
-    {
-      id: 'sandbox-test',
-      name: 'QA Testing',
-      createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-      sourceWorkspaceId: 'ws-main',
-      status: 'active',
-      expiresAt: new Date(Date.now() + 27 * 86400000).toISOString(),
-    }
-  );
 }
 
 function cleanExpired(): void {

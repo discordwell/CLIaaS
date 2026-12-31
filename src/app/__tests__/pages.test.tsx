@@ -24,7 +24,6 @@ vi.mock('next/link', () => ({
 }));
 
 import Home from '../page';
-import NotFound from '../not-found';
 
 describe('Home page', () => {
   it('renders without crashing', async () => {
@@ -73,28 +72,5 @@ describe('Home page', () => {
     render(await Home());
     expect(screen.getByText('$79')).toBeInTheDocument();
     expect(screen.getByText('$59')).toBeInTheDocument();
-  });
-});
-
-describe('NotFound page', () => {
-  it('renders without crashing', () => {
-    const { container } = render(<NotFound />);
-    expect(container.firstChild).toBeInTheDocument();
-  });
-
-  it('displays 404 text', () => {
-    render(<NotFound />);
-    expect(screen.getByText('404')).toBeInTheDocument();
-  });
-
-  it('displays "Route not found" message', () => {
-    render(<NotFound />);
-    expect(screen.getByText('Route not found')).toBeInTheDocument();
-  });
-
-  it('renders a return link to home', () => {
-    render(<NotFound />);
-    const returnLink = screen.getByText('Return to dashboard');
-    expect(returnLink.closest('a')).toHaveAttribute('href', '/');
   });
 });

@@ -27,77 +27,13 @@ function persist(): void {
 }
 
 const responses: CannedResponse[] = [];
-let defaultsLoaded = false;
+let loaded = false;
 
-function ensureDefaults(): void {
-  if (defaultsLoaded) return;
-  defaultsLoaded = true;
+function load(): void {
+  if (loaded) return;
+  loaded = true;
 
-  const saved = readJsonlFile<CannedResponse>(CANNED_FILE);
-  if (saved.length > 0) {
-    responses.push(...saved);
-    return;
-  }
-
-  const now = new Date().toISOString();
-  const defaults: CannedResponse[] = [
-    {
-      id: 'canned-demo-1',
-      title: 'Greeting',
-      body: 'Hi {{customer.name}},\n\nThank you for reaching out! I\'d be happy to help you with this.\n\nBest regards,\n{{agent.name}}',
-      category: 'General',
-      scope: 'shared',
-      shortcut: '/greet',
-      usageCount: 42,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'canned-demo-2',
-      title: 'Escalation Notice',
-      body: 'Hi {{customer.name}},\n\nI\'m escalating your ticket (#{{ticket.id}}) to our senior support team for further investigation. You\'ll hear back within 24 hours.\n\nThank you for your patience.',
-      category: 'Escalation',
-      scope: 'shared',
-      shortcut: '/escalate',
-      usageCount: 15,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'canned-demo-3',
-      title: 'Billing Inquiry Response',
-      body: 'Hi {{customer.name}},\n\nThank you for contacting us about your billing question. I\'ve reviewed your account and here\'s what I found:\n\n[Details here]\n\nPlease let me know if you have any other questions.\n\nBest,\n{{agent.name}}',
-      category: 'Billing',
-      scope: 'shared',
-      usageCount: 28,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'canned-demo-4',
-      title: 'Shipping Status',
-      body: 'Hi {{customer.name}},\n\nI checked on the shipping status for your order. Here\'s the latest update:\n\n[Tracking info here]\n\nIf you need anything else, feel free to reply to this ticket.',
-      category: 'Shipping',
-      scope: 'shared',
-      usageCount: 19,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'canned-demo-5',
-      title: 'Closing — Issue Resolved',
-      body: 'Hi {{customer.name}},\n\nI\'m glad we could resolve this for you! I\'m marking this ticket as solved.\n\nIf anything else comes up, don\'t hesitate to reach out. Have a great day!\n\nBest,\n{{agent.name}}',
-      category: 'General',
-      scope: 'shared',
-      shortcut: '/close',
-      usageCount: 55,
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-
-  responses.push(...defaults);
-  persist();
+  responses.push(...readJsonlFile<CannedResponse>(CANNED_FILE));
 }
 
 // ---- Public API ----
@@ -137,7 +73,7 @@ export async function getCannedResponses(filters?: {
       return filtered.sort((a, b) => b.usageCount - a.usageCount);
     }
   }
-  ensureDefaults();
+  load();
   let result = [...responses];
   if (filters?.category) {
     result = result.filter(r => r.category === filters.category);
@@ -158,7 +94,7 @@ export async function getCannedResponses(filters?: {
 }
 
 export function getCannedResponse(id: string): CannedResponse | undefined {
-  ensureDefaults();
+  load();
   return responses.find(r => r.id === id);
 }
 
@@ -170,7 +106,7 @@ export function createCannedResponse(input: {
   shortcut?: string;
   createdBy?: string;
 }): CannedResponse {
-  ensureDefaults();
+  load();
   const now = new Date().toISOString();
   const cr: CannedResponse = {
     id: `canned-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -193,7 +129,7 @@ export function updateCannedResponse(
   id: string,
   updates: Partial<Pick<CannedResponse, 'title' | 'body' | 'category' | 'scope' | 'shortcut'>>,
 ): CannedResponse | null {
-  ensureDefaults();
+  load();
   const idx = responses.findIndex(r => r.id === id);
   if (idx === -1) return null;
   responses[idx] = {
@@ -206,7 +142,7 @@ export function updateCannedResponse(
 }
 
 export function deleteCannedResponse(id: string): boolean {
-  ensureDefaults();
+  load();
   const idx = responses.findIndex(r => r.id === id);
   if (idx === -1) return false;
   responses.splice(idx, 1);
@@ -215,7 +151,7 @@ export function deleteCannedResponse(id: string): boolean {
 }
 
 export function incrementCannedUsage(id: string): void {
-  ensureDefaults();
+  load();
   const cr = responses.find(r => r.id === id);
   if (cr) {
     cr.usageCount++;

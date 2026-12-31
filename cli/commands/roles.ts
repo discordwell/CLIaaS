@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import { output, outputError, isJsonMode } from '../output.js';
+import { web } from '../web.js';
+import { output, outputError } from '../output.js';
 import {
   PERMISSION_KEYS,
   BUILTIN_ROLE_MATRIX,
@@ -8,8 +9,6 @@ import {
   PERMISSION_CATEGORIES,
 } from '@/lib/rbac/constants.js';
 import type { BuiltinRole } from '@/lib/rbac/types.js';
-
-const BASE_URL = () => process.env.CLIAAS_API_URL || 'http://localhost:3000';
 
 export function registerRoleCommands(program: Command): void {
   // ---- roles ----
@@ -90,7 +89,7 @@ export function registerRoleCommands(program: Command): void {
       }
 
       try {
-        const res = await fetch(`${BASE_URL()}/api/users/${userId}`, {
+        const res = await web(`/api/users/${userId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ role }),
@@ -172,7 +171,7 @@ export function registerRoleCommands(program: Command): void {
     .description('List members of a group')
     .action(async (groupId: string) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/groups/${groupId}/members`);
+        const res = await web(`/api/groups/${groupId}/members`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
@@ -199,7 +198,7 @@ export function registerRoleCommands(program: Command): void {
     .description('Add a user to a group')
     .action(async (groupId: string, userId: string) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/groups/${groupId}/members`, {
+        const res = await web(`/api/groups/${groupId}/members`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId }),
@@ -222,7 +221,7 @@ export function registerRoleCommands(program: Command): void {
     .description('Remove a user from a group')
     .action(async (groupId: string, userId: string) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/groups/${groupId}/members/${userId}`, {
+        const res = await web(`/api/groups/${groupId}/members/${userId}`, {
           method: 'DELETE',
         });
         const data = await res.json();
@@ -247,7 +246,7 @@ export function registerRoleCommands(program: Command): void {
     .description('List collaborators on a ticket')
     .action(async (ticketId: string) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/tickets/${ticketId}/collaborators`);
+        const res = await web(`/api/tickets/${ticketId}/collaborators`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
@@ -280,7 +279,7 @@ export function registerRoleCommands(program: Command): void {
     .option('--can-reply', 'Allow the collaborator to send public replies')
     .action(async (ticketId: string, userId: string, opts: { canReply?: boolean }) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/tickets/${ticketId}/collaborators`, {
+        const res = await web(`/api/tickets/${ticketId}/collaborators`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, canReply: opts.canReply ?? false }),
@@ -304,7 +303,7 @@ export function registerRoleCommands(program: Command): void {
     .description('Remove a collaborator from a ticket')
     .action(async (ticketId: string, userId: string) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/tickets/${ticketId}/collaborators`, {
+        const res = await web(`/api/tickets/${ticketId}/collaborators`, {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId }),

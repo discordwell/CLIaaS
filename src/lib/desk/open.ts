@@ -48,26 +48,44 @@ async function userOf(workspaceId: string, called: string | undefined): Promise<
   return { kind: 'person', id: user.id, name: user.name || user.email || 'You' };
 }
 
-const names = new Map<string, string>();
+/** Somebody whose session still lives although they were shut out. */
+export class ShutOut extends Error {}
+
+const KNOW_FOR_MS = 30_000;
+const known = new Map<string, { name: string; active: boolean; until: number }>();
+
+/** After somebody has changed their name. */
+export const forgetName = (userId: string): void => void known.delete(userId);
 
 export async function nameOf(user: AuthUser): Promise<string> {
-  if (user.name) return user.name;
-  const known = names.get(user.id);
-  if (known) return known;
-  const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
-  const rows = await getDb()?.select({ name: users.name }).from(users).where(eq(users.id, user.id)).limit(1);
-  const name = rows?.[0]?.name || user.email || 'Teammate';
-  names.set(user.id, name);
-  return name;
+  let person = known.get(user.id);
+  if (!person || person.until < Date.now()) {
+    const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+    const [row] = (await getDb()?.select({ name: users.name, status: users.status }).from(users).where(eq(users.id, user.id)).limit(1)) ?? [];
+    person = { name: row?.name || user.email || 'Teammate', active: row?.status === 'active', until: Date.now() + KNOW_FOR_MS };
+    known.set(user.id, person);
+  }
+  if (!person.active) throw new ShutOut('This account was closed.');
+  return person.name;
+}
+
+/** The agent a program says it is. The session keeps two agents of the same name apart: they must not share a claim. */
+function agentIn(headers: Headers): Actor | null {
+  const sent = headers.get('x-cliaas-agent');
+  if (!sent) return null;
+  let name = sent;
+  try { name = decodeURIComponent(sent); } catch { /* sent as it is */ }
+  const session = headers.get('x-cliaas-session')?.slice(0, 40);
+  return { kind: 'agent', name: name.slice(0, 60), ...(session ? { id: session } : {}) };
 }
 
 /** For a web request whose user is known already. Calls with an API key are software: an agent, never a person. */
 export async function deskFor(user: AuthUser, headers: Headers): Promise<Desk> {
   const sample = headers.get(SAMPLE_HEADER);
   if (isSampleId(sample)) return new Desk(openSample(sample), { me: { kind: 'person', name: 'You' }, sample: true });
-  if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: localPerson(), sample: false, announce: true });
+  if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: agentIn(headers) ?? localPerson(), sample: false, announce: true });
   const me: Actor = user.authType === 'api-key'
-    ? { kind: 'agent', name: headers.get('x-cliaas-agent')?.slice(0, 60) || user.name || 'Agent' }
+    ? agentIn(headers) ?? { kind: 'agent', name: user.name || 'Agent' }
     : { kind: 'person', id: user.id, name: await nameOf(user) };
   return new Desk(await databaseStore(user.workspaceId), { me, sample: false, workspaceId: user.workspaceId, announce: true });
 }

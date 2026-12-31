@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import { output, isJsonMode } from '../output.js';
+import { output } from '../output.js';
 import * as linkStore from '@/lib/integrations/link-store.js';
 import { JiraClient } from '@/lib/integrations/jira-client.js';
 import { LinearClient } from '@/lib/integrations/linear-client.js';

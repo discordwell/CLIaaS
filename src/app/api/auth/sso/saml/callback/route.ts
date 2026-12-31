@@ -20,7 +20,7 @@ const COOKIE_OPTIONS = {
  *
  * SAML Assertion Consumer Service (ACS) endpoint.
  * Receives the SAMLResponse from the IdP via HTTP-POST binding,
- * parses it, creates a session, and redirects to /dashboard.
+ * parses it, creates a session, and redirects to the inbox.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
 
     // Set session cookie on the redirect response (not via cookies() API)
     const redirectTo =
-      relayState && relayState.startsWith('/') ? relayState : '/dashboard';
+      relayState && relayState.startsWith('/') ? relayState : '/tickets';
     const origin = request.nextUrl.origin;
 
     const response = NextResponse.redirect(new URL(redirectTo, origin));

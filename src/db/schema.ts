@@ -1077,7 +1077,7 @@ export const apiKeys = pgTable(
     workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id),
     name: text('name').notNull(),
     keyHash: varchar('key_hash', { length: 64 }).notNull(),
-    prefix: varchar('prefix', { length: 12 }).notNull(),
+    prefix: varchar('prefix', { length: 24 }).notNull(),
     scopes: text('scopes').array().notNull().default([]),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }),

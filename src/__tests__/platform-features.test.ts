@@ -728,10 +728,10 @@ describe('Plan 5 — WFM', () => {
     });
 
     it('getSchedules returns all schedules', async () => {
-      const { getSchedules } = await import('@/lib/wfm/schedules');
-      const schedules = getSchedules();
-      // Default seed data contains 2 schedules
-      expect(schedules.length).toBeGreaterThanOrEqual(2);
+      const { getSchedules, createSchedule } = await import('@/lib/wfm/schedules');
+      const before = getSchedules().length;
+      for (const userId of ['wfm-all-1', 'wfm-all-2']) createSchedule({ userId, userName: userId, effectiveFrom: '2026-03-01', timezone: 'UTC', shifts: [] });
+      expect(getSchedules()).toHaveLength(before + 2);
     });
 
     it('getSchedules filters by userId', async () => {

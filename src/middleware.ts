@@ -5,6 +5,7 @@ import { getSecurityHeaders } from '@/lib/security/headers';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
 import { createLogger } from '@/lib/logger';
 import { getJwtSecret, COOKIE_NAME } from '@/lib/auth';
+import { unfinishedAt, unfinishedOn } from '@/lib/features/unfinished';
 import { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from '@/lib/desk/sample-id';
 
 const logger = createLogger('middleware');
@@ -17,6 +18,7 @@ const PUBLIC_PATHS = [
   '/demo',
   '/try',
   '/portal',
+  '/offline',
   '/api/health',
   '/api/metrics',
   '/api/auth/signin',
@@ -33,8 +35,8 @@ const PUBLIC_PATHS = [
   '/api/portal',
   '/api/csat',
   '/api/docs',
-  '/api/chat/widget.js',
   '/help',
+  '/api/chat/widget.js',
   '/api/scim/v2',
   // SMS/WhatsApp webhook (Twilio)
   '/api/channels/sms/inbound',
@@ -62,7 +64,7 @@ const PUBLIC_PATHS = [
  * workspaces: the sample desk is a file of its own and must never touch them.
  */
 // The import page reads an export in the browser alone; its API stays out of reach.
-const SAMPLE_PAGES = ['/tickets', '/customers', '/kb', '/import'];
+const SAMPLE_PAGES = ['/tickets', '/customers', '/kb', '/reports', '/import'];
 const SAMPLE_API = ['/api/desk'];
 
 const API_KEY_PREFIX = 'cliaas_';
@@ -107,22 +109,27 @@ export async function middleware(request: NextRequest) {
     requestHeaders.delete(header);
   }
 
-  // Always allow static assets
+  // Always allow static assets, but never with an identity somebody wrote into the request
   if (isStaticAsset(pathname)) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // Subdomain-based help center routing: help.cliaas.com → /help/[brandSlug]
   const host = request.headers.get('host') ?? '';
   const baseDomain = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? 'cliaas.com').replace(/^www\./, '');
-  if (host !== baseDomain && host !== `www.${baseDomain}` && host.endsWith(`.${baseDomain}`)) {
-    const subdomain = host.replace(`.${baseDomain}`, '');
-    // Only rewrite if not already on a /help/ path and not an API/static route
-    if (!pathname.startsWith('/help/') && !pathname.startsWith('/api/') && !pathname.startsWith('/_next')) {
-      const url = request.nextUrl.clone();
-      url.pathname = `/help/${subdomain}${pathname}`;
-      return NextResponse.rewrite(url, { headers: requestHeaders });
-    }
+  if (host !== baseDomain && host !== `www.${baseDomain}` && host.endsWith(`.${baseDomain}`)
+    && !pathname.startsWith('/help/') && !pathname.startsWith('/api/')) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/help/${host.replace(`.${baseDomain}`, '')}${pathname}`;
+    return NextResponse.rewrite(url, { headers: requestHeaders });
+  }
+
+  // Pages of parts that nobody can really use yet: in the code, but switched off (lib/features/unfinished.ts)
+  const part = unfinishedOn() ? undefined : unfinishedAt(pathname);
+  if (part) {
+    const response = NextResponse.redirect(new URL(part.instead ?? '/settings', request.url));
+    applySecurityHeaders(response);
+    return response;
   }
 
   // Generate/propagate request correlation ID

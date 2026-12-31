@@ -282,18 +282,6 @@ echo "$CLI_CONFIG" > "$CONFIG_FILE"
 chmod 600 "$CONFIG_FILE"
 ok "Wrote ~/.cliaas/config.json (mode 0600)"
 
-# ── Set up MCP Config ──────────────────────────────────────────────────────
-
-if [ -f ".mcp.json.example" ]; then
-  if [ ! -f ".mcp.json" ]; then
-    sed "s|postgresql://user:password@localhost:5432/cliaas|$DATABASE_URL|g" \
-      .mcp.json.example > .mcp.json
-    ok "Wrote .mcp.json from template"
-  else
-    warn ".mcp.json already exists — skipping"
-  fi
-fi
-
 # ── Run Database Migrations ────────────────────────────────────────────────
 
 step "Running database migrations"
@@ -336,24 +324,19 @@ step "Setup Complete"
 
 printf "${GREEN}${BOLD}CLIaaS BYOC is ready!${NC}\n\n"
 printf "  ${BOLD}Quick Start:${NC}\n"
-printf "    pnpm cliaas demo          # Generate sample data\n"
-printf "    pnpm cliaas triage        # AI-powered ticket triage\n"
-printf "    pnpm cliaas queue stats   # View queue metrics\n"
+printf "    pnpm cliaas               # The desk in the terminal\n"
 printf "    pnpm dev                  # Start web dashboard\n"
 printf "\n"
 printf "  ${BOLD}MCP (AI Agent) Setup:${NC}\n"
 printf "    pnpm cliaas mcp test      # Verify MCP server\n"
-printf "    pnpm cliaas mcp install   # Install into Claude Code\n"
+printf "    claude                    # Claude Code finds .mcp.json here\n"
 printf "\n"
 printf "  ${BOLD}Files Created:${NC}\n"
 printf "    .env                      # Environment configuration\n"
 printf "    ~/.cliaas/config.json     # CLI configuration\n"
-if [ -f ".mcp.json" ]; then
-printf "    .mcp.json                 # MCP server configuration\n"
-fi
 printf "\n"
 printf "  ${BOLD}Documentation:${NC}\n"
 printf "    WIZARD/claude.md          # AI setup assistant\n"
-printf "    WIZARD/agents.md          # MCP tool reference\n"
+printf "    AGENTS.md                 # The tools an agent has\n"
 printf "    WIZARD/TROUBLESHOOTING.md # Common issues & fixes\n"
 printf "\n"

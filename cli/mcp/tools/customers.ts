@@ -9,12 +9,8 @@ import { textResult, errorResult } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
-import {
-  getCustomerActivities,
-  getCustomerNotes,
-  addCustomerNote,
-  mergeCustomers,
-} from '@/lib/customers/customer-store.js';
+import { getCustomerActivities, addCustomerNote,
+  getCustomerNotes } from '@/lib/customers/customer-store.js';
 
 export function registerCustomerTools(server: McpServer): void {
   // ---- customer_show ----
@@ -116,7 +112,9 @@ export function registerCustomerTools(server: McpServer): void {
           noteType: noteType ?? 'note',
           bodyPreview: body.length > 200 ? body.slice(0, 200) + '...' : body,
         },
-        execute: () => {
+        execute: async () => {
+          if (process.env.DATABASE_URL) return { error: 'Customer notes cannot be stored in Postgres yet. Nothing was stored.' };
+          if (!(await (await getDataProvider()).loadCustomers()).some((c) => c.id === customerId)) return { error: `There is no customer ${customerId}. Nothing was stored.` };
           const note = addCustomerNote({
             customerId,
             noteType: noteType ?? 'note',
@@ -140,70 +138,6 @@ export function registerCustomerTools(server: McpServer): void {
       if (result.needsConfirmation) return result.result;
       const value = await result.value;
       return textResult(value);
-    },
-  );
-
-  // ---- customer_merge ----
-  server.tool(
-    'customer_merge',
-    'Merge two customers into one (requires confirm=true)',
-    {
-      primaryId: z.string().describe('Primary customer ID (will be kept)'),
-      mergedId: z.string().describe('Customer ID to merge into primary (will be removed)'),
-      confirm: z.boolean().optional().describe('Must be true to execute merge'),
-      dir: z.string().optional().describe('Export directory override'),
-    },
-    async ({ primaryId, mergedId, confirm, dir }) => {
-      const guard = scopeGuard('customer_merge');
-      if (guard) return guard;
-
-      if (primaryId === mergedId) {
-        return errorResult('Cannot merge a customer with itself.');
-      }
-
-      try {
-        const provider = await getDataProvider(dir);
-        const customers = await provider.loadCustomers();
-        const primary = customers.find((c) => c.id === primaryId);
-        const merged = customers.find((c) => c.id === mergedId);
-
-        if (!primary) return errorResult(`Primary customer not found: "${primaryId}"`);
-        if (!merged) return errorResult(`Merged customer not found: "${mergedId}"`);
-
-        const result = withConfirmation(confirm, {
-          description: `Merge customer "${merged.name}" (${mergedId}) into "${primary.name}" (${primaryId})`,
-          preview: {
-            primary: { id: primary.id, name: primary.name, email: primary.email },
-            merged: { id: merged.id, name: merged.name, email: merged.email },
-          },
-          execute: () => {
-            const entry = mergeCustomers(
-              primaryId,
-              mergedId,
-              { name: merged.name, email: merged.email, source: merged.source },
-            );
-
-            const now = new Date().toISOString();
-            recordMCPAction({
-              tool: 'customer_merge',
-              action: 'merge',
-              params: { primaryId, mergedId },
-              timestamp: now,
-              result: 'success',
-            });
-
-            return { merged: true, entry, timestamp: now };
-          },
-        });
-
-        if (result.needsConfirmation) return result.result;
-        const value = await result.value;
-        return textResult(value);
-      } catch (err) {
-        return errorResult(
-          err instanceof Error ? err.message : 'Failed to merge customers',
-        );
-      }
     },
   );
 }

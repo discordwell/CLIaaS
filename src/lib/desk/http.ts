@@ -3,7 +3,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requirePerm } from '../rbac';
 import { DeskFull } from './file-store';
-import { deskFor } from './open';
+import { ShutOut, deskFor } from './open';
 import type { Desk } from './desk';
 import type { Action, ActResult } from './types';
 
@@ -14,6 +14,7 @@ export async function withDesk(request: NextRequest, permission: string, run: (d
     return await run(await deskFor(auth.user, request.headers));
   } catch (err) {
     if (err instanceof DeskFull) return NextResponse.json({ ok: false, error: err.message }, { status: 507 });
+    if (err instanceof ShutOut) return NextResponse.json({ ok: false, error: err.message }, { status: 401 });
     console.error('[desk]', err);
     return NextResponse.json({ ok: false, error: 'The desk could not do that. Nothing was changed.' }, { status: 500 });
   }

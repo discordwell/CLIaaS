@@ -4,18 +4,13 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeLoadTickets, findTicket, safeLoadMessages } from '../util.js';
+import { textResult, errorResult, findTicket } from '../util.js';
+import { loadMessages, loadTickets } from '../../data.js';
+import { openHere } from '../../desk.js';
+import { agentName } from '../desk-tools.js';
 import { withConfirmation } from './confirm.js';
 import { routeTicket } from '@/lib/routing/engine.js';
-import {
-  getRoutingConfig,
-  getRoutingQueues,
-  getRoutingRules,
-  getRoutingLog,
-  getAgentSkills,
-  setAgentSkills,
-  getAgentCapacity,
-} from '@/lib/routing/store.js';
+import { getRoutingConfig, getRoutingQueues, getRoutingRules, getRoutingLog, getAgentSkills, setAgentSkills } from '@/lib/routing/store.js';
 import { availability } from '@/lib/routing/availability.js';
 
 export function registerRoutingTools(server: McpServer): void {
@@ -29,11 +24,11 @@ export function registerRoutingTools(server: McpServer): void {
       dir: z.string().optional().describe('Export directory override'),
     },
     async ({ ticketId, confirm, dir }) => {
-      const tickets = await safeLoadTickets(dir);
+      const tickets = await loadTickets(dir);
       const ticket = findTicket(tickets, ticketId);
       if (!ticket) return errorResult(`Ticket "${ticketId}" not found.`);
 
-      const messages = await safeLoadMessages(dir);
+      const messages = await loadMessages(dir);
       const ticketMessages = messages.filter(m => m.ticketId === ticket.id);
       const allAvail = availability.getAllAvailability();
       const allAgents = allAvail.map(a => ({ userId: a.userId, userName: a.userName }));
@@ -49,11 +44,16 @@ export function registerRoutingTools(server: McpServer): void {
           confidence: `${(result.confidence * 100).toFixed(0)}%`,
           matchedSkills: result.matchedSkills,
         },
-        execute: () => result,
+        execute: async () => {
+          if (!result.suggestedAgentId) return { error: `Nobody is available. ${result.reasoning} Nothing was changed.` };
+          const desk = await openHere({ kind: 'agent', name: agentName(server) });
+          const done = await desk.act(ticket.id, { type: 'set', assignee: { kind: 'person', id: result.suggestedAgentId, name: result.suggestedAgentName }, why: result.reasoning });
+          return done.ok ? { assigned: true, ...result } : { error: `Not assigned. ${done.error}` };
+        },
       });
 
       if (resultObj.needsConfirmation) return resultObj.result;
-      return textResult(resultObj.value);
+      return textResult(await resultObj.value);
     },
   );
 

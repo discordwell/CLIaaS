@@ -1,127 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import Link from "next/link";
-
-interface PortalArticle {
-  id: string;
-  title: string;
-  body: string;
-  categoryPath: string[];
-  locale: string;
-  slug: string;
-  metaTitle?: string;
-  metaDescription?: string;
-  viewCount: number;
-  helpfulCount: number;
-  notHelpfulCount: number;
-}
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import ArticleText from "@/components/ArticleText";
+import { call } from "@/components/portal/call";
 
 export default function PortalArticlePage() {
   const { slug } = useParams<{ slug: string }>();
-  const [article, setArticle] = useState<PortalArticle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [feedbackSent, setFeedbackSent] = useState(false);
+  const [article, setArticle] = useState<{ id: string; title: string; body: string } | null>(null);
+  const [error, setError] = useState("");
+  const [voted, setVoted] = useState<"" | "yes" | "no">("");
 
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch(`/api/portal/kb/${encodeURIComponent(slug)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setArticle(data.article);
-        }
-      } catch {
-        // Failed to load
-      } finally {
-        setLoading(false);
-      }
-    })();
+    call<{ article: { id: string; title: string; body: string } }>(`/api/portal/kb/${slug}`).then((a) => setArticle(a?.article ?? null), (err: Error) => setError(err.message));
   }, [slug]);
 
-  async function submitFeedback(helpful: boolean) {
-    if (!article || feedbackSent) return;
-    setFeedbackSent(true);
-    try {
-      await fetch(`/api/portal/kb/${article.id}/feedback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ helpful }),
-      });
-    } catch {
-      // Best effort
-    }
-  }
-
-  if (loading) {
-    return (
-      <main className="mx-auto min-h-screen w-full max-w-3xl px-6 py-12">
-        <p className="font-mono text-sm text-zinc-500">Loading article...</p>
-      </main>
-    );
-  }
-
-  if (!article) {
-    return (
-      <main className="mx-auto min-h-screen w-full max-w-3xl px-6 py-12">
-        <p className="text-lg font-bold">Article not found</p>
-        <Link href="/portal/kb" className="mt-4 inline-block font-mono text-xs underline">
-          Back to Knowledge Base
-        </Link>
-      </main>
-    );
-  }
+  const vote = (helpful: boolean) => {
+    setVoted(helpful ? "yes" : "no");
+    void call(`/api/portal/kb/${slug}/feedback`, { helpful }).catch(() => undefined);
+  };
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-3xl px-6 py-12 text-zinc-950">
-      <nav className="mb-6 flex items-center gap-2 font-mono text-xs text-zinc-500">
-        <Link href="/portal" className="hover:underline">Portal</Link>
-        <span>/</span>
-        <Link href="/portal/kb" className="hover:underline">KB</Link>
-        <span>/</span>
-        <span className="font-bold text-zinc-950">{article.title}</span>
-      </nav>
-
-      <article className="border-2 border-zinc-950 bg-white">
-        <header className="border-b-2 border-zinc-950 p-8">
-          <h1 className="text-2xl font-bold">{article.metaTitle || article.title}</h1>
-          <div className="mt-2 flex items-center gap-3 font-mono text-xs text-zinc-500">
-            <span>{article.categoryPath?.join(" / ")}</span>
-            <span className="border border-zinc-300 px-1.5 py-0.5 uppercase">{article.locale}</span>
+    <>
+      <Link href="/portal/kb" className="link text-[13px] text-dim">Articles</Link>
+      {error ? <h1 className="mt-1">{error}</h1> : !article ? <p className="mt-4 text-dim">Loading</p> : (
+        <>
+          <h1 className="mt-1">{article.title}</h1>
+          <div className="mt-4"><ArticleText>{article.body}</ArticleText></div>
+          <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-hair pt-4" role="status">
+            {voted === "" ? <><span className="mr-2">Did this help?</span><button className="btn" onClick={() => vote(true)}>Yes</button><button className="btn" onClick={() => vote(false)}>No</button></>
+              : voted === "yes" ? <span className="text-dim">Good to know. Thank you.</span> : <span>Then <Link className="link text-ink" href="/portal/tickets/new">write to us</Link>.</span>}
           </div>
-        </header>
-
-        <div className="prose max-w-none p-8 text-sm leading-relaxed text-zinc-700">
-          {article.body.split("\n").map((paragraph, i) => (
-            <p key={i}>{paragraph}</p>
-          ))}
-        </div>
-
-        <footer className="border-t-2 border-zinc-950 p-6">
-          <p className="mb-3 font-mono text-xs font-bold uppercase text-zinc-600">
-            Was this article helpful?
-          </p>
-          {feedbackSent ? (
-            <p className="font-mono text-xs text-green-700">Thanks for your feedback!</p>
-          ) : (
-            <div className="flex gap-3">
-              <button
-                onClick={() => submitFeedback(true)}
-                className="border-2 border-zinc-950 px-4 py-2 font-mono text-xs font-bold uppercase transition-colors hover:bg-zinc-950 hover:text-white"
-              >
-                Yes, helpful
-              </button>
-              <button
-                onClick={() => submitFeedback(false)}
-                className="border-2 border-zinc-300 px-4 py-2 font-mono text-xs font-bold uppercase text-zinc-500 transition-colors hover:border-zinc-950 hover:text-zinc-950"
-              >
-                Not helpful
-              </button>
-            </div>
-          )}
-        </footer>
-      </article>
-    </main>
+        </>
+      )}
+    </>
   );
 }

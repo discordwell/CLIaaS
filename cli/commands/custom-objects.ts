@@ -1,21 +1,7 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
 import { output } from '../output.js';
-import {
-  listObjectTypes,
-  getObjectType,
-  getObjectTypeByKey,
-  createObjectType,
-  deleteObjectType,
-  listRecords,
-  getRecord,
-  createRecord,
-  updateRecord,
-  deleteRecord,
-  listRelationships,
-  createRelationship,
-  type CustomObjectFieldDef,
-} from '@/lib/custom-objects.js';
+import { listObjectTypes, getObjectTypeByKey, createObjectType, listRecords, getRecord, createRecord, updateRecord, deleteRecord, createRelationship, type CustomObjectFieldDef } from '@/lib/custom-objects.js';
 
 export function registerCustomObjectCommands(program: Command): void {
   const objects = program.command('objects').description('Custom objects management');

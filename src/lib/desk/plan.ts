@@ -164,7 +164,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
 
     case 'approve': {
       if (actor.kind === 'agent') return refuse('invalid', 'A person has to approve this.');
-      if (!waiting) return refuse('conflict', 'This draft is no longer waiting: somebody has decided already.');
+      if (!waiting) return refuse('conflict', thread.proposals.length ? 'This draft is no longer waiting: somebody has decided already.' : 'There is no draft on this ticket.');
       const text = body || waiting.body;
       const edited = text !== waiting.body;
       const message: DeskMessage = {
@@ -184,7 +184,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
     }
 
     case 'reject': {
-      if (!waiting) return refuse('conflict', 'This draft is no longer waiting: somebody has decided already.');
+      if (!waiting) return refuse('conflict', thread.proposals.length ? 'This draft is no longer waiting: somebody has decided already.' : 'There is no draft on this ticket.');
       const why = action.why?.trim() || undefined;
       return change({
         needsWaiting: waiting.id,

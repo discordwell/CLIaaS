@@ -47,7 +47,7 @@ export function registerChatbotCommands(program: Command): void {
     .action(async (id: string) => {
       const flow = await getChatbot(id);
       if (!flow) {
-        console.log(chalk.red('Chatbot not found'));
+        console.error(chalk.red('Chatbot not found')); process.exitCode = 1;
         return;
       }
       console.log(chalk.bold(flow.name));
@@ -74,6 +74,7 @@ export function registerChatbotCommands(program: Command): void {
         if (!tpl) {
           console.log(chalk.red(`Unknown template: ${opts.template}`));
           console.log(`Available: ${CHATBOT_TEMPLATES.map((t) => t.key).join(', ')}`);
+          process.exitCode = 1;
           return;
         }
         const flow = tpl.createFlow(id);
@@ -110,7 +111,7 @@ export function registerChatbotCommands(program: Command): void {
     .action(async (id: string) => {
       const result = await publishChatbot(id);
       if (!result) {
-        console.log(chalk.red('Chatbot not found'));
+        console.error(chalk.red('Chatbot not found')); process.exitCode = 1;
         return;
       }
       console.log(chalk.green(`Published version ${result.version}`));
@@ -124,7 +125,7 @@ export function registerChatbotCommands(program: Command): void {
     .action(async (id: string, opts: { version: string }) => {
       const flow = await rollbackChatbot(id, parseInt(opts.version));
       if (!flow) {
-        console.log(chalk.red('Version not found'));
+        console.error(chalk.red('Version not found')); process.exitCode = 1;
         return;
       }
       console.log(chalk.green(`Rolled back to version ${opts.version}`));
@@ -137,7 +138,7 @@ export function registerChatbotCommands(program: Command): void {
     .action(async (id: string) => {
       const flow = await getChatbot(id);
       if (!flow) {
-        console.log(chalk.red('Chatbot not found'));
+        console.error(chalk.red('Chatbot not found')); process.exitCode = 1;
         return;
       }
 
@@ -198,6 +199,7 @@ export function registerChatbotCommands(program: Command): void {
     .argument('<id>', 'Chatbot flow ID')
     .option('--days <n>', 'Number of days', '30')
     .action(async (id: string, opts: { days: string }) => {
+      if (!(await getChatbot(id))) { console.error(chalk.red('Chatbot not found')); process.exitCode = 1; return; }
       const summary = await getFlowSummary(id, parseInt(opts.days));
       console.log(chalk.bold('Analytics Summary:'));
       console.log(`  Total sessions: ${summary.totalSessions}`);
@@ -218,7 +220,7 @@ export function registerChatbotCommands(program: Command): void {
     .action(async (id: string) => {
       const flow = await getChatbot(id);
       if (!flow) {
-        console.log(chalk.red('Chatbot not found'));
+        console.error(chalk.red('Chatbot not found')); process.exitCode = 1;
         return;
       }
       console.log(JSON.stringify(flow, null, 2));
@@ -250,7 +252,7 @@ export function registerChatbotCommands(program: Command): void {
     .action(async (id: string) => {
       const deleted = await deleteChatbot(id);
       if (!deleted) {
-        console.log(chalk.red('Chatbot not found'));
+        console.error(chalk.red('Chatbot not found')); process.exitCode = 1;
         return;
       }
       console.log(chalk.green(`Deleted chatbot ${id}`));

@@ -18,6 +18,8 @@ import { syncSingleWorkflow } from '@/lib/workflow/sync.js';
 import type { Workflow, WorkflowNode, WorkflowTransition } from '@/lib/workflow/types.js';
 import { randomUUID } from 'crypto';
 
+const NOT_RUN = 'Workflows do not act on tickets yet: nothing loads them from the store.';
+
 export function registerWorkflowTools(server: McpServer): void {
   // ---- workflow_list ----
   server.tool(
@@ -102,7 +104,7 @@ export function registerWorkflowTools(server: McpServer): void {
 
         await upsertWorkflow(workflow);
         return textResult({
-          message: `Workflow "${name}" created`,
+          message: `Workflow "${name}" is stored. ${NOT_RUN}`,
           id: workflow.id,
           enabled: workflow.enabled,
           nodeCount: Object.keys(nodes).length,
@@ -170,7 +172,7 @@ export function registerWorkflowTools(server: McpServer): void {
         await syncSingleWorkflow(id, enabled);
 
         return textResult({
-          message: `Workflow "${workflow.name}" ${enabled ? 'enabled' : 'disabled'}`,
+          message: `Workflow "${workflow.name}" is stored as ${enabled ? 'enabled' : 'disabled'}. ${NOT_RUN}`,
           id: workflow.id,
           enabled,
         });

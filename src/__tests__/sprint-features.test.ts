@@ -10,13 +10,6 @@ describe('Customer 360 Enrichment', () => {
     store = await import('../lib/customers/customer-store');
   });
 
-  it('getCustomerActivities returns demo activities', async () => {
-    const activities = await store.getCustomerActivities('cust-1');
-    expect(activities.length).toBeGreaterThan(0);
-    expect(activities[0]).toHaveProperty('activityType');
-    expect(activities[0]).toHaveProperty('customerId');
-  });
-
   it('addCustomerActivity creates and returns activity', () => {
     const activity = store.addCustomerActivity({
       customerId: 'cust-test-1',
@@ -29,12 +22,6 @@ describe('Customer 360 Enrichment', () => {
     expect(activity.activityType).toBe('ticket_created');
   });
 
-  it('getCustomerNotes returns demo notes', async () => {
-    const notes = await store.getCustomerNotes('cust-1');
-    expect(notes.length).toBeGreaterThan(0);
-    expect(notes[0]).toHaveProperty('body');
-  });
-
   it('addCustomerNote creates note', () => {
     const note = store.addCustomerNote({
       customerId: 'cust-test-1',
@@ -44,13 +31,6 @@ describe('Customer 360 Enrichment', () => {
     expect(note.id).toBeTruthy();
     expect(note.body).toBe('Test note');
     expect(note.noteType).toBe('note');
-  });
-
-  it('getCustomerSegments returns demo segments', async () => {
-    const segments = await store.getCustomerSegments();
-    expect(segments.length).toBeGreaterThan(0);
-    expect(segments[0]).toHaveProperty('name');
-    expect(segments[0]).toHaveProperty('query');
   });
 
   it('createCustomerSegment creates segment', () => {
@@ -147,13 +127,6 @@ describe('Community Forums', () => {
     forums = await import('../lib/forums/forum-store');
   });
 
-  it('getCategories returns demo categories', async () => {
-    const categories = await forums.getCategories();
-    expect(categories.length).toBeGreaterThan(0);
-    expect(categories[0]).toHaveProperty('name');
-    expect(categories[0]).toHaveProperty('slug');
-  });
-
   it('createCategory creates new category', () => {
     const cat = forums.createCategory({
       name: 'Bug Reports',
@@ -220,13 +193,6 @@ describe('QA / Conversation Review', () => {
     qa = await import('../lib/qa/qa-store');
   });
 
-  it('getScorecards returns demo scorecards', async () => {
-    const scorecards = await qa.getScorecards();
-    expect(scorecards.length).toBeGreaterThan(0);
-    expect(scorecards[0]).toHaveProperty('criteria');
-    expect(Array.isArray(scorecards[0].criteria)).toBe(true);
-  });
-
   it('createScorecard creates scorecard with criteria', () => {
     const sc = qa.createScorecard({
       name: 'Test Scorecard',
@@ -291,13 +257,6 @@ describe('Campaigns', () => {
     campaigns = await import('../lib/campaigns/campaign-store');
   });
 
-  it('getCampaigns returns demo campaigns', async () => {
-    const list = await campaigns.getCampaigns();
-    expect(list.length).toBeGreaterThan(0);
-    expect(list[0]).toHaveProperty('name');
-    expect(list[0]).toHaveProperty('status');
-  });
-
   it('createCampaign creates draft campaign', () => {
     const c = campaigns.createCampaign({
       name: 'Test Campaign',
@@ -318,17 +277,14 @@ describe('Campaigns', () => {
     expect(updated!.name).toBe('Updated Name');
   });
 
-  it('sendCampaign transitions status to sent', async () => {
+  it('sendCampaign refuses, because nothing delivers a campaign', async () => {
     const c = campaigns.createCampaign({
       name: 'Send Test',
       channel: 'email',
       subject: 'Test',
       templateBody: 'Body',
     });
-    const sent = await campaigns.sendCampaign(c.id);
-    expect(sent).not.toBeNull();
-    expect(sent!.status).toBe('sent');
-    expect(sent!.sentAt).toBeTruthy();
+    await expect(campaigns.sendCampaign(c.id)).rejects.toThrow('Nothing was sent');
   });
 
   it('getCampaignAnalytics returns breakdown', async () => {

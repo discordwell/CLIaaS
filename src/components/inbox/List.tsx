@@ -2,9 +2,9 @@
 
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { dueFor } from "@/lib/desk/due";
 import type { DeskRow } from "@/lib/desk/types";
 import type { InboxModel, Item } from "./model";
+import { dueHere } from "./views";
 import { PRIORITY_WORD, STATUS_WORD, count, firstName, isMe, span, spanWords } from "./words";
 
 const AHEAD = 8;
@@ -163,7 +163,7 @@ interface RowProps {
 
 const Row = memo(function Row({ row, y, minute, current, selected, done, fresh, label, owner, position, size }: RowProps) {
   const now = minute * 60_000 + 30_000;
-  const due = dueFor(row, now);
+  const due = dueHere(row, now);
   const [tone, word] = done ? ["go", done] : label.split(":");
   const [whose, who] = owner.split(":");
   const wait = due ? due.waited : (now - Date.parse(row.lastAt)) / 60_000;

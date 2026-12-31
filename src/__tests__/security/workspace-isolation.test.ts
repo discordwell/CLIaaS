@@ -326,20 +326,6 @@ describe('Workspace isolation: Route-level code pattern verification', () => {
     return fs.readFileSync(path.join(routeDir, routePath), 'utf-8');
   }
 
-  it('rules/route.ts uses auth.user.workspaceId for workspace filtering', () => {
-    const src = readRouteSource('rules/route.ts');
-    expect(src).toContain('auth.user.workspaceId');
-    // Should NOT use raw x-workspace-id header
-    expect(src).not.toContain("request.headers.get('x-workspace-id')");
-  });
-
-  it('rules/[id]/route.ts scopes all operations by workspace', () => {
-    const src = readRouteSource('rules/[id]/route.ts');
-    expect(src).toContain('auth.user.workspaceId');
-    // Must use AND clause for workspace + id
-    expect(src).toContain('and(');
-  });
-
   it('kb/route.ts uses auth.user.workspaceId for DB queries', () => {
     const src = readRouteSource('kb/route.ts');
     expect(src).toContain('auth.user.workspaceId');

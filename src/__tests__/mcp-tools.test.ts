@@ -73,13 +73,11 @@ const TOOL_MODULES: Array<{
   name: string;
   importFn: () => Promise<Record<string, unknown>>;
 }> = [
-  { name: 'tickets', importFn: () => import('@cli/mcp/tools/tickets.js') },
-  { name: 'analysis', importFn: () => import('@cli/mcp/tools/analysis.js') },
   { name: 'kb', importFn: () => import('@cli/mcp/tools/kb.js') },
   { name: 'rag', importFn: () => import('@cli/mcp/tools/rag.js') },
-  { name: 'queue', importFn: () => import('@cli/mcp/tools/queue.js') },
+  { name: 'merge', importFn: () => import('@cli/mcp/tools/merge.js') },
+  { name: 'rules', importFn: () => import('@cli/mcp/tools/rules.js') },
   { name: 'config', importFn: () => import('@cli/mcp/tools/config.js') },
-  { name: 'actions', importFn: () => import('@cli/mcp/tools/actions.js') },
   { name: 'sync', importFn: () => import('@cli/mcp/tools/sync.js') },
   { name: 'surveys', importFn: () => import('@cli/mcp/tools/surveys.js') },
   { name: 'chatbots', importFn: () => import('@cli/mcp/tools/chatbots.js') },
@@ -112,13 +110,11 @@ const TOOL_MODULES: Array<{
 // Register function name convention: registerXxxTools
 function getRegisterFnName(moduleName: string): string {
   const map: Record<string, string> = {
-    tickets: 'registerTicketTools',
-    analysis: 'registerAnalysisTools',
     kb: 'registerKBTools',
     rag: 'registerRagTools',
-    queue: 'registerQueueTools',
+    merge: 'registerMergeTools',
+    rules: 'registerRuleTools',
     config: 'registerConfigTools',
-    actions: 'registerActionTools',
     sync: 'registerSyncTools',
     surveys: 'registerSurveyTools',
     chatbots: 'registerChatbotTools',
@@ -157,6 +153,7 @@ function getRegisterFnName(moduleName: string): string {
 const loadErrors: Array<{ module: string; error: string }> = [];
 
 beforeAll(async () => {
+  vi.stubEnv('CLIAAS_UNFINISHED', '1');
   const server = createSpyServer();
 
   for (const mod of TOOL_MODULES) {
@@ -183,7 +180,7 @@ beforeAll(async () => {
 describe('MCP Tool Verification (Phase 6)', () => {
   // ---- Module loading ----
   describe('Module loading', () => {
-    it('all 34 tool modules load without error', () => {
+    it('all tool modules load without error', () => {
       if (loadErrors.length > 0) {
         const summary = loadErrors.map(e => `  ${e.module}: ${e.error}`).join('\n');
         // Allow test to pass with a warning if some modules had import issues
@@ -273,8 +270,8 @@ describe('MCP Tool Verification (Phase 6)', () => {
   // ---- Module coverage ----
   describe('Module-level coverage', () => {
     const expectedModuleCounts: Record<string, number> = {
-      tickets: 3,
-      actions: 16,
+      rules: 9,
+      merge: 3,
       chatbots: 14,
       wfm: 13,
       'business-hours': 13,
@@ -285,27 +282,25 @@ describe('MCP Tool Verification (Phase 6)', () => {
       compliance: 9,
       plugins: 8,
       'custom-objects': 8,
-      kb: 7,
+      kb: 5,
       engineering: 7,
       workflows: 6,
       tours: 6,
       reports: 6,
-      analysis: 6,
       views: 5,
-      tags: 5,
+      tags: 3,
       routing: 5,
       messages: 5,
-      customers: 4,
+      customers: 3,
       crm: 4,
       ai: 2,
       campaigns: 3,
       surveys: 3,
       'side-conversations': 3,
-      rag: 3,
+      rag: 2,
       forums: 3,
       time: 2,
-      queue: 2,
-      presence: 2,
+      presence: 1,
       config: 2,
     };
 
@@ -321,16 +316,14 @@ describe('MCP Tool Verification (Phase 6)', () => {
   // ---- Key tool presence ----
   describe('Key tools are present', () => {
     const keyTools = [
-      'tickets_list', 'tickets_show', 'tickets_search',
-      'ticket_update', 'ticket_reply', 'ticket_note', 'ticket_create',
       'rule_create', 'rule_toggle', 'rule_list', 'rule_get',
       'ai_config', 'ai_stats',
+      'merge_tickets', 'apply_macro',
       'campaign_list', 'campaign_create', 'campaign_send',
       'pii_scan', 'pii_detections', 'hipaa_status',
       'chatbot_list', 'chatbot_create', 'chatbot_toggle', 'chatbot_delete',
       'workflow_list', 'workflow_create', 'workflow_get',
       'report_list', 'report_run', 'report_create',
-      'kb_search', 'kb_suggest',
       'customer_show', 'customer_timeline', 'customer_note',
       'qa_review', 'qa_dashboard',
       'route_ticket', 'routing_status',
@@ -378,48 +371,6 @@ describe('MCP Tool Verification (Phase 6)', () => {
     function findTool(name: string): CapturedTool | undefined {
       return capturedTools.find(t => t.name === name);
     }
-
-    it('tickets_list returns a result with empty data', async () => {
-      const tool = findTool('tickets_list');
-      expect(tool).toBeDefined();
-      const result = await tool!.handler({ limit: 5 }, {} as never);
-      expect(result).toBeDefined();
-      expect(result).toHaveProperty('content');
-    });
-
-    it('ticket_create returns confirmation preview when confirm=false', async () => {
-      const tool = findTool('ticket_create');
-      expect(tool).toBeDefined();
-      const result = await tool!.handler(
-        { subject: 'Test ticket', confirm: false },
-        {} as never,
-      );
-      expect(result).toBeDefined();
-      expect(result).toHaveProperty('content');
-      const text = (result as { content: Array<{ text: string }> }).content[0].text;
-      expect(text).toContain('confirm');
-    });
-
-    it('ticket_create executes with confirm=true', async () => {
-      const tool = findTool('ticket_create');
-      expect(tool).toBeDefined();
-      const result = await tool!.handler(
-        { subject: 'Test ticket', description: 'body', confirm: true },
-        {} as never,
-      );
-      expect(result).toBeDefined();
-      expect(result).toHaveProperty('content');
-      const text = (result as { content: Array<{ text: string }> }).content[0].text;
-      expect(text).toContain('created');
-    });
-
-    it('tickets_search returns a result', async () => {
-      const tool = findTool('tickets_search');
-      expect(tool).toBeDefined();
-      const result = await tool!.handler({ query: 'test', limit: 5 }, {} as never);
-      expect(result).toBeDefined();
-      expect(result).toHaveProperty('content');
-    });
 
     it('rule_create returns confirmation preview when confirm=false', async () => {
       const tool = findTool('rule_create');

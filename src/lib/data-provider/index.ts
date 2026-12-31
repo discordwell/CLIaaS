@@ -3,8 +3,9 @@
  *
  * Resolution order:
  *   1. Explicit CLIAAS_MODE env var ('local' | 'db' | 'remote' | 'hybrid')
- *   2. DATABASE_URL present → 'db'
- *   3. Fallback → 'local' (JSONL)
+ *   2. CLIAAS_API_URL present → 'remote'
+ *   3. DATABASE_URL present → 'db'
+ *   4. Fallback → 'local' (JSONL)
  */
 
 export type { DataProvider, DataMode, ProviderCapabilities } from './types';
@@ -57,6 +58,7 @@ export function detectDataMode(): DataMode {
   if (explicit && ['local', 'db', 'remote', 'hybrid'].includes(explicit)) {
     return explicit;
   }
+  if (process.env.CLIAAS_API_URL) return 'remote';
   if (process.env.DATABASE_URL) return 'db';
   return 'local';
 }

@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { Unknown } from '../desk.js';
 
 export function registerNotificationCommands(program: Command): void {
   const notif = program
@@ -15,8 +16,7 @@ export function registerNotificationCommands(program: Command): void {
         const { tryDb } = await import('../../src/lib/store-helpers.js');
         const conn = await tryDb();
         if (!conn) {
-          console.log('No database configured. Notifications require a database.');
-          return;
+          throw new Unknown('Notifications need a database. Set DATABASE_URL.');
         }
 
         const { desc, isNull, and } = await import('drizzle-orm');
@@ -47,7 +47,8 @@ export function registerNotificationCommands(program: Command): void {
 
         console.log(`\n${rows.length} notification(s) shown.`);
       } catch (err) {
-        console.error('Failed to list notifications:', err instanceof Error ? err.message : err);
+        console.error(err instanceof Error ? err.message : err);
+        process.exitCode = 1;
       }
     });
 
@@ -59,19 +60,21 @@ export function registerNotificationCommands(program: Command): void {
         const { tryDb } = await import('../../src/lib/store-helpers.js');
         const conn = await tryDb();
         if (!conn) {
-          console.log('No database configured.');
-          return;
+          throw new Unknown('Notifications need a database. Set DATABASE_URL.');
         }
 
         const { eq } = await import('drizzle-orm');
-        await conn.db
+        const rows = await conn.db
           .update(conn.schema.notifications)
           .set({ readAt: new Date() })
-          .where(eq(conn.schema.notifications.id, id));
+          .where(eq(conn.schema.notifications.id, id))
+          .returning({ id: conn.schema.notifications.id });
+        if (!rows.length) throw new Unknown(`There is no notification ${id}.`);
 
         console.log(`Notification ${id} marked as read.`);
       } catch (err) {
-        console.error('Failed:', err instanceof Error ? err.message : err);
+        console.error(err instanceof Error ? err.message : err);
+        process.exitCode = 1;
       }
     });
 
@@ -83,8 +86,7 @@ export function registerNotificationCommands(program: Command): void {
         const { tryDb } = await import('../../src/lib/store-helpers.js');
         const conn = await tryDb();
         if (!conn) {
-          console.log('No database configured.');
-          return;
+          throw new Unknown('Notifications need a database. Set DATABASE_URL.');
         }
 
         const { isNull } = await import('drizzle-orm');
@@ -96,7 +98,8 @@ export function registerNotificationCommands(program: Command): void {
 
         console.log(`${result.length} notification(s) marked as read.`);
       } catch (err) {
-        console.error('Failed:', err instanceof Error ? err.message : err);
+        console.error(err instanceof Error ? err.message : err);
+        process.exitCode = 1;
       }
     });
 }

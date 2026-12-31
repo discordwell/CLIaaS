@@ -2,11 +2,7 @@ import type { Command } from 'commander';
 import chalk from 'chalk';
 import { output, outputError } from '../output.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
-import {
-  getCustomerActivities,
-  getCustomerNotes,
-  mergeCustomers,
-} from '@/lib/customers/customer-store.js';
+import { getCustomerActivities, getCustomerNotes } from '@/lib/customers/customer-store.js';
 
 export function registerCustomerCommands(program: Command): void {
   const customers = program
@@ -135,55 +131,5 @@ export function registerCustomerCommands(program: Command): void {
           }
         },
       );
-    });
-
-  customers
-    .command('merge')
-    .description('Merge two customers')
-    .argument('<primaryId>', 'Primary customer ID (will be kept)')
-    .argument('<mergedId>', 'Customer ID to merge (will be removed)')
-    .option('--dir <dir>', 'Export directory')
-    .action(async (primaryId: string, mergedId: string, opts: { dir?: string }) => {
-      if (primaryId === mergedId) {
-        outputError('Cannot merge a customer with itself.');
-        process.exit(1);
-      }
-
-      try {
-        const provider = await getDataProvider(opts.dir);
-        const allCustomers = await provider.loadCustomers();
-        const primary = allCustomers.find((c) => c.id === primaryId);
-        const merged = allCustomers.find((c) => c.id === mergedId);
-
-        if (!primary) {
-          outputError(`Primary customer not found: ${primaryId}`);
-          process.exit(1);
-        }
-
-        if (!merged) {
-          outputError(`Merged customer not found: ${mergedId}`);
-          process.exit(1);
-        }
-
-        const entry = mergeCustomers(
-          primaryId,
-          mergedId,
-          { name: merged.name, email: merged.email, source: merged.source },
-        );
-
-        output(
-          { merge: entry },
-          () => {
-            console.log(chalk.green('\nCustomers merged successfully.\n'));
-            console.log(`Primary:  ${primary.name} (${primaryId})`);
-            console.log(`Merged:   ${merged.name} (${mergedId})`);
-            console.log(`Merge ID: ${entry.id}`);
-            console.log(`Time:     ${entry.createdAt}`);
-          },
-        );
-      } catch (err) {
-        outputError(err instanceof Error ? err.message : 'Failed to merge customers');
-        process.exit(1);
-      }
     });
 }

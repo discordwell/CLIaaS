@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import { output, isJsonMode } from '../output.js';
+import { openHere, threadOf } from '../desk.js';
+import { output } from '../output.js';
 
 export function registerTimeCommands(program: Command): void {
   const time = program
@@ -36,12 +37,13 @@ export function registerTimeCommands(program: Command): void {
       // Dynamic import to avoid pulling in Next.js deps at CLI load time
       const { logManualTime } = await import('@/lib/time-tracking');
 
+      const { ticket } = await threadOf(await openHere(), ticketId);
       const entry = logManualTime({
-        ticketId,
+        ticketId: ticket.id,
         userId: opts.user,
         userName: opts.userName,
         durationMinutes,
-        billable: opts.billable,
+        billable: opts.billable !== false,
         notes: opts.notes,
         ...(opts.customer ? { customerId: opts.customer } : {}),
         ...(opts.group ? { groupId: opts.group } : {}),

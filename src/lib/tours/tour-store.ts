@@ -69,28 +69,6 @@ function ensureLoaded(): void {
   tours.push(...readJsonlFile<ProductTour>(TOURS_FILE));
   tourSteps.push(...readJsonlFile<ProductTourStep>(TOUR_STEPS_FILE));
   tourProgress.push(...readJsonlFile<ProductTourProgress>(TOUR_PROGRESS_FILE));
-
-  if (tours.length === 0) {
-    const now = new Date().toISOString();
-    const demoTour: ProductTour = {
-      id: 'tour-demo-1',
-      name: 'Getting Started with CLIaaS',
-      description: 'A quick tour of the main features',
-      targetUrlPattern: '/dashboard*',
-      segmentQuery: {},
-      isActive: true,
-      priority: 10,
-      createdAt: now,
-      updatedAt: now,
-    };
-    tours.push(demoTour);
-    tourSteps.push(
-      { id: 'ts-demo-1', tourId: 'tour-demo-1', position: 0, targetSelector: '[data-tour="tickets"]', title: 'Your Tickets', body: 'View and manage all customer tickets here.', placement: 'bottom', highlightTarget: true, actionLabel: 'Next', createdAt: now },
-      { id: 'ts-demo-2', tourId: 'tour-demo-1', position: 1, targetSelector: '[data-tour="analytics"]', title: 'Analytics', body: 'Track team performance and customer satisfaction.', placement: 'bottom', highlightTarget: true, actionLabel: 'Got it', createdAt: now },
-    );
-    persistTours();
-    persistTourSteps();
-  }
 }
 
 // ---- Tour CRUD ----

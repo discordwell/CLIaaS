@@ -418,6 +418,9 @@ export function registerComplianceTools(server: McpServer): void {
 
           const wsId = await getDefaultWorkspaceId(conn.db, conn.schema);
 
+          const { isRedisAvailable } = await import('@/lib/queue/connection.js');
+          if (!isRedisAvailable()) return { error: 'Nothing would carry out the scan: the job queue is off (REDIS_URL). No scan was started.' };
+
           const [job] = await conn.db
             .insert(conn.schema.piiScanJobs)
             .values({
@@ -454,7 +457,7 @@ export function registerComplianceTools(server: McpServer): void {
             jobId: job.id,
             entityTypes: types,
             batchSize: size,
-            status: enqueued ? 'queued' : 'queued (no worker available)',
+            ...(enqueued ? { status: 'queued' } : { error: 'The job queue did not take the scan. It will not run.' }),
           };
         },
       });

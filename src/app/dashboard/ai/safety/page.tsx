@@ -1,36 +1,10 @@
 import {
   getCircuitBreakerStatusAsync,
   getAuditTrailAsync,
-  getUsageSummary,
 } from '@/lib/ai/admin-controls';
 import SafetyActions from './_actions';
 
 export const dynamic = 'force-dynamic';
-
-// ---------------------------------------------------------------------------
-// PII types the system can detect (mirrors compliance/pii/rules defaults)
-// ---------------------------------------------------------------------------
-
-const PII_TYPES = [
-  { key: 'email', label: 'Email Addresses' },
-  { key: 'phone', label: 'Phone Numbers' },
-  { key: 'ssn', label: 'Social Security Numbers' },
-  { key: 'credit_card', label: 'Credit Card Numbers' },
-  { key: 'ip_address', label: 'IP Addresses' },
-  { key: 'date_of_birth', label: 'Dates of Birth' },
-  { key: 'address', label: 'Physical Addresses' },
-  { key: 'passport', label: 'Passport Numbers' },
-] as const;
-
-// ---------------------------------------------------------------------------
-// Usage quotas (enterprise defaults)
-// ---------------------------------------------------------------------------
-
-const QUOTAS = {
-  maxCalls: 10_000,
-  maxTokens: 5_000_000,
-  maxCostCents: 50_000, // $500
-};
 
 // ---------------------------------------------------------------------------
 // Page
@@ -39,7 +13,6 @@ const QUOTAS = {
 export default async function AISafetyPage() {
   const workspaceId = 'demo-workspace';
   const circuitBreaker = await getCircuitBreakerStatusAsync(workspaceId);
-  const usage = getUsageSummary(workspaceId);
   const { entries: auditEntries } = await getAuditTrailAsync({ workspaceId, limit: 20 });
 
   // Circuit breaker visual config
@@ -58,18 +31,6 @@ export default async function AISafetyPage() {
     open: 'bg-red-50',
     half_open: 'bg-amber-50',
   };
-
-  // Usage bar helper
-  function pct(current: number, max: number) {
-    if (max <= 0) return 0;
-    return Math.min(Math.round((current / max) * 100), 100);
-  }
-
-  function barColor(percent: number) {
-    if (percent >= 90) return 'bg-red-500';
-    if (percent >= 70) return 'bg-amber-400';
-    return 'bg-emerald-500';
-  }
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl px-6 py-12 text-foreground">
@@ -142,123 +103,6 @@ export default async function AISafetyPage() {
 
           {/* Manual override buttons (client component) */}
           <SafetyActions currentState={circuitBreaker.state} />
-        </div>
-      </section>
-
-      {/* ---- PII Configuration ---- */}
-      <section className="mt-8 border-2 border-line bg-panel p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-muted">
-              PII Protection
-            </p>
-            <p className="mt-1 font-mono text-xs text-muted">
-              Automatic detection and redaction of personally identifiable information in AI
-              inputs/outputs.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-xs font-bold uppercase tracking-wider text-muted">
-              Auto-Redaction
-            </span>
-            <span className="relative inline-flex h-6 w-11 items-center border-2 border-line bg-emerald-500">
-              <span className="inline-block h-4 w-4 translate-x-5 bg-white border border-line" />
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-4">
-          {PII_TYPES.map((t) => (
-            <div
-              key={t.key}
-              className="flex items-center justify-between border-2 border-line p-3"
-            >
-              <span className="font-mono text-xs font-bold">{t.label}</span>
-              <span className="relative inline-flex h-5 w-9 items-center border border-line bg-emerald-500">
-                <span className="inline-block h-3 w-3 translate-x-4 bg-white border border-line" />
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ---- Usage Quotas ---- */}
-      <section className="mt-8 border-2 border-line bg-panel p-8">
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-muted">
-          Usage Quotas
-        </p>
-
-        <div className="mt-6 space-y-5">
-          {/* AI Calls */}
-          {(() => {
-            const p = pct(usage.totalRequests, QUOTAS.maxCalls);
-            return (
-              <div>
-                <div className="flex items-baseline justify-between mb-1.5">
-                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-muted">
-                    AI Calls
-                  </span>
-                  <span className="font-mono text-xs font-bold">
-                    {usage.totalRequests.toLocaleString()} / {QUOTAS.maxCalls.toLocaleString()}
-                  </span>
-                </div>
-                <div className="h-4 w-full border-2 border-line bg-zinc-100">
-                  <div
-                    className={`h-full ${barColor(p)} transition-all`}
-                    style={{ width: `${p}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Tokens */}
-          {(() => {
-            const p = pct(usage.totalTokens, QUOTAS.maxTokens);
-            return (
-              <div>
-                <div className="flex items-baseline justify-between mb-1.5">
-                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-muted">
-                    Tokens
-                  </span>
-                  <span className="font-mono text-xs font-bold">
-                    {usage.totalTokens.toLocaleString()} /{' '}
-                    {QUOTAS.maxTokens.toLocaleString()}
-                  </span>
-                </div>
-                <div className="h-4 w-full border-2 border-line bg-zinc-100">
-                  <div
-                    className={`h-full ${barColor(p)} transition-all`}
-                    style={{ width: `${p}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Cost */}
-          {(() => {
-            const p = pct(usage.totalCostCents, QUOTAS.maxCostCents);
-            return (
-              <div>
-                <div className="flex items-baseline justify-between mb-1.5">
-                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-muted">
-                    Cost
-                  </span>
-                  <span className="font-mono text-xs font-bold">
-                    ${(usage.totalCostCents / 100).toFixed(2)} / $
-                    {(QUOTAS.maxCostCents / 100).toFixed(2)}
-                  </span>
-                </div>
-                <div className="h-4 w-full border-2 border-line bg-zinc-100">
-                  <div
-                    className={`h-full ${barColor(p)} transition-all`}
-                    style={{ width: `${p}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })()}
         </div>
       </section>
 

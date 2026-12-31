@@ -1407,68 +1407,8 @@ export default function IntegrationsPage() {
           <section className="border-2 border-zinc-950 bg-white p-6">
             <h2 className="text-lg font-bold">API Key</h2>
             <p className="mt-2 text-sm text-zinc-600">
-              Use your API key to authenticate requests. Include it in the{" "}
-              <code className="bg-zinc-100 px-1.5 py-0.5 font-mono text-xs">
-                X-API-Key
-              </code>{" "}
-              header.
+              Keys are made under <Link href="/settings/api-keys" className="underline">Settings, API keys</Link>.
             </p>
-            <div className="mt-4 flex items-center gap-3">
-              <code className="flex-1 border-2 border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-sm">
-                cliaas_live_••••••••••••••••••••
-              </code>
-              <button className="border-2 border-zinc-300 bg-white px-4 py-2 font-mono text-xs font-bold uppercase hover:border-zinc-950">
-                Reveal
-              </button>
-              <button className="border-2 border-zinc-300 bg-white px-4 py-2 font-mono text-xs font-bold uppercase hover:border-zinc-950">
-                Regenerate
-              </button>
-            </div>
-          </section>
-
-          {/* Rate Limits */}
-          <section className="border-2 border-zinc-950 bg-white p-6">
-            <h2 className="text-lg font-bold">Rate Limits</h2>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b-2 border-zinc-200 bg-zinc-50 text-left">
-                    <th className="px-4 py-3 font-mono text-xs font-bold uppercase text-zinc-500">
-                      Tier
-                    </th>
-                    <th className="px-4 py-3 font-mono text-xs font-bold uppercase text-zinc-500">
-                      Requests/min
-                    </th>
-                    <th className="px-4 py-3 font-mono text-xs font-bold uppercase text-zinc-500">
-                      Burst
-                    </th>
-                    <th className="px-4 py-3 font-mono text-xs font-bold uppercase text-zinc-500">
-                      Webhooks
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b border-zinc-100 transition-colors hover:bg-zinc-50">
-                    <td className="px-4 py-3 font-medium">Free</td>
-                    <td className="px-4 py-3 font-mono">60</td>
-                    <td className="px-4 py-3 font-mono">10</td>
-                    <td className="px-4 py-3 font-mono">3</td>
-                  </tr>
-                  <tr className="border-b border-zinc-100 transition-colors hover:bg-zinc-50">
-                    <td className="px-4 py-3 font-medium">Pro</td>
-                    <td className="px-4 py-3 font-mono">600</td>
-                    <td className="px-4 py-3 font-mono">50</td>
-                    <td className="px-4 py-3 font-mono">25</td>
-                  </tr>
-                  <tr className="border-b border-zinc-100 transition-colors hover:bg-zinc-50">
-                    <td className="px-4 py-3 font-medium">Enterprise</td>
-                    <td className="px-4 py-3 font-mono">6000</td>
-                    <td className="px-4 py-3 font-mono">200</td>
-                    <td className="px-4 py-3 font-mono">Unlimited</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </section>
 
           {/* Authentication */}
@@ -1491,7 +1431,7 @@ export default function IntegrationsPage() {
                   API Key
                 </p>
                 <code className="mt-2 block bg-zinc-100 p-2 font-mono text-xs text-zinc-700">
-                  X-API-Key: cliaas_live_...
+                  Authorization: Bearer cliaas_...
                 </code>
               </div>
             </div>

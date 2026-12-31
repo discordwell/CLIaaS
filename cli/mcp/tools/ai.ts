@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { textResult, errorResult } from '../util.js';
-import { withConfirmation, recordMCPAction } from './confirm.js';
+import { recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
 
 export function registerAITools(server: McpServer): void {

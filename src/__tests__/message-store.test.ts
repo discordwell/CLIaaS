@@ -7,11 +7,6 @@ describe('Message Store', () => {
     store = await import('../lib/messages/message-store');
   });
 
-  it('getMessages returns demo messages', async () => {
-    const messages = await store.getMessages();
-    expect(messages.length).toBeGreaterThanOrEqual(1);
-  });
-
   it('createMessage creates a new message', () => {
     const msg = store.createMessage({
       name: 'Test Banner',

@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import { output, isJsonMode } from '../output.js';
+import { Unknown } from '../desk.js';
+import { output } from '../output.js';
 
 export function registerWfmCommands(program: Command): void {
   const wfm = program
@@ -313,6 +314,7 @@ export function registerWfmCommands(program: Command): void {
       if (opts.channel) {
         snapshots = snapshots.filter(s => s.channel === opts.channel);
       }
+      if (!snapshots.length) throw new Unknown('No volume has been recorded yet, so there is nothing to forecast from.');
 
       const forecast = generateForecast(snapshots, { daysAhead: parseInt(opts.days, 10) || 7 });
       const staffing = calculateStaffing(forecast, getSchedules());

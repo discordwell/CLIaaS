@@ -1,7 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { textResult, errorResult, safeGetProvider } from '../util.js';
-import { buildRagAskPrompt } from '../../providers/base.js';
+import { textResult, errorResult } from '../util.js';
 
 export function registerRagTools(server: McpServer): void {
   server.tool(
@@ -34,43 +33,6 @@ export function registerRagTools(server: McpServer): void {
         });
       } catch (err) {
         return errorResult(`RAG search failed: ${err instanceof Error ? err.message : err}`);
-      }
-    },
-  );
-
-  server.tool(
-    'rag_ask',
-    'Ask a question and get an answer using RAG-retrieved context',
-    {
-      question: z.string().describe('Your question'),
-      topK: z.number().default(5).describe('Number of context chunks to retrieve'),
-    },
-    async ({ question, topK }) => {
-      const provResult = safeGetProvider();
-      if ('error' in provResult) return errorResult(provResult.error);
-
-      try {
-        const { retrieve, formatRetrievedContext } = await import('../../rag/retriever.js');
-        const results = await retrieve({ query: question, topK });
-
-        if (results.length === 0) {
-          return textResult({ answer: 'No relevant context found in the RAG store.', sources: [] });
-        }
-
-        const context = formatRetrievedContext(results);
-        const prompt = buildRagAskPrompt(question, context);
-        const answer = await provResult.provider.complete(prompt);
-
-        return textResult({
-          answer,
-          sources: results.map(r => ({
-            title: r.chunk.sourceTitle,
-            type: r.chunk.sourceType,
-            score: r.combinedScore,
-          })),
-        });
-      } catch (err) {
-        return errorResult(`RAG ask failed: ${err instanceof Error ? err.message : err}`);
       }
     },
   );

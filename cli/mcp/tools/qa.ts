@@ -5,6 +5,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { scoringInput } from '../../scoring.js';
 import { textResult, errorResult } from '../util.js';
 import { withConfirmation, recordMCPAction } from './confirm.js';
 import { scopeGuard } from './scopes.js';
@@ -17,7 +18,7 @@ import {
 import { getAutoQAConfig, upsertAutoQAConfig } from '@/lib/qa/autoqa-config-store.js';
 import { getFlags, dismissFlag } from '@/lib/qa/qa-flags-store.js';
 import { getCoachingAssignments, createCoachingAssignment, updateCoachingAssignment } from '@/lib/qa/qa-coaching-store.js';
-import { getPredictions, getAccuracyStats } from '@/lib/predictions/csat-prediction-store.js';
+import { getAccuracyStats } from '@/lib/predictions/csat-prediction-store.js';
 import { getHealthScore, getAtRiskCustomers } from '@/lib/customers/health-score-store.js';
 
 export function registerQATools(server: McpServer): void {
@@ -53,6 +54,7 @@ export function registerQATools(server: McpServer): void {
         if (guard) return guard;
 
         if (!ticketId) return errorResult('ticketId is required when creating a review.');
+        const reviewed = (await scoringInput(ticketId)).ticket.id;
 
         const scorecards = await getScorecards();
         const activeScorecard = scorecards.find((s) => s.enabled);
@@ -68,7 +70,7 @@ export function registerQATools(server: McpServer): void {
           preview: { ticketId, scorecardId: activeScorecard.id, scores, totalScore, maxPossibleScore, notes },
           execute: () => {
             const review = createReview({
-              ticketId,
+              ticketId: reviewed,
               scorecardId: activeScorecard.id,
               reviewType: 'manual',
               scores, totalScore, maxPossibleScore, notes,
@@ -171,17 +173,8 @@ export function registerQATools(server: McpServer): void {
           preview: { ticketId },
           execute: async () => {
             const { runAutoQA } = await import('@/lib/ai/autoqa.js');
-            const { loadTickets, loadMessages } = await import('@/lib/data.js');
-
-            const tickets = await loadTickets();
-            const ticket = tickets.find(t => t.id === ticketId);
-            if (!ticket) return { error: 'Ticket not found' };
-
-            const messages = await loadMessages(ticketId);
-            const agentReplies = messages.filter(m => m.type === 'reply' && m.author !== ticket.requester);
-            const responseText = agentReplies.length > 0 ? agentReplies[agentReplies.length - 1].body : messages[messages.length - 1]?.body ?? '';
-
-            const qaResult = await runAutoQA(ticketId, 'default', { ticket, messages, responseText }, { skipSampling: true });
+            const input = await scoringInput(ticketId);
+            const qaResult = await runAutoQA(input.ticket.id, 'default', input, { skipSampling: true });
             if (qaResult.skipped) return { skipped: true, reason: qaResult.skipReason };
 
             return {
@@ -313,14 +306,7 @@ export function registerQATools(server: McpServer): void {
     async ({ ticketId }) => {
       try {
         const { predictCSAT } = await import('@/lib/predictions/csat-predictor.js');
-        const { loadTickets, loadMessages } = await import('@/lib/data.js');
-
-        const tickets = await loadTickets();
-        const ticket = tickets.find(t => t.id === ticketId);
-        if (!ticket) return errorResult('Ticket not found');
-
-        const messages = await loadMessages(ticketId);
-        const result = predictCSAT({ ticket, messages });
+        const result = predictCSAT(await scoringInput(ticketId));
 
         return textResult({
           ticketId,

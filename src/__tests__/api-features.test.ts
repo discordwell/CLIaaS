@@ -512,13 +512,12 @@ describe('Comprehensive API Feature Tests', () => {
         expect(res.status).toBe(400);
       });
 
-      it('returns 500 for create in demo mode (no DB)', async () => {
-        const { POST } = await import('@/app/api/kb/route');
-        const res = await POST(
-          jsonReq('/api/kb', { title: 'Test Article', body: 'Article content here' }),
-        );
-        // createKBArticle requires DB — 500 in demo mode is expected
-        expect(res.status).toBe(500);
+      it('writes an article without a database, and it can be read', async () => {
+        const { POST, GET } = await import('@/app/api/kb/route');
+        const res = await POST(jsonReq('/api/kb', { title: 'Test Article', body: 'Article content here' }));
+        expect(res.status).toBe(201);
+        const { articles } = await (await GET(getReq('/api/kb'))).json();
+        expect(articles.find((a: { title: string }) => a.title === 'Test Article')?.body).toBe('Article content here');
       });
     });
 
@@ -1827,7 +1826,7 @@ describe('Comprehensive API Feature Tests', () => {
       it('JSON-stringifies object data', async () => {
         const { textResult } = await import('@cli/mcp/util');
         const result = textResult({ count: 5 });
-        expect(result.content[0].text).toContain('"count": 5');
+        expect(JSON.parse(result.content[0].text)).toEqual({ count: 5 });
       });
     });
 
@@ -1864,33 +1863,6 @@ describe('Comprehensive API Feature Tests', () => {
       it('returns undefined when not found', async () => {
         const { findTicket } = await import('@cli/mcp/util');
         expect(findTicket([], 'missing')).toBeUndefined();
-      });
-    });
-
-    describe('getTicketMessages', () => {
-      it('filters messages by ticketId', async () => {
-        const { getTicketMessages } = await import('@cli/mcp/util');
-        const messages = [
-          { ticketId: 'tk-1', body: 'msg1', author: '', createdAt: '' },
-          { ticketId: 'tk-2', body: 'msg2', author: '', createdAt: '' },
-          { ticketId: 'tk-1', body: 'msg3', author: '', createdAt: '' },
-        ] as Parameters<typeof getTicketMessages>[1];
-        const result = getTicketMessages('tk-1', messages);
-        expect(result).toHaveLength(2);
-      });
-
-      it('returns empty for no matches', async () => {
-        const { getTicketMessages } = await import('@cli/mcp/util');
-        expect(getTicketMessages('missing', [])).toHaveLength(0);
-      });
-    });
-
-    describe('safeLoadTickets', () => {
-      it('returns empty array when no data files exist', async () => {
-        const { safeLoadTickets } = await import('@cli/mcp/util');
-        const tickets = await safeLoadTickets('/tmp/nonexistent-cliaas-dir');
-        expect(Array.isArray(tickets)).toBe(true);
-        expect(tickets).toHaveLength(0);
       });
     });
 

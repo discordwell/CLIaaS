@@ -7,7 +7,6 @@ import {
   updateAutomationRule,
   executeRules,
   getAuditLog,
-  evaluateAutomation,
 } from '../executor';
 import type { Rule, TicketContext } from '../engine';
 
@@ -102,31 +101,5 @@ describe('executeRules', () => {
       dryRun: true,
     });
     expect(getAuditLog()[0].dryRun).toBe(true);
-  });
-});
-
-describe('evaluateAutomation', () => {
-  it('evaluates rules from event data', async () => {
-    addAutomationRule(sampleRule);
-    await evaluateAutomation('ticket.created', {
-      id: 'ticket-2',
-      subject: 'Help',
-      status: 'open',
-      priority: 'urgent',
-      requester: 'a@b.com',
-      tags: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }, 'trigger');
-
-    const audit = getAuditLog();
-    expect(audit.length).toBeGreaterThanOrEqual(1);
-    expect(audit[0].ticketId).toBe('ticket-2');
-  });
-
-  it('skips when no ticket id in data', async () => {
-    addAutomationRule(sampleRule);
-    await evaluateAutomation('ticket.created', {}, 'trigger');
-    expect(getAuditLog()).toHaveLength(0);
   });
 });

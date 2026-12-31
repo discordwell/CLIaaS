@@ -9,7 +9,9 @@ import { join } from 'path';
 import { Desk } from '../desk/desk';
 import { localDesk, type FileStore } from '../desk/file-store';
 import { openLocalStore } from '../desk/open';
+import { newId } from '../desk/plan';
 import { sampleFolder } from '../desk/sample';
+import { readJsonlFile } from '../jsonl-store';
 import type { Action, DeskMessage, DeskRow, Priority, Status } from '../desk/types';
 import type {
   CSATRating, Customer, DataProvider, KBArticle, KBArticleCreateParams, MergeHistoryEntry, Message, MessageCreateParams, Organization,
@@ -17,6 +19,9 @@ import type {
   Ticket, TicketCreateParams, TicketMergeParams, TicketMergeResult, TicketSource, TicketSplitParams, TicketSplitResult,
   TicketUnmergeParams, TicketUpdateParams,
 } from './types';
+
+/** Ratings of a desk without a database, in its data folder. */
+export const RATINGS_FILE = 'csat.jsonl';
 
 function readFolders<T extends { id?: string }>(dirs: string[], filename: string): T[] {
   const seen = new Set<string>();
@@ -60,9 +65,12 @@ export class JsonlProvider implements DataProvider {
 
   private readonly store: FileStore;
   private readonly folders: () => string[];
+  /** The desk of this machine, not a sample and not a folder somebody named. */
+  private readonly mine: boolean;
 
   /** A folder, the store of a sample desk, or nothing for the desk of this machine. */
   constructor(from?: string | FileStore) {
+    this.mine = !from;
     if (from && typeof from !== 'string') {
       this.store = from;
       this.folders = () => [sampleFolder()];
@@ -83,11 +91,17 @@ export class JsonlProvider implements DataProvider {
   }
 
   async loadMessages(ticketId?: string): Promise<Message[]> {
-    return (await this.store.messages(ticketId)).map(toMessage);
+    // Reports, quality scores and predictions tell customers from us by comparing the author with the ticket's requester.
+    const asked = new Map((await this.store.rows()).map((r) => [r.id, r.requester.email ?? r.requester.name]));
+    return (await this.store.messages(ticketId)).map((m) => ({ ...toMessage(m), ...(m.from.kind === 'customer' ? { author: asked.get(m.ticketId) ?? m.from.name } : {}) }));
   }
 
   async loadKBArticles(): Promise<KBArticle[]> {
-    return readFolders<KBArticle>(this.folders(), 'kb_articles.jsonl');
+    const imported = new Map(readFolders<KBArticle>(this.folders(), 'kb_articles.jsonl').map((a) => [a.id, a]));
+    return (await this.store.library()).map(({ id, title, body, category, visibility, updatedAt }) => ({
+      ...imported.get(id), id, title, body, visibility, status: visibility === 'draft' ? 'draft' : 'published',
+      categoryPath: category ? category.split(' / ') : [], ...(updatedAt ? { updatedAt } : {}),
+    }));
   }
 
   async loadCustomers(): Promise<Customer[]> {
@@ -99,11 +113,11 @@ export class JsonlProvider implements DataProvider {
   }
 
   async loadRules(): Promise<RuleRecord[]> {
-    return readFolders<RuleRecord>(this.folders(), 'rules.jsonl');
+    return this.store.rules();
   }
 
   async loadCSATRatings(): Promise<CSATRating[]> {
-    return [];
+    return this.mine ? readJsonlFile<CSATRating>(RATINGS_FILE) : [];
   }
 
   async loadSurveyResponses(_type?: SurveyType): Promise<SurveyResponse[]> {
@@ -147,8 +161,13 @@ export class JsonlProvider implements DataProvider {
     return { id: id! };
   }
 
-  async createKBArticle(_params: KBArticleCreateParams): Promise<{ id: string }> {
-    return needsDatabase('An article');
+  async createKBArticle({ title, body, categoryPath, status, visibility }: KBArticleCreateParams): Promise<{ id: string }> {
+    const id = newId();
+    await this.store.saveArticle({
+      id, title, body, category: categoryPath?.join(' / ') ?? '', updatedAt: new Date().toISOString(),
+      visibility: status === 'draft' ? 'draft' : visibility ?? 'public',
+    });
+    return { id };
   }
 
   async mergeTickets(_params: TicketMergeParams): Promise<TicketMergeResult> {

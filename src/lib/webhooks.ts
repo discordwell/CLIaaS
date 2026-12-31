@@ -1,5 +1,6 @@
 import { readJsonlFile, writeJsonlFile } from './jsonl-store';
 import { enqueueWebhookDelivery } from './queue/dispatch';
+import { FILES_WORKSPACE } from './api-auth';
 import { createLogger } from './logger';
 import * as Sentry from '@sentry/nextjs';
 
@@ -103,100 +104,15 @@ function persistWebhookLogs(): void {
 const webhooks: WebhookConfig[] = [];
 const webhookLogs: Map<string, WebhookLog[]> = new Map();
 
-let defaultsLoaded = false;
+let loaded = false;
 
-function ensureDefaults(): void {
-  if (defaultsLoaded) return;
-  defaultsLoaded = true;
+function load(): void {
+  if (loaded) return;
+  loaded = true;
 
-  // Try loading from persisted JSONL files
-  const savedWebhooks = readJsonlFile<WebhookConfig>(WEBHOOKS_FILE);
-  const savedLogs = readJsonlFile<WebhookLog>(WEBHOOK_LOGS_FILE);
-
-  if (savedWebhooks.length > 0) {
-    webhooks.push(...savedWebhooks);
-    for (const log of savedLogs) {
-      const existing = webhookLogs.get(log.webhookId) ?? [];
-      existing.push(log);
-      webhookLogs.set(log.webhookId, existing);
-    }
-    return;
-  }
-
-  // Fall back to demo defaults
-  webhooks.push(
-    {
-      id: 'wh-demo-1',
-      url: 'https://hooks.example.com/cliaas/tickets',
-      events: ['ticket.created', 'ticket.updated', 'ticket.resolved'],
-      secret: 'whsec_demo_abc123def456',
-      enabled: true,
-      retryPolicy: { maxAttempts: 3, delaysMs: [1000, 5000, 30000] },
-      createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-      updatedAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-    },
-    {
-      id: 'wh-demo-2',
-      url: 'https://hooks.example.com/cliaas/sla',
-      events: ['sla.breached'],
-      secret: 'whsec_demo_xyz789ghi012',
-      enabled: true,
-      retryPolicy: { maxAttempts: 3, delaysMs: [1000, 5000, 30000] },
-      createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-      updatedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-    },
-    {
-      id: 'wh-demo-3',
-      url: 'https://hooks.example.com/cliaas/csat',
-      events: ['csat.submitted', 'ticket.resolved'],
-      secret: 'whsec_demo_mno345pqr678',
-      enabled: false,
-      retryPolicy: { maxAttempts: 3, delaysMs: [1000, 5000, 30000] },
-      createdAt: new Date(Date.now() - 1 * 86400000).toISOString(),
-      updatedAt: new Date(Date.now() - 1 * 86400000).toISOString(),
-    }
-  );
-
-  // Add some demo logs
-  const demoLogs: WebhookLog[] = [
-    {
-      id: 'log-1',
-      webhookId: 'wh-demo-1',
-      event: 'ticket.created',
-      status: 'success',
-      responseCode: 200,
-      timestamp: new Date(Date.now() - 3600000).toISOString(),
-      payload: { ticketId: 'demo-tk-1', subject: 'Login issue' },
-      attempt: 1,
-    },
-    {
-      id: 'log-2',
-      webhookId: 'wh-demo-1',
-      event: 'ticket.updated',
-      status: 'success',
-      responseCode: 200,
-      timestamp: new Date(Date.now() - 1800000).toISOString(),
-      payload: { ticketId: 'demo-tk-1', field: 'status', value: 'open' },
-      attempt: 1,
-    },
-    {
-      id: 'log-3',
-      webhookId: 'wh-demo-2',
-      event: 'sla.breached',
-      status: 'failed',
-      responseCode: 502,
-      timestamp: new Date(Date.now() - 900000).toISOString(),
-      payload: { ticketId: 'demo-tk-2', policyId: 'sla-urgent' },
-      attempt: 3,
-      error: 'Bad Gateway',
-    },
-  ];
-
-  for (const log of demoLogs) {
-    const existing = webhookLogs.get(log.webhookId) ?? [];
-    existing.push(log);
-    webhookLogs.set(log.webhookId, existing);
-  }
+  // Earlier versions invented three hooks and posted real tickets to them.
+  webhooks.push(...readJsonlFile<WebhookConfig>(WEBHOOKS_FILE).filter((w) => !w.id.startsWith('wh-demo-')));
+  for (const entry of readJsonlFile<WebhookLog>(WEBHOOK_LOGS_FILE)) webhookLogs.set(entry.webhookId, [...(webhookLogs.get(entry.webhookId) ?? []), entry]);
 }
 
 // ---- HMAC Signature ----
@@ -255,7 +171,7 @@ export function validateWebhookUrl(url: string): { valid: boolean; error?: strin
 // ---- Public API ----
 
 export function listWebhooks(workspaceId?: string): WebhookConfig[] {
-  ensureDefaults();
+  load();
   if (workspaceId) {
     return webhooks.filter(w => !w.workspaceId || w.workspaceId === workspaceId);
   }
@@ -263,7 +179,7 @@ export function listWebhooks(workspaceId?: string): WebhookConfig[] {
 }
 
 export function getWebhook(id: string, workspaceId?: string): WebhookConfig | undefined {
-  ensureDefaults();
+  load();
   const wh = webhooks.find((w) => w.id === id);
   if (!wh) return undefined;
   if (workspaceId && wh.workspaceId && wh.workspaceId !== workspaceId) return undefined;
@@ -274,7 +190,7 @@ export function createWebhook(
   input: Omit<WebhookConfig, 'id' | 'createdAt' | 'updatedAt'>,
   workspaceId?: string,
 ): WebhookConfig {
-  ensureDefaults();
+  load();
   const urlCheck = validateWebhookUrl(input.url);
   if (!urlCheck.valid) throw new Error(urlCheck.error);
   const webhook: WebhookConfig = {
@@ -294,7 +210,7 @@ export function updateWebhook(
   updates: Partial<Omit<WebhookConfig, 'id' | 'createdAt'>>,
   workspaceId?: string,
 ): WebhookConfig | null {
-  ensureDefaults();
+  load();
   const idx = webhooks.findIndex((w) => w.id === id && (!workspaceId || !w.workspaceId || w.workspaceId === workspaceId));
   if (idx === -1) return null;
   if (updates.url) {
@@ -311,7 +227,7 @@ export function updateWebhook(
 }
 
 export function deleteWebhook(id: string, workspaceId?: string): boolean {
-  ensureDefaults();
+  load();
   const idx = webhooks.findIndex((w) => w.id === id && (!workspaceId || !w.workspaceId || w.workspaceId === workspaceId));
   if (idx === -1) return false;
   webhooks.splice(idx, 1);
@@ -324,7 +240,7 @@ export function deleteWebhook(id: string, workspaceId?: string): boolean {
 // ---- Logging ----
 
 export function recordWebhookLog(log: Omit<WebhookLog, 'id'>): WebhookLog {
-  ensureDefaults();
+  load();
   const entry: WebhookLog = {
     ...log,
     id: `whl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -341,7 +257,7 @@ export function recordWebhookLog(log: Omit<WebhookLog, 'id'>): WebhookLog {
 }
 
 export function getWebhookLogs(webhookId: string): WebhookLog[] {
-  ensureDefaults();
+  load();
   return [...(webhookLogs.get(webhookId) ?? [])];
 }
 
@@ -409,10 +325,10 @@ async function sendWithRetry(
 }
 
 export async function dispatchWebhook(event: WebhookEvent): Promise<void> {
-  ensureDefaults();
-  const matching = webhooks.filter(
-    (w) => w.enabled && w.events.includes(event.type)
-  );
+  load();
+  // Without a database there is one workspace. With one, an event that does not say where it happened goes to nobody.
+  const workspace = event.data.workspaceId ?? FILES_WORKSPACE;
+  const matching = webhooks.filter((w) => w.enabled && w.events.includes(event.type) && (!w.workspaceId || w.workspaceId === workspace));
 
   await Promise.allSettled(
     matching.map(async (w) => {

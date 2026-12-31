@@ -64,27 +64,6 @@ function ensureLoaded(): void {
   loaded = true;
   messages.push(...readJsonlFile<InAppMessage>(MESSAGES_FILE));
   impressions.push(...readJsonlFile<InAppMessageImpression>(IMPRESSIONS_FILE));
-
-  if (messages.length === 0) {
-    const now = new Date().toISOString();
-    messages.push({
-      id: 'msg-demo-1',
-      name: 'Welcome Banner',
-      messageType: 'banner',
-      title: 'Welcome to CLIaaS!',
-      body: 'Get started by creating your first ticket or exploring the knowledge base.',
-      ctaText: 'Create Ticket',
-      ctaUrl: '/portal/tickets/new',
-      targetUrlPattern: '/portal*',
-      segmentQuery: {},
-      isActive: true,
-      priority: 10,
-      maxImpressions: 3,
-      createdAt: now,
-      updatedAt: now,
-    });
-    persistMessages();
-  }
 }
 
 // ---- Message CRUD ----

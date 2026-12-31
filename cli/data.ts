@@ -1,45 +1,19 @@
-import { readFileSync, existsSync } from 'fs';
-import { join } from 'path';
-import type { Ticket, Message, KBArticle } from './schema/types.js';
+/** The older shape of tickets, messages and articles, read from the desk wherever it is. */
 
-function readJsonl<T>(filePath: string): T[] {
-  if (!existsSync(filePath)) return [];
-  const results: T[] = [];
-  for (const line of readFileSync(filePath, 'utf-8').split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      results.push(JSON.parse(line) as T);
-    } catch {
-      // Skip malformed lines
-    }
-  }
-  return results;
-}
+import { getDataProvider } from '@/lib/data-provider/index.js';
+import { openHere } from './desk.js';
+import type { KBArticle, Message, Ticket } from './schema/types.js';
 
-export function findExportDir(): string {
-  // Check common export locations
-  const candidates = ['./exports/zendesk', './exports/kayako', './exports'];
-  for (const dir of candidates) {
-    if (existsSync(join(dir, 'manifest.json'))) return dir;
-  }
-  return './exports/zendesk';
+/** `dir`: a folder with an export instead of the desk. */
+export async function loadTickets(dir?: string): Promise<Ticket[]> {
+  if (dir) return (await getDataProvider(dir)).loadTickets() as Promise<Ticket[]>;
+  // From the desk itself: only there a ticket has the number people know it by, in Postgres too.
+  return (await (await openHere()).rows()).map((t) => ({
+    id: t.id, externalId: t.number, source: (t.source ?? 'cliaas') as Ticket['source'], subject: t.subject, status: t.status, priority: t.priority,
+    requester: t.requester.email ?? t.requester.name, tags: t.tags, createdAt: t.createdAt, updatedAt: t.updatedAt, ...(t.assignee ? { assignee: t.assignee.name } : {}),
+  }));
 }
+export const loadMessages = async (dir?: string): Promise<Message[]> => (await getDataProvider(dir)).loadMessages() as Promise<Message[]>;
+export const loadKBArticles = async (dir?: string): Promise<KBArticle[]> => (await getDataProvider(dir)).loadKBArticles() as Promise<KBArticle[]>;
 
-export function loadTickets(dir?: string): Ticket[] {
-  const exportDir = dir ?? findExportDir();
-  return readJsonl<Ticket>(join(exportDir, 'tickets.jsonl'));
-}
-
-export function loadMessages(dir?: string): Message[] {
-  const exportDir = dir ?? findExportDir();
-  return readJsonl<Message>(join(exportDir, 'messages.jsonl'));
-}
-
-export function loadKBArticles(dir?: string): KBArticle[] {
-  const exportDir = dir ?? findExportDir();
-  return readJsonl<KBArticle>(join(exportDir, 'kb_articles.jsonl'));
-}
-
-export function getTicketMessages(ticketId: string, messages: Message[]): Message[] {
-  return messages.filter(m => m.ticketId === ticketId);
-}
+export const getTicketMessages = (ticketId: string, messages: Message[]): Message[] => messages.filter((m) => m.ticketId === ticketId);

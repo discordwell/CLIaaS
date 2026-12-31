@@ -398,6 +398,7 @@ export function registerSyncCommands(program: Command): void {
         }
         const { syncPull } = await import('../sync/hybrid.js');
         const result = await syncPull();
+        if (result.errors.length) process.exitCode = 1;
 
         output(
           {
@@ -407,7 +408,7 @@ export function registerSyncCommands(program: Command): void {
             errors: result.errors,
           },
           () => {
-            console.log(chalk.green('Pull complete:'));
+            console.log(result.errors.length ? chalk.red('Pull failed:') : chalk.green('Pull complete:'));
             console.log(`  Tickets pulled:  ${result.ticketsPulled}`);
             console.log(`  Articles pulled: ${result.articlesPulled}`);
             console.log(`  Conflicts:       ${result.conflicts}`);
@@ -436,6 +437,7 @@ export function registerSyncCommands(program: Command): void {
         }
         const { syncPush } = await import('../sync/hybrid.js');
         const result = await syncPush();
+        if (result.errors.length) process.exitCode = 1;
 
         output(
           {
@@ -445,7 +447,7 @@ export function registerSyncCommands(program: Command): void {
             errors: result.errors,
           },
           () => {
-            console.log(chalk.green('Push complete:'));
+            console.log(result.errors.length ? chalk.red('Push failed:') : chalk.green('Push complete:'));
             console.log(`  Pushed:     ${result.pushed}`);
             console.log(`  Conflicts:  ${result.conflicts}`);
             console.log(`  Failed:     ${result.failed}`);

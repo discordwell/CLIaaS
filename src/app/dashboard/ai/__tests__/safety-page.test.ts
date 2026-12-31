@@ -37,23 +37,6 @@ describe('AI Safety Page', () => {
     expect(source).toContain('Opened At');
   });
 
-  it('includes PII configuration section with toggles', () => {
-    expect(source).toContain('PII Protection');
-    expect(source).toContain('Auto-Redaction');
-    expect(source).toContain('Email Addresses');
-    expect(source).toContain('Phone Numbers');
-    expect(source).toContain('Social Security Numbers');
-    expect(source).toContain('Credit Card Numbers');
-  });
-
-  it('renders usage quota progress bars', () => {
-    expect(source).toContain('Usage Quotas');
-    expect(source).toContain('AI Calls');
-    expect(source).toContain('Tokens');
-    expect(source).toContain('Cost');
-    expect(source).toContain('barColor');
-  });
-
   it('displays audit trail table with correct columns', () => {
     expect(source).toContain('Audit Trail');
     expect(source).toContain('Timestamp');

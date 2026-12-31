@@ -1,14 +1,6 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import {
-  getInstallations,
-  getInstallation,
-  getInstallationByPluginId,
-  installPlugin,
-  uninstallPlugin,
-  togglePlugin,
-  updateInstallation,
-} from '../../src/lib/plugins/store';
+import { getInstallations, getInstallationByPluginId, installPlugin, uninstallPlugin, togglePlugin, updateInstallation } from '../../src/lib/plugins/store';
 import { getListings, getListing, upsertListing } from '../../src/lib/plugins/marketplace-store';
 import { getExecutionLogs } from '../../src/lib/plugins/execution-log';
 import type { PluginManifestV2 } from '../../src/lib/plugins/types';

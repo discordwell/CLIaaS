@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { dueFor } from "@/lib/desk/due";
 import type { DeskRow, DeskThread, Proposal } from "@/lib/desk/types";
 import { Body } from "./Body";
 import { Composer } from "./Composer";
@@ -9,7 +8,7 @@ import { Log, Reasons } from "./Log";
 import { Notice } from "./Notice";
 import Side from "./Side";
 import { ANSWER_MYSELF, draftOf, type InboxModel } from "./model";
-import { viewName, VIEWS } from "./views";
+import { dueHere, viewName, VIEWS } from "./views";
 import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, span, spanWords, STATUS_WORD, ticksOf, time } from "./words";
 
 export default function Ticket({ m }: { m: InboxModel }) {
@@ -20,7 +19,7 @@ export default function Ticket({ m }: { m: InboxModel }) {
 }
 
 function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
-  const due = dueFor(row, m.now);
+  const due = dueHere(row, m.now);
   const claim = row.claim && Date.parse(row.claim.until) > m.now && !isMe(row.claim.actor, m.desk.me) ? row.claim.actor : null;
   return (
     <header className="th">

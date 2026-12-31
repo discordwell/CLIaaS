@@ -12,7 +12,8 @@ import {
   type Campaign,
   type CampaignStepType,
 } from '../../src/lib/campaigns/campaign-store';
-import { enrollCampaign, pauseCampaign, resumeCampaign } from '../../src/lib/campaigns/orchestration';
+import { Unknown } from '../desk.js';
+import { pauseCampaign, resumeCampaign } from '../../src/lib/campaigns/orchestration';
 
 export function registerCampaignCommands(program: Command): void {
   const campaigns = program
@@ -194,18 +195,11 @@ export function registerCampaignCommands(program: Command): void {
     .command('activate <campaignId>')
     .description('Activate a campaign and enroll matching customers')
     .option('--json', 'Output as JSON')
-    .action(async (campaignId: string, opts: { json?: boolean }) => {
-      try {
-        const result = await enrollCampaign(campaignId, []);
-        if (!result.campaign) throw new Error('Campaign not found');
-        if (opts.json) { console.log(JSON.stringify(result, null, 2)); return; }
-        console.log(chalk.bold.green(`\nCampaign activated: ${result.campaign.name}`));
-        console.log(`  Enrolled: ${result.enrolled} customer(s)`);
-        console.log('');
-      } catch (err) {
-        console.error(chalk.red(`Failed: ${err instanceof Error ? err.message : 'Unknown'}`));
-        process.exitCode = 1;
-      }
+    .action(async (campaignId: string) => {
+      const campaign = await getCampaign(campaignId);
+      throw new Unknown(campaign
+        ? `"${campaign.name}" was not activated: nothing carries out the steps of a campaign yet. It stays a ${campaign.status}.`
+        : `There is no campaign ${campaignId}.`);
     });
 
   campaigns

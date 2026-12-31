@@ -81,7 +81,7 @@ export async function handleSsoLogin(user: {
 
   if (rows.length > 0) {
     const existing = rows[0];
-    if (existing.status === 'inactive') return { ok: false, error: 'This account is switched off. Please contact your administrator.' };
+    if (existing.status !== 'active' && existing.status !== 'invited') return { ok: false, error: 'This account is switched off. Please contact your administrator.' };
     const token = await createToken({
       id: existing.id,
       email: existing.email!,

@@ -33,7 +33,7 @@ export function registerWfmTools(server: McpServer): void {
       userId: z.string().describe('User/agent ID'),
       userName: z.string().describe('User display name'),
       templateId: z.string().optional().describe('Schedule template ID to apply'),
-      effectiveFrom: z.string().describe('Effective from date (YYYY-MM-DD)'),
+      effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Effective from date (YYYY-MM-DD)'),
       effectiveTo: z.string().optional().describe('Effective to date (YYYY-MM-DD)'),
       timezone: z.string().optional().default('UTC').describe('Agent timezone'),
       shifts: z.array(z.object({
@@ -203,8 +203,8 @@ export function registerWfmTools(server: McpServer): void {
     {
       userId: z.string().describe('User/agent ID'),
       userName: z.string().describe('User display name'),
-      startDate: z.string().describe('Start date (YYYY-MM-DD)'),
-      endDate: z.string().describe('End date (YYYY-MM-DD)'),
+      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Start date (YYYY-MM-DD)'),
+      endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('End date (YYYY-MM-DD)'),
       reason: z.string().optional().describe('Reason for time off'),
       confirm: z.boolean().optional().describe('Must be true to submit'),
     },
@@ -283,6 +283,7 @@ export function registerWfmTools(server: McpServer): void {
         let snapshots = getVolumeSnapshots();
         if (channel) snapshots = snapshots.filter(s => s.channel === channel);
 
+        if (!snapshots.length) return errorResult('No volume has been recorded yet, so there is nothing to forecast from.');
         const forecast = generateForecast(snapshots, { daysAhead: daysAhead ?? 7 });
         return textResult({ forecast, total: forecast.length });
       } catch (err) {
@@ -305,7 +306,9 @@ export function registerWfmTools(server: McpServer): void {
         const { generateForecast, calculateStaffing } = await import('@/lib/wfm/forecast');
         const { getSchedules } = await import('@/lib/wfm/schedules');
 
-        const forecast = generateForecast(getVolumeSnapshots());
+        const snapshots = getVolumeSnapshots();
+        if (!snapshots.length) return errorResult('No volume has been recorded yet, so there is nothing to forecast from.');
+        const forecast = generateForecast(snapshots);
         const staffing = calculateStaffing(forecast, getSchedules());
         return textResult({ staffing, total: staffing.length });
       } catch (err) {

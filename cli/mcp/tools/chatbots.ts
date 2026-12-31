@@ -354,8 +354,9 @@ export function registerChatbotTools(server: McpServer): void {
       if (blocked) return blocked;
 
       try {
+        if (!(await getChatbot(id))) return errorResult(`There is no chatbot ${id}.`);
         const summary = await getFlowSummary(id, days ?? 30);
-        return textResult(summary);
+        return textResult({ ...summary, handoffSessions: 'not counted yet' });
       } catch (err) {
         return errorResult(`Failed to get analytics: ${err}`);
       }

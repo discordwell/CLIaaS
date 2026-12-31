@@ -77,7 +77,7 @@ function ensureDefaults(): void {
     return;
   }
 
-  // Seed demo data
+  // A scorecard to start from; reviews are only what somebody reviewed.
   const now = new Date();
 
   scorecards.push({
@@ -107,35 +107,6 @@ function ensureDefaults(): void {
     createdAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
     updatedAt: new Date(now.getTime() - 14 * 86400000).toISOString(),
   });
-
-  reviews.push(
-    {
-      id: 'qr-1',
-      ticketId: 'demo-tk-1',
-      scorecardId: 'qsc-1',
-      reviewerId: 'demo-user',
-      reviewType: 'manual',
-      scores: { Accuracy: 4, 'Tone & Empathy': 5, 'Resolution Efficiency': 3 },
-      totalScore: 12,
-      maxPossibleScore: 15,
-      notes: 'Good overall handling. Could have resolved faster with a KB link.',
-      status: 'completed',
-      createdAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-    },
-    {
-      id: 'qr-2',
-      ticketId: 'demo-tk-2',
-      scorecardId: 'qsc-1',
-      reviewerId: 'demo-user',
-      reviewType: 'auto',
-      scores: { Accuracy: 5, 'Tone & Empathy': 4, 'Resolution Efficiency': 5 },
-      totalScore: 14,
-      maxPossibleScore: 15,
-      notes: 'Excellent resolution. Quick and accurate.',
-      status: 'completed',
-      createdAt: new Date(now.getTime() - 1 * 86400000).toISOString(),
-    },
-  );
 }
 
 // ---- Scorecard CRUD ----

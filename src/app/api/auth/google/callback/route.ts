@@ -128,7 +128,7 @@ export async function GET(request: Request) {
     });
 
     await setSessionCookie(token);
-    return NextResponse.redirect(`${base}/dashboard`);
+    return NextResponse.redirect(`${base}/tickets`);
   }
 
   // New user with work email: check if their domain has an existing org
@@ -155,7 +155,7 @@ export async function GET(request: Request) {
       });
 
       await setSessionCookie(token);
-      return NextResponse.redirect(`${base}/dashboard`);
+      return NextResponse.redirect(`${base}/tickets`);
     }
   }
 

@@ -1,6 +1,6 @@
-// CLIaaS Service Worker — network-first for pages, cache-first for assets, push handler
+// Pages always from the network, assets from the cache first, and a page for when there is no network.
 
-const CACHE_NAME = 'cliaas-v2';
+const CACHE_NAME = 'cliaas-v3';
 const STATIC_ASSETS = [
   '/offline',
   '/manifest.json',
@@ -16,7 +16,7 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: clean old caches (e.g. cliaas-v1 with stale HTML)
+// Activate: clean old caches (v2 kept pages with customers' data)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -42,26 +42,10 @@ self.addEventListener('fetch', (event) => {
   // of the inbox has to notice by itself when the connection is gone.
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navigation requests (HTML pages): network-first so deploys are picked up immediately
+  // Pages show tickets and customers: they are never kept on the device.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Cache a copy for offline fallback
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => {
-          // Offline: try cached version, then /offline page, then plain text fallback
-          return caches.match(request).then((cached) =>
-            cached || caches.match('/offline').then((offlinePage) =>
-              offlinePage || new Response('Offline', { status: 503 })
-            )
-          );
-        })
+      fetch(request).catch(() => caches.match('/offline').then((page) => page || new Response('Offline', { status: 503 })))
     );
     return;
   }

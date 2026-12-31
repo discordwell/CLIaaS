@@ -140,6 +140,7 @@ export async function validateApiKey(rawKey: string): Promise<AuthUser | null> {
   const rows = await db
     .select({
       id: apiKeys.id,
+      name: apiKeys.name,
       workspaceId: apiKeys.workspaceId,
       scopes: apiKeys.scopes,
       expiresAt: apiKeys.expiresAt,
@@ -175,6 +176,8 @@ export async function validateApiKey(rawKey: string): Promise<AuthUser | null> {
 
   return {
     id: row.createdBy,
+    // Who has a key works as an agent, under the name the key was given.
+    name: row.name,
     email: row.userEmail ?? '',
     role: (row.userRole as AuthUser['role']) ?? 'agent',
     workspaceId: row.workspaceId,

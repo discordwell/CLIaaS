@@ -14,7 +14,20 @@ export async function POST(request: Request) {
   if ('error' in parsed) return parsed.error;
 
   try {
-    const { email, password, name, workspaceName } = parsed.data;
+    const { email, password, name, workspaceName, invite } = parsed.data;
+
+    if (invite) {
+      if (!name?.trim() || !password || password.length < 8) {
+        return NextResponse.json({ error: 'A name and a password of at least 8 characters are needed.' }, { status: 400 });
+      }
+      const { acceptInvite } = await import('@/lib/auth/invite');
+      const joined = await acceptInvite(String(invite), name.trim(), await hashPassword(password));
+      if (!joined) return NextResponse.json({ error: 'This invitation is too old or was used already. Ask for a new one.' }, { status: 410 });
+      await setSessionCookie(await createToken({
+        ...joined.user, role: joined.user.role as 'owner' | 'admin' | 'agent', workspaceId: joined.workspaceId, tenantId: joined.tenantId,
+      }));
+      return NextResponse.json({ user: joined.user, workspaceId: joined.workspaceId, joined: true, orgName: null });
+    }
 
     if (!email || !password || !name) {
       return NextResponse.json(

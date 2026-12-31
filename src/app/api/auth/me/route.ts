@@ -1,6 +1,7 @@
 import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
 import { getSession, getJwtSecret, COOKIE_NAME } from '@/lib/auth';
+import { forgetName } from '@/lib/desk/open';
 import { updateProfile, sanitizeUser } from '@/lib/user-service';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,7 @@ export async function PATCH(request: Request) {
     }
 
     const updated = await updateProfile(session.id, { name: name.trim() });
+    forgetName(session.id);
     return NextResponse.json({ user: sanitizeUser(updated) });
   } catch (err: unknown) {
     const message = safeErrorMessage(err, 'Update failed');

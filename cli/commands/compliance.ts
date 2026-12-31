@@ -5,7 +5,7 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
 import type { MaskingStyle, PiiSensitivityRule, PiiType } from '@/lib/compliance/pii-detector.js';
-import { output, outputError, isJsonMode } from '../output.js';
+import { output, outputError } from '../output.js';
 
 export function registerComplianceCommands(program: Command): void {
   const compliance = program
@@ -36,6 +36,9 @@ export function registerComplianceCommands(program: Command): void {
           const wsId = await getDefaultWorkspaceId(conn.db, conn.schema);
           const batchSize = parseInt(opts.batchSize, 10) || 100;
 
+          const { isRedisAvailable } = await import('@/lib/queue/connection.js');
+          if (!isRedisAvailable()) throw new Error('Nothing would carry out the scan: the job queue is off (REDIS_URL). No scan was started.');
+
           // Create a scan job record
           const [job] = await conn.db
             .insert(conn.schema.piiScanJobs)
@@ -60,11 +63,13 @@ export function registerComplianceCommands(program: Command): void {
             workspaceId: wsId,
           });
 
+          if (!enqueued) throw new Error('The job queue did not take the scan. It will not run.');
+
           const data = {
             jobId: job.id,
             entityType: opts.entityType,
             batchSize,
-            status: enqueued ? 'queued' : 'queued (no worker — run manually)',
+            status: 'queued',
           };
 
           output(data, () => {
@@ -72,7 +77,7 @@ export function registerComplianceCommands(program: Command): void {
             console.log(`  ${'Job ID:'.padEnd(16)} ${chalk.bold(job.id)}`);
             console.log(`  ${'Entity Type:'.padEnd(16)} ${opts.entityType}`);
             console.log(`  ${'Batch Size:'.padEnd(16)} ${batchSize}`);
-            console.log(`  ${'Status:'.padEnd(16)} ${enqueued ? chalk.green('Queued') : chalk.yellow('Queued (no worker)')}`);
+            console.log(`  ${'Status:'.padEnd(16)} ${chalk.green('Queued')}`);
             console.log();
           });
           return;

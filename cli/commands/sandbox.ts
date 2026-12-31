@@ -1,7 +1,6 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-
-const BASE_URL = () => process.env.CLIAAS_API_URL || 'http://localhost:3000';
+import { web } from '../web.js';
 
 export function registerSandboxCommands(program: Command): void {
   const sandbox = program
@@ -14,7 +13,7 @@ export function registerSandboxCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (name: string, opts: { json?: boolean }) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/sandbox`, {
+        const res = await web(`/api/sandbox`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name }),
@@ -48,7 +47,7 @@ export function registerSandboxCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/sandbox`);
+        const res = await web(`/api/sandbox`);
         const data = await res.json();
 
         if (opts.json) {
@@ -80,7 +79,7 @@ export function registerSandboxCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (id: string, opts: { json?: boolean }) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/sandbox/${id}/diff`);
+        const res = await web(`/api/sandbox/${id}/diff`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
@@ -122,7 +121,7 @@ export function registerSandboxCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (id: string, opts: { json?: boolean }) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/sandbox/${id}/promote`, {
+        const res = await web(`/api/sandbox/${id}/promote`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({}),
@@ -153,7 +152,7 @@ export function registerSandboxCommands(program: Command): void {
     .option('--json', 'Output as JSON')
     .action(async (id: string, opts: { json?: boolean }) => {
       try {
-        const res = await fetch(`${BASE_URL()}/api/sandbox/${id}`, {
+        const res = await web(`/api/sandbox/${id}`, {
           method: 'DELETE',
         });
         const data = await res.json();

@@ -7,12 +7,6 @@ describe('Tour Store', () => {
     store = await import('../lib/tours/tour-store');
   });
 
-  it('getTours returns demo tours', async () => {
-    const tours = await store.getTours();
-    expect(tours.length).toBeGreaterThanOrEqual(1);
-    expect(tours[0].name).toBeTruthy();
-  });
-
   it('createTour creates a new tour', () => {
     const tour = store.createTour({ name: 'Test Tour', targetUrlPattern: '/test*' });
     expect(tour.id).toBeTruthy();

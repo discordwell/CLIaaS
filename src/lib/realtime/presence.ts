@@ -24,6 +24,7 @@ class PresenceTracker {
     // Clean up stale entries every 30s
     if (typeof setInterval !== 'undefined') {
       this.cleanupInterval = setInterval(() => this.cleanup(), 30_000);
+      this.cleanupInterval.unref?.(); // must not keep the CLI running
     }
   }
 

@@ -158,11 +158,6 @@ describe('10.4: KB MCP tools registry', () => {
     expect(src).toContain("'kb_content_gaps'");
   });
 
-  it('server.ts imports registerKBTools', async () => {
-    const { readFileSync } = await import('fs');
-    const src = readFileSync('cli/mcp/server.ts', 'utf8');
-    expect(src).toContain('registerKBTools');
-  });
 });
 
 // ── 10.5: Portal KB branding ────────────────────────────────

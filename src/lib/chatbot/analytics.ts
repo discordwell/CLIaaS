@@ -185,7 +185,7 @@ export async function getFlowSummary(chatbotId: string, days = 30): Promise<Flow
     .map(([nodeId, v]) => ({ nodeId, dropOffs: v.dropOffs }));
 
   return {
-    totalSessions: Math.max(totalEntries, 1),
+    totalSessions: totalEntries,
     completedSessions: totalExits,
     abandonedSessions: totalDropOffs,
     handoffSessions: 0,

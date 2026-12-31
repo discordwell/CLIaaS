@@ -17,6 +17,21 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
+  async redirects() {
+    // Addresses of pages that another page replaced. What is only switched off is in lib/features/unfinished.ts.
+    const moved: Record<string, string[]> = {
+      '/reports': ['/dashboard'],
+      '/automation': ['/rules'],
+      '/automation/replies': ['/settings/macros', '/settings/canned-responses'],
+      '/ai': ['/dashboard/ai', '/dashboard/ai/channels', '/dashboard/ai/performance', '/dashboard/ai/setup'],
+      '/channels': ['/dashboard/channels'],
+      '/marketplace': ['/dashboard/marketplace'],
+      '/wfm': ['/dashboard/wfm'],
+      '/qa': ['/dashboard/qa/auto'],
+      '/enterprise': ['/security'],
+    };
+    return Object.entries(moved).flatMap(([destination, sources]) => sources.map((source) => ({ source, destination, permanent: false })));
+  },
   async headers() {
     return [
       {

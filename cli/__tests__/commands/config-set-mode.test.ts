@@ -110,7 +110,7 @@ describe('cliaas config set-mode', () => {
   });
 
   it('rejects remote mode without --url when no existing config', async () => {
-    vi.stubEnv('CLIAAS_HOSTED_URL', '');
+    vi.stubEnv('CLIAAS_API_URL', '');
 
     await expect(
       program.parseAsync(['node', 'cliaas', 'config', 'set-mode', 'remote']),
@@ -131,26 +131,5 @@ describe('cliaas config set-mode', () => {
     expect(cfg.mode).toBe('db');
     expect(cfg.provider).toBe('openai');
     expect(cfg.openai.apiKey).toBe('existing-key');
-  });
-
-  it('updates .mcp.json when it exists in cwd', async () => {
-    // Write a test .mcp.json in TEST_DIR (which is our mocked cwd)
-    const mcpPath = join(TEST_DIR, '.mcp.json');
-    const testMcp = {
-      mcpServers: {
-        cliaas: {
-          type: 'stdio',
-          command: 'npx',
-          args: ['tsx', 'cli/mcp/server.ts'],
-          env: { CLIAAS_DATA_DIR: '/tmp/test' },
-        },
-      },
-    };
-    writeFileSync(mcpPath, JSON.stringify(testMcp, null, 2) + '\n');
-
-    await program.parseAsync(['node', 'cliaas', 'config', 'set-mode', 'db']);
-
-    const updatedMcp = JSON.parse(readFileSync(mcpPath, 'utf-8'));
-    expect(updatedMcp.mcpServers.cliaas.env.CLIAAS_MODE).toBe('db');
   });
 });

@@ -1,18 +1,8 @@
 import type { Command } from 'commander';
 import chalk from 'chalk';
-import { output, isJsonMode } from '../output.js';
-import {
-  getRoutingConfig,
-  getRoutingQueues,
-  createRoutingQueue,
-  getRoutingRules,
-  createRoutingRule,
-  getRoutingLog,
-  getAgentSkills,
-  setAgentSkills,
-  getAgentCapacity,
-  setAgentCapacity,
-} from '@/lib/routing/store.js';
+import { loadTickets } from '../data.js';
+import { output } from '../output.js';
+import { getRoutingConfig, getRoutingQueues, createRoutingQueue, getRoutingRules, getRoutingLog, getAgentSkills, setAgentSkills, getAgentCapacity, setAgentCapacity } from '@/lib/routing/store.js';
 import { availability } from '@/lib/routing/availability.js';
 import { routeTicket } from '@/lib/routing/engine.js';
 import { getDataProvider } from '@/lib/data-provider/index.js';
@@ -59,16 +49,17 @@ export function registerRoutingCommands(program: Command): void {
   // ---- route ----
   routing
     .command('route')
-    .description('Manually route a ticket')
+    .description('Say who should get a ticket; nothing is changed')
     .argument('<ticketId>', 'Ticket ID to route')
     .option('--dir <dir>', 'Export directory override')
     .action(async (ticketId: string, opts: { dir?: string }) => {
       const provider = await getDataProvider(opts.dir);
-      const tickets = await provider.loadTickets();
+      const tickets = await loadTickets(opts.dir);
       const ticket = tickets.find(t => t.id === ticketId || t.externalId === ticketId);
 
       if (!ticket) {
         console.error(chalk.red(`Ticket "${ticketId}" not found.`));
+        process.exitCode = 1;
         return;
       }
 
@@ -80,7 +71,7 @@ export function registerRoutingCommands(program: Command): void {
 
       output(result, () => {
         if (result.suggestedAgentId) {
-          console.log(chalk.green(`\nRouted to: ${result.suggestedAgentName} (${result.suggestedAgentId})`));
+          console.log(chalk.green(`\nSuggestion: ${result.suggestedAgentName} (${result.suggestedAgentId})`));
           console.log(`  Strategy:  ${result.strategy}`);
           console.log(`  Skills:    ${result.matchedSkills.join(', ') || 'none'}`);
           console.log(`  Confidence: ${(result.confidence * 100).toFixed(0)}%`);
@@ -89,7 +80,8 @@ export function registerRoutingCommands(program: Command): void {
         } else {
           console.log(chalk.yellow('\nNo eligible agent found. Ticket remains unassigned.'));
         }
-        console.log(`  Reasoning: ${result.reasoning}\n`);
+        console.log(`  Reasoning: ${result.reasoning}`);
+        console.log(`\nNothing was changed. To give it to somebody: cliaas assign ${ticket.externalId} NAME`);
       });
     });
 

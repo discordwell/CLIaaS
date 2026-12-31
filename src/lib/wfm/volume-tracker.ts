@@ -28,6 +28,7 @@ class VolumeTracker {
 
     if (typeof setInterval !== 'undefined') {
       this.flushInterval = setInterval(() => this.flush(), 3600000);
+      this.flushInterval.unref?.(); // must not keep the CLI running
     }
   }
 

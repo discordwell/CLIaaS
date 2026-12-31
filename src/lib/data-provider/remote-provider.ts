@@ -1,8 +1,8 @@
 /**
  * RemoteProvider — implements DataProvider via HTTP calls to a CLIaaS hosted API.
  *
- * Reads hostedApiUrl / hostedApiKey from env vars (CLIAAS_HOSTED_URL,
- * CLIAAS_HOSTED_API_KEY) with fallback to CLI config (~/.cliaas/config.json).
+ * Reads hostedApiUrl / hostedApiKey from env vars (CLIAAS_API_URL,
+ * CLIAAS_API_KEY) with fallback to CLI config (~/.cliaas/config.json).
  *
  * Handles:
  *   - Paginated GET endpoints (auto-fetches all pages)
@@ -53,8 +53,8 @@ export class RemoteProvider implements DataProvider {
   private initialized = false;
 
   constructor() {
-    this.baseUrl = process.env.CLIAAS_HOSTED_URL ?? '';
-    this.apiKey = process.env.CLIAAS_HOSTED_API_KEY ?? '';
+    this.baseUrl = process.env.CLIAAS_API_URL ?? '';
+    this.apiKey = process.env.CLIAAS_API_KEY ?? '';
   }
 
   private async ensureInitialized(): Promise<void> {
@@ -77,7 +77,7 @@ export class RemoteProvider implements DataProvider {
 
     if (!this.baseUrl) {
       throw new Error(
-        'RemoteProvider requires a hosted API URL. Set CLIAAS_HOSTED_URL env var or run: cliaas config set-mode remote --url <url>',
+        'RemoteProvider requires a hosted API URL. Set CLIAAS_API_URL env var or run: cliaas config set-mode remote --url <url>',
       );
     }
   }

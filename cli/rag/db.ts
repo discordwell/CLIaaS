@@ -21,7 +21,7 @@ export function getRagPool(): Pool | null {
   }
 
   try {
-    _ragPool = new Pool({ connectionString });
+    _ragPool = new Pool({ connectionString, allowExitOnIdle: true });
     return _ragPool;
   } catch {
     _ragInitFailed = true;
