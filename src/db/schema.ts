@@ -269,6 +269,7 @@ export const customers = pgTable(
       table.workspaceId,
       table.email,
     ),
+    customersOrgIdx: index('customers_org_idx').on(table.orgId),
   }),
 );
 
@@ -385,6 +386,7 @@ export const tickets = pgTable(
       table.status,
     ),
     ticketsTenantIdx: index('tickets_tenant_idx').on(table.tenantId),
+    ticketsRequesterIdx: index('tickets_requester_idx').on(table.requesterId),
     ticketsCustomerEmailIdx: index('tickets_customer_email_idx').on(
       table.workspaceId,
       table.customerEmail,
@@ -528,6 +530,7 @@ export const ticketTags = pgTable(
   table => ({
     pk: primaryKey({ columns: [table.ticketId, table.tagId] }),
     ticketTagsWorkspaceIdx: index('ticket_tags_workspace_idx').on(table.workspaceId),
+    ticketTagsTagIdx: index('ticket_tags_tag_idx').on(table.tagId),
   }),
 );
 
