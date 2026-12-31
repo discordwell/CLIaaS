@@ -8,6 +8,8 @@ import type { InboxModel, Item } from "./model";
 import { PRIORITY_WORD, STATUS_WORD, count, firstName, isMe, span, spanWords } from "./words";
 
 const AHEAD = 8;
+/** More than ever fit on a screen. Rows are used again in turn, which is cheaper than new ones for every view. */
+const SLOTS = 256;
 
 /** Only what can be seen is in the page: ten thousand rows scroll like fifty. */
 export default function List({ m }: { m: InboxModel }) {
@@ -95,7 +97,7 @@ export default function List({ m }: { m: InboxModel }) {
           const row = m.desk.row(item.id);
           return row && (
             <Row
-              key={item.id} row={row} y={y} minute={minute} current={item.id === m.cur} selected={m.selected.has(item.id)} done={item.done}
+              key={(from + i) % SLOTS} row={row} y={y} minute={minute} current={item.id === m.cur} selected={m.selected.has(item.id)} done={item.done}
               fresh={m.desk.memory.isNew(row)} label={labelFor(m, row)} owner={ownerOf(m, row)} position={from + i + 1} size={items.length}
             />
           );
