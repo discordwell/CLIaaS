@@ -307,10 +307,15 @@ export function nearestArticles(thread: DeskThread, articles: Article[], most: n
   return [...rules, ...new Set([...ranked, ...articles].filter((a) => !rules.includes(a)))].slice(0, most + rules.length);
 }
 
+/** The customer answered us, and all it says is thanks. */
+export function onlyThanks(thread: DeskThread): boolean {
+  const { text, first } = openQuestion(thread);
+  return !first && text.length < 200 && THANKS.test(text.trim());
+}
+
 export function answerFromArticles(thread: DeskThread, everything: Article[]): Answer {
   const articles = everything.filter((a) => a.category !== HOUSE_RULES);
   const { text, first, before } = openQuestion(thread);
-  if (!first && text.length < 200 && THANKS.test(text.trim())) return { kind: 'done', why: 'The customer only says thanks.' };
 
   const passages = articles.flatMap(passagesOf);
   const refused = notMine(text, passages);
