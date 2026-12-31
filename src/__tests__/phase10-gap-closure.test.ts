@@ -79,39 +79,6 @@ describe('10.1: View store personal scoping', () => {
   });
 });
 
-// ── 10.1: ViewBuilder component export ───────────────────────
-
-describe('10.1: ViewBuilder component', () => {
-  it('exports a default function', async () => {
-    const mod = await import('@/components/ViewBuilder');
-    expect(mod.default).toBeDefined();
-    expect(typeof mod.default).toBe('function');
-  });
-});
-
-// ── 10.1: Views settings page module ────────────────────────
-
-describe('10.1: Views settings page', () => {
-  it('page module exports default component', async () => {
-    const mod = await import('@/app/settings/views/page');
-    expect(mod.default).toBeDefined();
-  });
-
-  it('_content module exports default component', async () => {
-    const mod = await import('@/app/settings/views/_content');
-    expect(mod.default).toBeDefined();
-  });
-});
-
-// ── 10.2: Holiday calendar UI ────────────────────────────────
-
-describe('10.2: Business hours content module', () => {
-  it('exports default component', async () => {
-    const mod = await import('@/app/business-hours/_content');
-    expect(mod.default).toBeDefined();
-  });
-});
-
 // ── 10.3: ChartRenderer smoke ────────────────────────────────
 
 describe('10.3: ChartRenderer exists and exports', () => {

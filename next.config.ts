@@ -17,6 +17,21 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
+  async redirects() {
+    // Addresses of pages that became part of another one.
+    const moved: Record<string, string[]> = {
+      '/reports': ['/dashboard', '/analytics', '/analytics/routing', '/dashboards', '/dashboards/:path*'],
+      '/automation': ['/rules', '/workflows'],
+      '/automation/replies': ['/settings/macros', '/settings/canned-responses'],
+      '/automation/agents': ['/ai', '/dashboard/ai', '/dashboard/ai/:path*'],
+      '/settings/reply-times': ['/sla', '/business-hours'],
+      '/settings/webhooks': ['/integrations'],
+      '/settings/team': ['/settings/roles'],
+      '/onboarding': ['/setup'],
+      '/portal/kb': ['/help', '/help/:path*'],
+    };
+    return Object.entries(moved).flatMap(([destination, sources]) => sources.map((source) => ({ source, destination, permanent: false })));
+  },
   async headers() {
     return [
       {

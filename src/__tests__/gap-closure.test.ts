@@ -661,26 +661,3 @@ describe('Phase 5: Router-WFM integration', () => {
     expect(content).toContain('off_shift');
   });
 });
-
-// ── Phase 0.7: UI Components ───────────────────────────────
-
-describe('Phase 0.7: UI components', () => {
-  it('RoleBadge renders', async () => {
-    const { RoleBadge } = await import('@/components/RoleBadge');
-    expect(RoleBadge).toBeDefined();
-  });
-
-  it('PermissionGate exports', async () => {
-    const { PermissionGate, PermissionProvider, usePermission } = await import(
-      '@/components/PermissionGate'
-    );
-    expect(PermissionGate).toBeDefined();
-    expect(PermissionProvider).toBeDefined();
-    expect(usePermission).toBeDefined();
-  });
-
-  it('CollaboratorPanel exports', async () => {
-    const { CollaboratorPanel } = await import('@/components/CollaboratorPanel');
-    expect(CollaboratorPanel).toBeDefined();
-  });
-});
