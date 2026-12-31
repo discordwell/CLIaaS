@@ -18,20 +18,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 VPS_SSH="${VPS_USER}@${VPS_HOST}"
 SUDO=""
-REBOOT_SCRIPT="${HOME}/Projects/shared/reboot-vps.sh"
 
-# SSH kicker: test connectivity, reboot via OVH API if unreachable
+# Never restarts the server: a cut line on this machine and a server that is down look the same from here.
 ensure_ssh() {
   if ssh -o ConnectTimeout=10 -o BatchMode=yes -p "$VPS_PORT" "$VPS_SSH" "true" 2>/dev/null; then
     return 0
   fi
-  echo "SSH unreachable — kicking server via OVH API..."
-  if [[ -x "$REBOOT_SCRIPT" ]]; then
-    "$REBOOT_SCRIPT" ovh2 --wait
-  else
-    echo "ERROR: reboot script not found: $REBOOT_SCRIPT" >&2
-    exit 1
-  fi
+  echo "ERROR: no ssh to $VPS_SSH. Nothing was deployed and nothing was restarted. Look from another machine whether the server is up, then try again." >&2
+  exit 1
 }
 
 if [[ "$VPS_USER" != "root" ]]; then
