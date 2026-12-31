@@ -7,7 +7,7 @@ import type { DeskRow } from "@/lib/desk/types";
 import type { InboxModel, Item } from "./model";
 import { PRIORITY_WORD, STATUS_WORD, count, firstName, isMe, span, spanWords } from "./words";
 
-const AHEAD = 14;
+const AHEAD = 8;
 
 /** Only what can be seen is in the page: ten thousand rows scroll like fifty. */
 export default function List({ m }: { m: InboxModel }) {
@@ -88,7 +88,7 @@ export default function List({ m }: { m: InboxModel }) {
       }}
     >
       {group && items[0]?.kind === "group" && <div className="grp stuck" aria-hidden><GroupName item={group} /></div>}
-      <div className="all" style={{ height: tops[items.length] }}>
+      <div className="all" role="presentation" style={{ height: tops[items.length] }}>
         {items.slice(from, to).map((item, i) => {
           const y = tops[from + i];
           if (item.kind === "group") return <div key={`g-${item.name}`} className="grp" style={{ top: y }} aria-hidden><GroupName item={item} /></div>;

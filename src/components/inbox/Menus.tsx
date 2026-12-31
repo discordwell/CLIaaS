@@ -106,7 +106,7 @@ function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxM
     <>
       <div className="veil" onMouseDown={() => m.close()} />
       <div
-        ref={box} className={`menu${wide ? " wide" : ""}`} role="menu" aria-label={label} tabIndex={-1} style={spot}
+        ref={box} className={`menu${wide ? " wide" : ""}`} role={filter ? "dialog" : "menu"} aria-label={label} tabIndex={-1} style={spot} aria-activedescendant={filter ? undefined : `pick-${active}`}
         onKeyDown={(e) => {
           const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
           if (step) { e.preventDefault(); setActive((a) => (a + step + shown.length) % Math.max(1, shown.length)); }
@@ -116,10 +116,10 @@ function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxM
         }}
       >
         <div className="title">{label}</div>
-        {filter && <input value={text} placeholder={filter} aria-label={filter} onChange={(e) => { setText(e.target.value); setActive(0); }} />}
-        <div className="opts">
+        {filter && <input role="combobox" aria-expanded aria-controls="ib-pick" aria-activedescendant={`pick-${active}`} value={text} placeholder={filter} aria-label={filter} onChange={(e) => { setText(e.target.value); setActive(0); }} />}
+        <div className="opts" id="ib-pick" role={filter ? "listbox" : undefined}>
           {shown.map((c, i) => (
-            <button key={c.id} role="menuitemcheckbox" aria-checked={!!c.on} tabIndex={-1} data-active={i === active || undefined} onMouseMove={() => active !== i && setActive(i)} onClick={c.pick}>
+            <button key={c.id} id={`pick-${i}`} {...(filter ? { role: "option", "aria-selected": !!c.on } : { role: "menuitemradio", "aria-checked": !!c.on })} tabIndex={-1} data-active={i === active || undefined} onMouseMove={() => active !== i && setActive(i)} onClick={c.pick}>
               <span className="tickmark m" aria-hidden>{c.on ? "x" : ""}</span><span className={`name ${c.tone ?? ""}`}>{c.label}</span>
               {c.hint && <span className="m hint">{c.hint}</span>}
               {!filter && <kbd>{i + 1}</kbd>}
@@ -248,7 +248,7 @@ function Article({ m }: { m: InboxModel }) {
     <Sheet m={m} title={article?.title ?? source.title}>
       <div className="article">
         {source.quote && <blockquote>{source.quote}</blockquote>}
-        {article && <Body text={article.body} />}
+        {article && <Body text={article.body} markdown />}
       </div>
     </Sheet>
   );

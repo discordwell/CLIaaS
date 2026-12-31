@@ -10,7 +10,7 @@ import { InboxModel } from "./model";
 import { Notice } from "./Notice";
 import Side from "./Side";
 import Ticket from "./Ticket";
-import { VIEWS, type ViewId } from "./views";
+import { isQueue, VIEWS, type ViewId } from "./views";
 import { count, many } from "./words";
 import "./inbox.css";
 
@@ -138,7 +138,7 @@ function Foot({ m }: { m: InboxModel }) {
   const writing = ready ? desk.all().filter((t) => t.claim?.actor.kind === "agent" && Date.parse(t.claim.until) > m.now) : [];
   const names = new Set(writing.map((t) => t.claim!.actor.name));
   const { togo, done } = ready ? m.layout() : { togo: 0, done: [] };
-  const queue = m.view !== "all" && m.view !== "solved" && !m.query && desk.all().length > 0;
+  const queue = isQueue(m.view) && !m.query && desk.all().length > 0;
   const { policy } = desk;
   return (
     <footer className="stat">
