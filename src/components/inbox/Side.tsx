@@ -46,7 +46,7 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
           ))}
         </section>
       )}
-      {!m.desk.sample && <section><Link className="ot" href={`/tickets/${encodeURIComponent(row.id)}/more`}><span>Merge, split, side conversations</span></Link></section>}
+      {!m.desk.sample && <section><Link className="ot" href={`/tickets/${encodeURIComponent(row.id)}/more`}><span>Merge, split and more</span></Link></section>}
     </aside>
   );
 }

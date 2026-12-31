@@ -41,7 +41,7 @@ const SELECT_AT_MOST = 500;
 export const draftOf = (thread: DeskThread | undefined): Proposal | undefined => thread?.proposals.find((p) => p.state === 'waiting');
 
 export class InboxModel {
-  readonly desk = new DeskClient(() => this.settle());
+  readonly desk = new DeskClient(() => this.settle(), (ids) => { if (this.cur && this.mode === 'read' && ids.includes(this.cur)) this.mode = this.restMode(this.cur); });
   /** To another page of the program. */
   constructor(private readonly navigate: (href: string) => void) {}
 
@@ -302,6 +302,7 @@ export class InboxModel {
     this.menu = null;
     this.side = false;
     this.show(id);
+    if (this.mode === 'read') this.mode = this.restMode(id);
     this.opened = true;
     this.anchor = id;
     this.address('push');
@@ -533,10 +534,11 @@ export class InboxModel {
     this.finish([id], status === 'solved' ? 'solved' : 'sent', () => this.desk.hold('reply', [{ ref: id, action: { type: 'reply', body, seen, ...(status ? { edits: { status } } : {}) } }], body, to), true);
   }
 
-  /** The customer wrote while somebody was writing here. */
-  crossed(row: DeskRow, kind: TextKind): boolean {
-    const since = this.desk.memory.begunAt(row.id, kind);
-    return !!since && row.lastFrom === 'customer' && row.lastAt > since;
+  /** Who wrote to or for the customer while this person was writing. */
+  crossedBy(id: string, kind: TextKind): string | null {
+    const since = this.desk.memory.begunAt(id, kind);
+    if (!since) return null;
+    return this.desk.thread(id)?.messages.findLast((x) => x.kind === 'reply' && x.at > since && !this.isMe(x.from))?.from.name ?? null;
   }
 
   /** Out of the text field: once keeps the text in sight, twice shows the draft again. */

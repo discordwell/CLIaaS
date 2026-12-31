@@ -171,7 +171,7 @@ function Foot({ m, row, thread, draft, held }: { m: InboxModel; row: DeskRow; th
   const solved = row.status === "solved" || row.status === "closed";
   return (
     <div className="idle">
-      <button onClick={() => m.write("reply")}>Reply<kbd>R</kbd></button>
+      <button onClick={() => m.write("reply")}>{m.desk.memory.unsent(row.id) === "reply" ? "Go on writing" : "Reply"}<kbd>R</kbd></button>
       <button onClick={() => m.write("note")}>Note<kbd>N</kbd></button>
       {!solved && <button onClick={() => void m.askAgent()} disabled={m.asking.has(row.id)}>Ask an agent<kbd>D</kbd></button>}
       <button className="r" onClick={(e) => m.open("status", e.currentTarget.getBoundingClientRect())}>{STATUS_WORD[row.status]}<kbd>S</kbd></button>

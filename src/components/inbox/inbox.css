@@ -34,13 +34,13 @@
   .views [aria-current] { color: var(--ink); font-weight: 600; border-color: var(--ink); }
   .views .m { color: var(--dim); min-width: 1ch; }
   .views .m.ag { color: var(--agent); }
-  .find { display: flex; align-items: center; gap: 8px; width: 224px; padding: 0 var(--pad); flex: none; color: var(--dim); border-left: 1px solid var(--line); }
+  .find { display: flex; align-items: center; gap: 8px; width: 240px; padding: 0 var(--pad); flex: none; color: var(--dim); border-left: 1px solid var(--line); }
   .find:focus-within { box-shadow: inset 0 -2px 0 var(--ink); }
   .find input { flex: 1; min-width: 0; color: var(--ink); appearance: none; }
   .find input::placeholder { color: var(--dim); opacity: 1; }
 
   /* three columns */
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr) 224px; grid-template-rows: minmax(0, 1fr); }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr) 240px; grid-template-rows: minmax(0, 1fr); }
   .cols > * { min-width: 0; min-height: 0; }
   &.fold .cols { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
   &.fold .side { display: none; }
@@ -193,7 +193,6 @@
   .comp { flex: none; border-top: 2px solid var(--ink); }
   .to { display: flex; align-items: baseline; gap: 8px; padding: 9px var(--pad) 0 var(--gut); color: var(--dim); font-size: 12px; }
   .to b { font-weight: 600; color: var(--ink); font-size: 13px; }
-  .to button { margin-left: auto; }
   .to button:hover { color: var(--ink); }
   .crossed { padding: 4px var(--pad) 0 var(--gut); color: var(--wait); }
   .comp textarea { display: block; width: 100%; field-sizing: content; min-height: 118px; max-height: 42vh; resize: none; padding: 6px var(--pad) 10px var(--gut); font-size: 15px; line-height: 23px; color: var(--ink); }
@@ -226,7 +225,7 @@
   .sh h2 { font-size: 14px; line-height: 21px; font-weight: 600; color: var(--ink); padding-right: 20px; }
   .sh .m { color: var(--dim); display: block; line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
   .sh .close { position: absolute; right: var(--pad); top: 0; }
-  .pv { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; width: 100%; padding: 0 var(--pad); height: 27px; align-items: center; }
+  .pv { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; width: 100%; padding: 0 var(--pad); height: 27px; align-items: center; }
   .pv > span:first-child { color: var(--dim); }
   .pv > span:nth-child(2) { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pv > span.ag:nth-child(2) { color: var(--agent); }

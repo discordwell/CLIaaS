@@ -96,7 +96,7 @@ export class DeskClient {
   private claimed = new Map<string, number>();
   watching: string | null = null;
 
-  constructor(private readonly changed: () => void) {}
+  constructor(private readonly changed: () => void, /** Text that did not go out is unsent again. */ private readonly returned: (ids: string[]) => void) {}
 
   get now(): number { return Date.now() + this.skew; }
 
@@ -147,6 +147,7 @@ export class DeskClient {
   // ---- loading and listening ----
 
   async start(): Promise<void> {
+    this.stopped = false;
     this.listenToPage(true);
     await this.load();
   }
@@ -380,7 +381,10 @@ export class DeskClient {
   async note(id: string, body: string): Promise<boolean> {
     const [result] = await this.run([{ ref: id, action: { type: 'note', body } }]);
     this.report([result], [id]);
-    if (result.ok) this.memory.keep(id, 'note', '');
+    if (result.ok) {
+      this.memory.keep(id, 'note', '');
+      this.release(id);
+    }
     this.touch();
     return result.ok;
   }
@@ -438,6 +442,8 @@ export class DeskClient {
     const steps = out.steps.filter((s) => !held.includes(s));
     const results = steps.length ? await this.deliver(out, steps) : [];
     this.drop(out);
+    const back = [...held, ...steps.filter((_, i) => !results[i].ok)].map((s) => s.ref);
+    if (back.length) this.returned(back);
     if (held.length) {
       const id = held[0].ref;
       this.say({ text: `Not sent: ${this.rows.get(id)!.requester.name} wrote again meanwhile.`, tone: 'bad', ticketId: id }, 0);

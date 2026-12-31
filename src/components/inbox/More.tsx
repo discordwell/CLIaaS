@@ -80,14 +80,15 @@ function Split({ thread }: { thread: DeskThread }) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [subject, setSubject] = useState("");
   const [said, setSaid] = useState("");
-  if (messages.length < 2) return null;
+  const told = messages.filter((x) => x.kind !== "system");
+  if (told.length < 2) return null;
   const split = () => call<{ newTicketId: string }>(`/api/tickets/${ticket.id}/split`, { messageIds: [...chosen], newSubject: subject.trim() || undefined })
     .then((r) => router.push(`/tickets/${r.newTicketId}`), (e: Error) => setSaid(e.message));
   return (
     <section>
       <h2>Split off a new ticket</h2>
       <p>Choose the messages that are about something else.</p>
-      {messages.map((x) => (
+      {told.map((x) => (
         <label key={x.id} className="pick">
           <input type="checkbox" checked={chosen.has(x.id)} onChange={() => setChosen((c) => { const next = new Set(c); if (!next.delete(x.id)) next.add(x.id); return next; })} />
           <span><b>{nameFor(x.from, { kind: "person", name: "" })}</b> {shortDate(x.at)} {time(x.at)} {x.body.replace(/\s+/g, " ").slice(0, 120)}</span>
@@ -95,7 +96,7 @@ function Split({ thread }: { thread: DeskThread }) {
       ))}
       <form onSubmit={(e) => { e.preventDefault(); void split(); }}>
         <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject of the new ticket" aria-label="Subject of the new ticket" />
-        <button className="go" disabled={!chosen.size || chosen.size === messages.length}>{chosen.size ? `Split off ${many(chosen.size, "message")}` : "Split off"}</button>
+        <button className="go" disabled={!chosen.size || chosen.size === told.length}>{chosen.size ? `Split off ${many(chosen.size, "message")}` : "Split off"}</button>
       </form>
       {said && <p role="status">{said}</p>}
     </section>
