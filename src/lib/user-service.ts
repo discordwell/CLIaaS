@@ -67,24 +67,31 @@ export async function updateUser(
   if (role !== undefined) {
     if (!ROLES.includes(role as Role)) throw new Error('There is no such role');
     if (levelOf(role as Role) > levelOf(actorRole)) throw new Error('Cannot assign a role higher than your own');
-    if (target.role === 'owner' && role !== 'owner') throw new Error('Cannot demote the workspace owner');
+    // Whoever becomes owner can shut out every other one: only somebody who is really here.
+    if (role === 'owner' && target.role !== 'owner' && target.status !== 'active') throw new Error('Only somebody who has signed in can become owner');
     // Seat-neutral when they stay in the same class of seats (agent -> admin).
     if (role !== target.role) await checkSeat(workspaceId, tenantId, role as Role, target.role);
     set.role = role as Role;
   }
   if (status !== undefined) {
     if (status !== 'active' && status !== 'disabled') throw new Error('The status is "active" or "disabled"');
-    if (target.role === 'owner') throw new Error('Cannot remove the workspace owner');
     // Whoever never chose a password is invited again, not simply in.
     set.status = status === 'active' && !target.passwordHash ? 'invited' : status;
   }
-  return write(userId, workspaceId, set);
+  return write(target, set);
 }
 
-async function write(userId: string, workspaceId: string, set: Partial<typeof users.$inferInsert>): Promise<UserRow> {
-  const [updated] = await db.update(users).set({ ...set, updatedAt: new Date() })
-    .where(and(eq(users.id, userId), eq(users.workspaceId, workspaceId))).returning();
-  forgetAccount(userId);
+/** A desk always keeps an owner, also when two owners demote each other in the same moment. */
+async function write(target: UserRow, set: Partial<typeof users.$inferInsert>): Promise<UserRow> {
+  const inDesk = eq(users.workspaceId, target.workspaceId);
+  const updated = await db.transaction(async (tx) => {
+    if (target.role === 'owner') {
+      const owners = await tx.select({ id: users.id }).from(users).where(and(inDesk, eq(users.role, 'owner'), eq(users.status, 'active'))).orderBy(asc(users.id)).for('update');
+      if (!owners.some((o) => o.id !== target.id)) throw new Error('A desk needs an owner: this is the only one');
+    }
+    return (await tx.update(users).set({ ...set, updatedAt: new Date() }).where(and(eq(users.id, target.id), inDesk)).returning())[0];
+  });
+  forgetAccount(target.id);
   return updated;
 }
 
@@ -122,9 +129,8 @@ export async function removeUser(userId: string, workspaceId: string, actor: { i
   if (userId === actor.id) throw new Error('Cannot remove yourself');
   const target = await getUser(userId, workspaceId);
   if (!target) throw new Error('User not found');
-  if (target.role === 'owner') throw new Error('Cannot remove the workspace owner');
   if (!mayManage(actor, target)) throw new Error('This teammate may do more than you');
-  return write(userId, workspaceId, { status: 'disabled', linkHash: null, linkUntil: null });
+  return write(target, { status: 'disabled', linkHash: null, linkUntil: null });
 }
 
 // ---- Self-service ----

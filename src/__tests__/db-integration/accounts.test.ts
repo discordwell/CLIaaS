@@ -4,7 +4,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { getDb, getPool } from '@/db';
 import { Visitor } from '@/__tests__/request-scope';
@@ -147,6 +147,30 @@ vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => {
     expect((await admin.call(user.PATCH, { method: 'PATCH', params: { id: owner.id }, body: { status: 'disabled' } })).status).toBe(400);
     expect((await admin.call(user.DELETE, { method: 'DELETE', params: { id: owner.id } })).status).toBe(400);
     expect((await admin.call(invite.POST, { body: { name: 'x', email: `boss@a.${at}`, role: 'owner' } })).status).toBe(400);
+  });
+
+  it('of an owner who forgot the password are opened by another owner, and the last owner stays', async () => {
+    const { owner, json } = await company('Pin Mill', `first@c.${at}`);
+    const first = (json.user as { id: string }).id;
+    const change = (who: Visitor, id: string, body: unknown) => who.call(user.PATCH, { method: 'PATCH', params: { id }, body });
+    const invited = await owner.call(invite.POST, { body: { name: 'Not yet', email: `later@c.${at}`, role: 'agent' } });
+    expect((await change(owner, (invited.json.user as { id: string }).id, { role: 'owner' })).status).toBe(400);
+    const admin = await member(owner, 'admin', `admin@c.${at}`);
+    expect((await change(admin.who, admin.id, { role: 'owner' })).status).toBe(400);
+    const second = await member(owner, 'agent', `second@c.${at}`);
+    expect((await change(admin.who, second.id, { role: 'owner' })).status).toBe(400);
+    expect((await change(owner, second.id, { role: 'owner' })).status).toBe(200);
+
+    const made = await second.who.call(userLink.POST, { params: { id: first } });
+    expect(made.status).toBe(200);
+    const back = new Visitor();
+    expect((await back.call(link.POST, { body: { link: made.json.link, password: 'a-new-word-7' } })).status).toBe(200);
+
+    // Both at once: one of them stays owner.
+    const both = await Promise.all([change(back, second.id, { role: 'admin' }), change(second.who, first, { role: 'admin' })]);
+    expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+    const owners = await db.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.workspaceId, json.workspaceId), eq(schema.users.role, 'owner')));
+    expect(owners).toHaveLength(1);
   });
 
   it('tell nobody their hashes', async () => {
