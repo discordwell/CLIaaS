@@ -45,7 +45,6 @@ function bounceOf(report: string, original: string, headers: Map<string, string>
 const isPicture = (a: Attachment): boolean => a.contentType.startsWith('image/');
 
 export function nameOfFile(name: string | undefined, type: string): string {
-  // eslint-disable-next-line no-control-regex
   const safe = (name ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069"<>|:*?\\/]+/g, '_').trim().slice(-150);
   return safe || `file.${/^[\w-]+\/(?:x-)?([\w-]{2,5})/.exec(type)?.[1] ?? 'bin'}`;
 }

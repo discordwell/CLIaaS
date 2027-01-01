@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import type { Actor, DeskEvent, DeskMessage, DeskThread, Proposal } from "@/lib/desk/types";
+import { Beside, Resend } from "@/components/mail/Parts";
 import { Body } from "./Body";
 import type { Outgoing } from "./desk-client";
 import type { InboxModel } from "./model";
@@ -14,7 +15,7 @@ const FOLDED = 7;
 
 type Entry =
   | { kind: "message"; at: string; id: string; message: DeskMessage; sent?: Proposal }
-  | { kind: "history"; at: string; id: string; actor: Actor; text: string; why?: string; bad?: boolean; draft?: Proposal };
+  | { kind: "history"; at: string; id: string; actor: Actor; text: string; why?: string; bad?: boolean; draft?: Proposal; /** Of an answer that did not arrive, as long as nobody sent it again. */ unsent?: string };
 
 /** Messages and what happened between them, in one order. Steps taken together are one line. */
 function entriesOf(thread: DeskThread, me: Actor): Entry[] {
@@ -45,6 +46,7 @@ function entriesOf(thread: DeskThread, me: Actor): Entry[] {
     entries.push({
       kind: "history", at: first.at, id: first.id, actor: first.actor, text: words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0],
       why: open ? undefined : said.find((e) => e.why)?.why, bad: first.type === "delivery_failed",
+      unsent: first.type === "delivery_failed" && events.findLast((e) => e.messageId === first.messageId && (e.type === "resent" || e.type === "delivery_failed"))?.id === first.id ? first.messageId : undefined,
       draft: first.type === "reject" ? proposals.find((p) => p.id === first.proposalId) : undefined,
     });
   }
@@ -76,7 +78,7 @@ export const Log = memo(function Log({ m, thread, now, unfolded, outgoing }: Log
         return (
           <div key={e.id}>
             {head}
-            {e.kind === "history" ? <History m={m} e={e} open={unfolded.has(e.id)} />
+            {e.kind === "history" ? <History m={m} ticket={thread.ticket.id} e={e} open={unfolded.has(e.id)} />
               : !all && e.message.kind !== "system" && !whole.has(e.id) && !unfolded.has(e.id) ? <Folded m={m} message={e.message} />
                 : <Message m={m} message={e.message} sent={e.sent} why={unfolded.has(`why-${e.id}`)} asked={messages[lastAsked]?.id === e.id} />}
           </div>
@@ -122,20 +124,22 @@ function Message({ m, message, sent, why, asked }: { m: InboxModel; message: Des
           {sent && (sent.reasons.length > 0 || sent.sources.length > 0) && <button className="more" aria-expanded={why} onClick={() => m.unfold(`why-${message.id}`)}>why</button>}
         </h3>
         <Body text={message.body} />
-        {message.attachments?.map((a, i) => <p key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer nofollow">{a.name}</a> : a.name}</p>)}
+        {message.attachments?.map((a, i) => <p key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer nofollow">{a.name}</a> : `${a.name}${message.mail ? " (too large to keep, it is in your mailbox)" : ""}`}</p>)}
+        {message.mail && <Beside mail={message.mail} />}
         {why && sent && <Reasons m={m} draft={sent} />}
       </div>
     </div>
   );
 }
 
-function History({ m, e, open }: { m: InboxModel; e: Extract<Entry, { kind: "history" }>; open: boolean }) {
+function History({ m, ticket, e, open }: { m: InboxModel; ticket: string; e: Extract<Entry, { kind: "history" }>; open: boolean }) {
   const { me } = m.desk;
   return (
     <div className={`e h${e.bad ? " bad" : ""}`}>
       <time dateTime={e.at}>{time(e.at)}</time>
       <div>
         <span className={e.actor.kind === "agent" ? "ag" : isMe(e.actor, me) ? "me" : ""}>{nameFor(e.actor, me)}</span> {e.text}{e.why ? `: ${e.why}` : ""}
+        {e.unsent && <> <Resend ticket={ticket} messageId={e.unsent} /></>}
         {e.draft && <> <button className="more" aria-expanded={open} onClick={() => m.unfold(e.id)}>{open ? "hide it" : "show it"}</button></>}
         {open && e.draft && <div className="was"><Body text={e.draft.body} /></div>}
       </div>

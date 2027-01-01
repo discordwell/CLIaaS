@@ -67,13 +67,13 @@ export function passwordOf(c: Connection): string {
   return password;
 }
 
-interface MailError extends Error { code?: string; responseCode?: number; response?: string; responseText?: string; authenticationFailed?: boolean; cert?: { subject?: { CN?: string }; subjectaltname?: string } }
+interface MailError extends Error { code?: string; responseCode?: number; response?: unknown; responseText?: unknown; authenticationFailed?: boolean; cert?: { subject?: { CN?: string }; subjectaltname?: string } }
 
 /** What a person can do something with. */
 export function inWords(err: unknown, at: Server, user: string): Omit<Problem, 'at'> {
   const e = (err instanceof Error ? err : new Error(String(err))) as MailError;
   const { host, port } = at;
-  const said = (e.responseText ?? e.response ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const said = ([e.responseText, e.response].find((r) => typeof r === 'string') as string | undefined ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const code = e.code ?? '';
   const text = `${code} ${e.message}`;
   if (e instanceof CannotReach) return { text: e.message, ...(e.message.startsWith('The password') ? { password: true } : {}) };
@@ -90,7 +90,7 @@ export function inWords(err: unknown, at: Server, user: string): Omit<Problem, '
   if (/STARTTLS|ETLS/i.test(text)) return { text: `${host} offers no encryption on port ${port}. Try ${port === 143 ? 993 : 465}.` };
   if (/wrong version number|ssl3_get_record|packet length too long|EPROTO/i.test(text)) return { text: `${host} does not speak TLS on port ${port}. Try ${at.secure && port !== 993 && port !== 465 ? 'without “TLS from the start”' : port === 993 ? 143 : 587}.` };
   if (/timeout|ETIMEDOUT|ESOCKETTIMEDOUT|UPGRADE_TIMEOUT|did not/i.test(text)) return { text: `${host} did not answer on port ${port} in time.` };
-  if (/ECONNRESET|EPIPE|closed|NoConnection|not available|ESOCKET|ECONNECTION/i.test(text)) return { text: `${host} closed the line.${said ? ` It says: “${said}”` : ''}` };
+  if (/ECONNRESET|EPIPE|clos(?:e|ed)\b|NoConnection|not available|ESOCKET|ECONNECTION/i.test(text)) return { text: `${host} closed the line.${said ? ` It says: “${said}”` : ''}` };
   return { text: `${host} says: “${said || e.message.slice(0, 200)}”` };
 }
 

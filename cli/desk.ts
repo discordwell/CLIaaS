@@ -187,6 +187,7 @@ export function eventText(e: DeskEvent): string | null {
     case 'release': return 'gave it back';
     case 'handoff': return `handed it over to a person${why}`;
     case 'delivery_failed': return `could not deliver${why}`;
+    case 'resent': return 'sent it again';
     default: return null;
   }
 }

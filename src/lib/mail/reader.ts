@@ -17,8 +17,8 @@ import { take, type Taken } from './take';
 import type { Mail, MailRecord, Mailbox, Reading } from './types';
 
 const ME = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
-const HOLD_MS = 90_000;
-const BEAT_MS = 25_000;
+const HOLD_MS = 45_000;
+const BEAT_MS = 15_000;
 /** News are announced by the server. This is for servers that forget to, and for the folder of sent mails. */
 const LOOK_AGAIN_MS = 60_000;
 const SCAN_MS = 10_000;
@@ -41,6 +41,7 @@ export class Reader {
   private news = false;
   private client: ImapFlow | undefined;
   private failures = 0;
+  private fine = false;
   private reading!: Reading;
 
   constructor(private readonly mail: MailStore, private readonly desk: Desk, readonly connection: string) {
@@ -80,6 +81,12 @@ export class Reader {
           await this.session(box, box.connection);
         } catch (err) {
           if (this.stopped) return;
+          // Servers close a line now and then. That is a problem only when there is no new one.
+          if (this.fine) {
+            this.fine = false;
+            await this.sleep(1_000);
+            continue;
+          }
           const problem = inWords(err, box.connection.imap, box.connection.user);
           const before = this.reading?.problem;
           this.reading = { ...(this.reading ?? box.reading!), problem: { ...problem, at: before?.text === problem.text ? before.at : new Date().toISOString() } };
@@ -117,6 +124,7 @@ export class Reader {
         this.reading = { ...fine, checkedAt: new Date().toISOString() };
         await this.save();
         this.failures = 0;
+        this.fine = true;
         // The server tells only about the folder that is open.
         (await client.getMailboxLock('INBOX', { readOnly: true })).release();
         await this.sleep(LOOK_AGAIN_MS);
@@ -238,7 +246,8 @@ export class Reader {
             continue;
           }
           try {
-            const before = m.at.toISOString() < this.reading.since;
+            // Mail servers count in whole seconds.
+            const before = m.at.getTime() + 1_000 <= Date.parse(this.reading.since);
             const taken = await take(m, { desk: this.desk, mail: this.mail, own, sent: folder !== 'INBOX', old: before });
             if (before && taken.did === 'ticket') old++;
             if (folder === 'INBOX' && taken.did !== 'known' && !(lastMailAt && lastMailAt > m.at.toISOString())) lastMailAt = m.at.toISOString();

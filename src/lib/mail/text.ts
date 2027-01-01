@@ -27,11 +27,10 @@ function introStart(lines: string[], quote: number): number {
   let end = quote - 1;
   while (end >= 0 && !lines[end].trim()) end--;
   if (end < 0) return quote;
-  for (let from = end; from >= Math.max(0, end - 2) && lines[from].trim(); from--) {
-    const said = lines.slice(from, end + 1).join(' ');
-    if (INTRO.test(said) && (BEGINS_INTRO.test(said) || said.includes('@'))) return from;
-  }
-  return INTRO.test(lines[end]) && lines[end].length < 200 ? end : quote;
+  const joined = (from: number): string => lines.slice(from, end + 1).join(' ');
+  for (let from = end; from >= Math.max(0, end - 2) && lines[from].trim(); from--) if (BEGINS_INTRO.test(lines[from]) && INTRO.test(joined(from))) return from;
+  if (!INTRO.test(lines[end]) || lines[end].length > 200) return quote;
+  return end > 0 && /<[^<>\s]+@[^<>\s]+>/.test(lines[end - 1]) ? end - 1 : end;
 }
 
 export function split(text: string): { text: string; rest: string } {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import Page from "@/components/Page";
 import { span } from "@/lib/ago";
 import { mailStatus } from "@/lib/email/status";
+import { openMail } from "@/lib/mail/store";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
 import { listWebhooks } from "@/lib/webhooks";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
@@ -22,6 +23,8 @@ export default async function SettingsPage() {
   const hooks = admin ? listWebhooks(user.workspaceId).filter((w) => w.enabled).length : 0;
   const helpdesks = admin ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
   const mail = mailStatus();
+  const mailbox = admin ? (await (await openMail(accounts ? user.workspaceId : undefined)).box()) : null;
+  const mailNow = mailbox?.connection ? (mailbox.reading?.problem ? `${mailbox.connection.address}: does not answer` : mailbox.connection.address) : mail.out ? `goes out by ${mail.out}` : "not connected";
 
   const groups: Array<[string, Array<Line | false>]> = [
     ["You", [accounts && { href: "/settings/profile", name: "Name and password", about: "How you are called and how you sign in", now: desk.me.name }]],
@@ -33,7 +36,7 @@ export default async function SettingsPage() {
     ]],
     ["In and out", [
       { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
-      admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
+      admin && { href: "/settings/email", name: "E-mail", about: "Connect your mailbox: mails become tickets, answers go out", now: mailNow },
       admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
       admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
       accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },
