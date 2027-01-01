@@ -22,7 +22,7 @@ export interface MailView {
 const SHOWN = 30;
 
 export async function viewOf(mail: MailStore): Promise<MailView> {
-  const [{ connection: c, reading: r, settings, key }, left] = await Promise.all([mail.box(), mail.leftOut(SHOWN)]);
+  const [{ connection: c, reading: r, settings }, key, left] = await Promise.all([mail.box(), mail.key(), mail.leftOut(SHOWN)]);
   const { out, from } = mailStatus();
   return {
     connected: c && {

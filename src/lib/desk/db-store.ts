@@ -327,7 +327,7 @@ export class DbStore implements DeskStore {
       authorName: from.kind !== 'system' && !authorId ? from.name : null,
       mail: message.mail ?? null,
       approvedBy: message.approvedBy ?? null,
-      visibility: message.kind === 'note' ? 'internal' : 'public',
+      visibility: message.kind === 'reply' ? 'public' : 'internal',
     });
     if (message.attachments?.length) {
       await tx.insert(schema.attachments).values(message.attachments.map((a, i) => ({

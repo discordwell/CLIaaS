@@ -65,7 +65,7 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
   const before = await mail.get(id);
   if (before && !(t.force && before.leftOut)) return { did: 'known' };
   // What we sent ourselves lies in the folder of sent mails, or comes back through a list. Some servers give it a new Message-ID.
-  const mark = m.headers.get('x-cliaas-message');
+  const mark = t.sent || m.from.address === own ? m.headers.get('x-cliaas-message') : undefined;
   const mine = (await mail.find([m.messageId, ...(mark ? [mark] : [])])).find((r) => r.direction === 'out');
   if (mine) {
     if (mine.messageId !== m.messageId) await mail.add({ ...mine, id, messageId: m.messageId });
@@ -118,7 +118,9 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
   if (ticket) {
     const customer = ticket.requester.email?.toLowerCase();
     if (m.from.address !== customer) {
-      const mate = await mail.teammate(m.from.address) ?? (own && sameFirm(m.from.address, own) ? { kind: 'person' as const, name: nameOf(m.from) } : null);
+      // Whoever only writes our address above their mail is none of us: the mail server has checked it.
+      const proven = !/\b(?:dmarc|spf)=fail\b/i.test(m.headers.get('authentication-results') ?? '');
+      const mate = !proven ? null : await mail.teammate(m.from.address) ?? (own && sameFirm(m.from.address, own) ? { kind: 'person' as const, name: nameOf(m.from) } : null);
       if (mate) {
         const toCustomer = others.some((a) => a.address === customer);
         return stored(await desk.answered(ticket.id, body, { ...brought, from: mate }, toCustomer), toCustomer ? 'reply' : 'note');

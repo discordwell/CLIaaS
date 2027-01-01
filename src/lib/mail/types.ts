@@ -61,8 +61,6 @@ export interface Mailbox {
   /** Null: nothing is connected, only the address for providers works. */
   connection: (Connection & { id: string }) | null;
   reading: Reading | null;
-  /** Part of the address to which a provider passes mails on. */
-  key: string;
 }
 
 /** Why a mail did not become a ticket. */

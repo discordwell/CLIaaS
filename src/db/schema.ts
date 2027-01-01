@@ -473,13 +473,13 @@ const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 /** Bytes of the attachments that are kept here, under the id of the attachment. */
 export const fileContents = pgTable('file_contents', {
   id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
   bytes: bytea('bytes').notNull(),
 });
 
 /** One mailbox per desk: see lib/mail/types. */
 export const mailboxes = pgTable('mailboxes', {
-  workspaceId: uuid('workspace_id').primaryKey().references(() => workspaces.id),
+  workspaceId: uuid('workspace_id').primaryKey().references(() => workspaces.id, { onDelete: 'cascade' }),
   key: text('key').notNull().unique(),
   settings: jsonb('settings').notNull(),
   connection: jsonb('connection'),
@@ -494,7 +494,7 @@ export const mails = pgTable(
   'mails',
   {
     id: uuid('id').notNull(),
-    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
     messageId: text('message_id').notNull(),
     ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
     leftOut: text('left_out'),

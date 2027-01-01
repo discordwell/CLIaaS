@@ -29,21 +29,24 @@ export class DbMail implements MailStore {
   }
 
   async box(): Promise<Mailbox> {
-    for (;;) {
-      const [row] = await this.db.select().from(b).where(eq(b.workspaceId, this.workspaceId));
-      if (row) return { key: row.key, settings: row.settings as MailSettings, connection: row.connection as Mailbox['connection'], reading: row.reading as Reading | null };
-      const settings = newSettings((await this.firm()).name);
-      await this.db.insert(b).values({ workspaceId: this.workspaceId, key: newKey(), settings }).onConflictDoNothing();
-    }
+    const [row] = await this.db.select().from(b).where(eq(b.workspaceId, this.workspaceId));
+    if (!row) return { settings: newSettings((await this.firm()).name), connection: null, reading: null };
+    return { settings: row.settings as MailSettings, connection: row.connection as Mailbox['connection'], reading: row.reading as Reading | null };
+  }
+
+  async key(): Promise<string> {
+    const { settings } = await this.box();
+    await this.db.insert(b).values({ workspaceId: this.workspaceId, key: newKey(), settings }).onConflictDoNothing();
+    return (await this.db.select({ key: b.key }).from(b).where(eq(b.workspaceId, this.workspaceId)))[0].key;
   }
 
   async saveSettings(settings: MailSettings): Promise<void> {
-    await this.box();
+    await this.key();
     await this.db.update(b).set({ settings }).where(eq(b.workspaceId, this.workspaceId));
   }
 
   async connect(connection: Mailbox['connection'], reading: Reading | null): Promise<void> {
-    await this.box();
+    await this.key();
     await this.db.update(b).set({ connection, reading, reader: null, readerUntil: null }).where(eq(b.workspaceId, this.workspaceId));
   }
 

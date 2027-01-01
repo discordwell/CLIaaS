@@ -7,6 +7,8 @@ export interface MailStore {
   /** Tells desks apart, also in ids made from mails. */
   readonly desk: string;
   box(): Promise<Mailbox>;
+  /** Part of the address to which a provider passes mails on. Made when it is asked for first. */
+  key(): Promise<string>;
   saveSettings(settings: MailSettings): Promise<void>;
   /** Null disconnects. What is known about earlier mails stays: their threads go on. */
   connect(connection: Mailbox['connection'], reading: Reading | null): Promise<void>;
@@ -71,7 +73,7 @@ export async function deskOfKey(key: string): Promise<{ workspaceId?: string } |
     return workspaceId ? { workspaceId } : null;
   }
   const { timingSafeEqual } = await import('crypto');
-  const [mine, theirs] = [Buffer.from((await (await openMail()).box()).key), Buffer.from(key)];
+  const [mine, theirs] = [Buffer.from(await (await openMail()).key()), Buffer.from(key)];
   return mine.length === theirs.length && timingSafeEqual(mine, theirs) ? {} : null;
 }
 

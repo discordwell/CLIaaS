@@ -7,7 +7,7 @@ import type { NewFile } from '../desk/types';
 
 type Fields = Record<string, unknown>;
 
-const addressesOf = (text: unknown): Address[] => String(text ?? '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).flatMap((part) => {
+const addressesOf = (text: unknown): Address[] => String(text ?? '').slice(0, 20_000).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).flatMap((part) => {
   const [, name = '', address = part] = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(part) ?? [];
   return address.includes('@') ? [{ address: address.trim().toLowerCase(), ...(name.trim() ? { name: name.trim() } : {}) }] : [];
 });

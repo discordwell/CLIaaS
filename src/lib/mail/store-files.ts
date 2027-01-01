@@ -9,6 +9,7 @@ import { newKey, newSettings, type MailStore } from './store';
 import type { Mailbox, MailRecord, MailSettings, Reading } from './types';
 
 interface Kept extends Mailbox {
+  key: string;
   reader?: { by: string; pid: number; until: number };
 }
 
@@ -46,7 +47,11 @@ class FileMail implements MailStore {
   }
 
   async box(): Promise<Mailbox> {
-    return this.load() ?? this.change((kept) => ({ kept, result: kept }));
+    return this.load() ?? { settings: newSettings(''), connection: null, reading: null };
+  }
+
+  async key(): Promise<string> {
+    return this.load()?.key ?? this.change((kept) => ({ kept, result: kept.key }));
   }
 
   async saveSettings(settings: MailSettings): Promise<void> {

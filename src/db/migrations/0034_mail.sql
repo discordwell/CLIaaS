@@ -4,12 +4,12 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS mail JSONB;
 
 CREATE TABLE IF NOT EXISTS file_contents (
   id UUID PRIMARY KEY,
-  workspace_id UUID NOT NULL REFERENCES workspaces(id),
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   bytes BYTEA NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS mailboxes (
-  workspace_id UUID PRIMARY KEY REFERENCES workspaces(id),
+  workspace_id UUID PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
   key TEXT NOT NULL UNIQUE,
   settings JSONB NOT NULL,
   connection JSONB,
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS mailboxes (
 
 CREATE TABLE IF NOT EXISTS mails (
   id UUID NOT NULL,
-  workspace_id UUID NOT NULL REFERENCES workspaces(id),
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   message_id TEXT NOT NULL,
   ticket_id UUID REFERENCES tickets(id) ON DELETE SET NULL,
   left_out TEXT,

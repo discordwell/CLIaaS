@@ -20,7 +20,7 @@ import { openMail } from '@/lib/mail/store';
   const firm = async (name: string) => {
     const account = await signUp({ email: `owner@${name}-${run}.example`, name, passwordHash: 'x', workspaceName: `${name} ${run}` });
     made.push(account);
-    return { desk: await openWorkspace(account.workspaceId), key: (await (await openMail(account.workspaceId)).box()).key };
+    return { desk: await openWorkspace(account.workspaceId), key: await (await openMail(account.workspaceId)).key() };
   };
   const post = (key: string, lines: string[], text = 'Hello') => POST(
     new Request(`http://desk.local/api/email/inbound/${key}`, { method: 'POST', headers: { 'content-type': 'message/rfc822' }, body: [...lines, '', text].join('\r\n') }) as never,
@@ -32,7 +32,7 @@ import { openMail } from '@/lib/mail/store';
 
   afterAll(async () => {
     const spaces = made.map((m) => m.workspaceId);
-    for (const table of [schema.mails, schema.mailboxes, schema.fileContents, schema.attachments, schema.messages, schema.conversations, schema.deskEvents, schema.tickets, schema.customers, schema.organizations, schema.users]) {
+    for (const table of [schema.attachments, schema.messages, schema.conversations, schema.deskEvents, schema.tickets, schema.customers, schema.organizations, schema.users]) {
       await db.delete(table).where(inArray(table.workspaceId, spaces));
     }
     await db.delete(schema.workspaces).where(inArray(schema.workspaces.id, spaces));

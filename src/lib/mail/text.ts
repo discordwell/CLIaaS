@@ -5,8 +5,8 @@ import { clean, htmlToText } from '../import/text';
 const QUOTED = /^\s*>/;
 /** "-----Original Message-----" in the languages of Outlook and others. */
 const DIVIDER = /^\s*[-_=*]{2,}\s*(?:original message|original appointment|forwarded message|ursprüngliche nachricht|originalnachricht|weitergeleitete nachricht|message d['’]origine|message transféré|mensaje original|mensaje reenviado|messaggio originale|messaggio inoltrato|oorspronkelijk bericht|doorgestuurd bericht|ursprungligt meddelande|opprinnelig melding|oprindelig meddelelse|wiadomość oryginalna|původní zpráva|元のメッセージ|原始邮件|転送メッセージ)\s*[-_=*]{2,}\s*$/i;
-const FROM = /^\s*\*?(?:from|von|de|da|van|från|fra|od|lähettäjä|差出人|发件人|寄件者|送信者)\s*\*?\s*[:：]/i;
-const SUBJECT = /^\s*\*?(?:subject|betreff|objet|asunto|oggetto|onderwerp|ämne|emne|temat|předmět|aihe|assunto|件名|主题|主旨)\s*\*?\s*[:：]/i;
+const FROM = /^[\s*]{0,9}(?:from|von|de|da|van|från|fra|od|lähettäjä|差出人|发件人|寄件者|送信者)[\s*]{0,5}[:：]/i;
+const SUBJECT = /^[\s*]{0,9}(?:subject|betreff|objet|asunto|oggetto|onderwerp|ämne|emne|temat|předmět|aihe|assunto|件名|主题|主旨)[\s*]{0,5}[:：]/i;
 /** The line a program writes above a quote: it ends with a colon and names a day or an address. */
 const INTRO = /(?:\d|@)[^\n]*[:：]\s*$/;
 const BEGINS_INTRO = /^\s*(?:on|am|le|el|il|op|den|em|dne|dnia|w dniu|\d{4}[年/.-])\b/i;
@@ -14,7 +14,7 @@ const PHONE = /^\s*(?:(?:sent|gesendet|envoyé|enviado|inviato|verzonden|skickat
 /** A signature is short. Longer, and the two dashes were only a line. */
 const SIGNATURE_LINES = 18;
 
-const trimmed = (lines: string[]): string => lines.join('\n').replace(/^(?:[ \t]*\n)+|\s+$/g, '');
+const trimmed = (lines: string[]): string => lines.join('\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
 
 /** Where the earlier mail begins when it carries no ">": everything from there on is old. */
 function dividerAt(lines: string[]): number {
@@ -26,11 +26,11 @@ function dividerAt(lines: string[]): number {
 function introStart(lines: string[], quote: number): number {
   let end = quote - 1;
   while (end >= 0 && !lines[end].trim()) end--;
-  if (end < 0) return quote;
+  if (end < 0 || lines[end].length > 200) return quote;
   const joined = (from: number): string => lines.slice(from, end + 1).join(' ');
-  for (let from = end; from >= Math.max(0, end - 2) && lines[from].trim(); from--) if (BEGINS_INTRO.test(lines[from]) && INTRO.test(joined(from))) return from;
-  if (!INTRO.test(lines[end]) || lines[end].length > 200) return quote;
-  return end > 0 && /<[^<>\s]+@[^<>\s]+>/.test(lines[end - 1]) ? end - 1 : end;
+  for (let from = end; from >= Math.max(0, end - 2) && lines[from].trim() && lines[from].length < 200; from--) if (BEGINS_INTRO.test(lines[from]) && INTRO.test(joined(from))) return from;
+  if (!INTRO.test(lines[end])) return quote;
+  return end > 0 && /<[^<>\s]{1,200}@[^<>\s]{1,200}>/.test(lines[end - 1]) ? end - 1 : end;
 }
 
 export function split(text: string): { text: string; rest: string } {

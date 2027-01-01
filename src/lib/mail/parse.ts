@@ -58,8 +58,8 @@ export async function parseMail(source: Buffer | string, more: { at?: Date; whol
   const html = typeof mail.html === 'string' ? mail.html : undefined;
   const body = bodyOf(mail.text, html);
   const cut = body.text.length > MAX_TEXT;
-  const part = (type: RegExp): string => mail.attachments.find((a) => type.test(a.contentType))?.content.toString('utf-8') ?? '';
-  const bounce = bounceOf(part(/^message\/(?:global-)?delivery-status$/), part(/^(?:message\/rfc822|message\/global|text\/rfc822-headers|message\/rfc822-headers)$/), headers, mail.text ?? body.text);
+  const part = (type: RegExp): string => mail.attachments.find((a) => type.test(a.contentType))?.content.toString('utf-8', 0, 20_000) ?? '';
+  const bounce = bounceOf(part(/^message\/(?:global-)?delivery-status$/), part(/^(?:message\/rfc822|message\/global|text\/rfc822-headers|message\/rfc822-headers)$/), headers, (mail.text ?? body.text).slice(0, 10_000));
 
   const files = mail.attachments
     .filter((a) => !SEALS.has(a.contentType) && !(a.related && isPicture(a) && a.size < SMALL_PICTURE))
