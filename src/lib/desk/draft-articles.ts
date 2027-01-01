@@ -132,9 +132,10 @@ const plainItem = (p: Passage): string => (p.kind === 'steps' ? p.text.replace(/
 
 /** The sentence that shares the most with the question, literally as it stands in the article. */
 function quoteFor(told: Passage[], ask: Ask, language: string): string {
-  const wanted = new Set(mentionsIn(ask.text, language).flatMap((m) => [...m.things, m.root]));
+  const keys = (text: string, lang: string) => mentionsIn(text, lang).flatMap((m) => (m.things.length ? m.things : [m.root]));
+  const wanted = new Set(keys(ask.text, language));
   const ranked = told.flatMap((p) => sentencesOf(p.text))
-    .map((s) => ({ s, n: new Set(mentionsIn(s, 'en').flatMap((m) => [...m.things, m.root]).filter((k) => k && wanted.has(k))).size }))
+    .map((s) => ({ s, n: new Set(keys(s, languageOf(s)).filter((k) => wanted.has(k))).size }))
     .sort((a, b) => b.n - a.n);
   return ranked[0]?.s ?? plain(told[0].text);
 }

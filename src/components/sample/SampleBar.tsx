@@ -100,6 +100,7 @@ export default function SampleBar({ openTicket, version, sending, showDrafts }: 
     if (showDrafts) showDrafts();
     else router.push("/tickets?view=approval");
   };
+  const atEnd = !!visit && work.state === "idle" && !ownNews(visit, openTicket?.number) && nextStep(visit) === "own";
   const own = !!visit?.own.length && (visit.own.includes(openTicket?.number ?? "") || (!!visit.wrote && visit.wrote.state !== "answered"));
 
   return (
@@ -116,17 +117,24 @@ export default function SampleBar({ openTicket, version, sending, showDrafts }: 
           <Post to="/try/open" name="again" value="1" className={link}>Start again</Post>
           {visit?.home === "account"
             ? <Post to="/try/leave" className={link}><span className="hidden sm:inline">Back to my tickets</span><span className="sm:hidden">My tickets</span></Post>
-            : !(visit && work.state === "idle" && nextStep(visit) === "own") && <Link href="/try/own" className={link}><span className="hidden sm:inline">Your own desk</span><span className="sm:hidden">Own desk</span></Link>}
+            : <Link href="/try/own" className={atEnd ? `${main} max-sm:px-1.5!` : link}><span className="hidden sm:inline">Your own desk</span><span className="sm:hidden">Own desk</span></Link>}
         </div>
       </div>
       {own && !visit.answers.model && (
         <p className={`pb-1 text-xs leading-5 text-zinc-600 ${visit.own.includes(openTicket?.number ?? "") ? "" : "hidden sm:block"}`}>
-          {visit.answers.spent ? "The model has answered enough for today." : "No model is connected here."} A simple agent looks your question up in the articles.
+          {visit.answers.spent ? "The model has answered enough for today." : "No model is connected."} A simple agent looks it up in the articles.
           {" "}With <Guide className="underline decoration-zinc-400 underline-offset-2 hover:decoration-zinc-950">Claude Code</Guide> or an API key it would be Claude.
         </p>
       )}
     </div>
   );
+}
+
+/** A ticket of their own is what the visitor waits for, whatever step it is. */
+function ownNews({ wrote, passed }: Seen, open: string | undefined): "draft" | "handoff" | "answered" | null {
+  if (!wrote || wrote.state === "open") return null;
+  if (wrote.state === "answered") return passed.includes(`read:${wrote.number}`) ? null : "answered";
+  return open === wrote.number ? null : wrote.state;
 }
 
 function nextStep({ answered, first, left, wrote, passed }: Seen): Step {
@@ -137,7 +145,7 @@ function nextStep({ answered, first, left, wrote, passed }: Seen): Step {
 function Next({ visit, open, sending, work, skip, letWork }: {
   visit: Seen; open?: string; sending?: boolean; work: Work; skip: (step: Step) => void; letWork: (left: number) => void;
 }) {
-  const { answered, wrote, first, left, reading, passed } = visit;
+  const { answered, wrote, first, left, reading } = visit;
   const say = (text: string) => <span className="min-w-0 truncate">{text}</span>;
 
   if (work.state !== "idle") {
@@ -162,18 +170,15 @@ function Next({ visit, open, sending, work, skip, letWork }: {
     );
   }
 
-  // A ticket of their own is what the visitor waits for, whatever step it is.
-  if (wrote && (wrote.state === "draft" || wrote.state === "handoff") && open !== wrote.number) {
+  const news = ownNews(visit, open);
+  if (wrote && news === "answered") return <>{say("Your ticket is answered.")}<Link href={`/try/customer/${wrote.number}#answer`} className={main}>See what you got</Link></>;
+  if (wrote && news) {
     return (
       <>
-        {say(wrote.state === "draft" ? "Your ticket has a draft." : "Your ticket was handed over to you.")}
+        {say(news === "draft" ? "Your ticket has a draft." : "Your ticket was handed over to you.")}
         <Link href={`/tickets/${wrote.number}`} className={main}>Open #{wrote.number}</Link>
       </>
     );
-  }
-
-  if (wrote?.state === "answered" && !passed.includes(`read:${wrote.number}`)) {
-    return <>{say("Your ticket is answered.")}<Link href={`/try/customer/${wrote.number}#answer`} className={main}>See what you got</Link></>;
   }
   if (sending && !answered) return say("It goes out in a moment.");
 
@@ -204,7 +209,6 @@ function Next({ visit, open, sending, work, skip, letWork }: {
     case "own":
       return (
         <>
-          <Link href="/try/own" className={main}>Your own desk</Link>
           <Guide className={link}>Claude Code</Guide>
           <Link href="/try/write" className={link}>Write another</Link>
         </>
