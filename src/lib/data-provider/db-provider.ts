@@ -398,15 +398,17 @@ export class DbProvider implements DataProvider {
       .select({
         ticketId: schema.csatRatings.ticketId,
         rating: schema.csatRatings.rating,
+        comment: schema.csatRatings.comment,
         createdAt: schema.csatRatings.createdAt,
       })
       .from(schema.csatRatings)
       .innerJoin(schema.tickets, eq(schema.tickets.id, schema.csatRatings.ticketId))
       .where(eq(schema.tickets.workspaceId, workspaceId));
 
-    return rows.map((r: { ticketId: string; rating: number; createdAt: Date }) => ({
+    return rows.map((r: { ticketId: string; rating: number; comment: string | null; createdAt: Date }) => ({
       ticketId: r.ticketId,
       rating: r.rating,
+      comment: r.comment,
       createdAt: r.createdAt.toISOString(),
     }));
   }

@@ -139,6 +139,8 @@ export interface Brought {
   at: Date;
   /** Somebody else than the customer of the ticket. */
   from?: Actor;
+  /** What the customer calls themselves: takes the place of an address, never of a name. */
+  name?: string;
   mail?: DeskMessage['mail'];
   files?: NewFile[];
 }
@@ -153,6 +155,8 @@ export type EventType =
   /** `to` names the ticket whose messages came here. */
   | 'merge'
   | 'delivery_failed' | 'resent' | 'undo'
+  /** The customer said how we did: `to` is 1 to 5, `why` their words. */
+  | 'rated'
   /** An import did something about it; `why` says what. */
   | 'imported';
 
@@ -196,6 +200,8 @@ export interface DeskRow {
   /** Last message that the customer can see. */
   lastAt: string;
   lastFrom: 'customer' | 'us' | null;
+  /** We spoke last, and the answer only lies here: nothing was connected that could carry it. */
+  unsent?: true;
   /** The customer's first message after our last one: writing again does not make somebody wait less. Null when we spoke last. */
   waitingSince: string | null;
   snippet: string;
@@ -235,6 +241,8 @@ export interface Change {
     claim?: Claim | null;
     handoff?: Handoff | null;
     outgoing?: Outgoing | null;
+    /** For this customer, on all their tickets. */
+    customerName?: string;
   };
   /** What became of a message stored before. */
   delivered?: { messageId: string; delivery: Delivery };

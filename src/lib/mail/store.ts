@@ -10,7 +10,7 @@ export interface MailStore {
   /** Part of the address to which a provider passes mails on. Made when it is asked for first. */
   key(): Promise<string>;
   saveSettings(settings: MailSettings): Promise<void>;
-  /** Null disconnects. What is known about earlier mails stays: their threads go on. */
+  /** Without a connection it is disconnected. What is known about earlier mails stays: their threads go on. */
   connect(connection: Mailbox['connection'], reading: Reading | null): Promise<void>;
   /** Writes how far it was read, as long as this process is the one that reads this connection. */
   saveReading(reading: Reading, by: string, connection: string): Promise<boolean>;

@@ -11,7 +11,7 @@ import { bare } from './text';
 import type { Address, Mail, Mailbox, MailRecord } from './types';
 
 /** Names reserved for examples and tests (RFC 2606). Mail to them would only bounce. */
-const NOWHERE = /@(?:[^@]*\.)?(?:example|test|invalid|localhost|example\.(?:com|net|org))$/i;
+export const NOWHERE = /@(?:[^@]*\.)?(?:example|test|invalid|localhost|example\.(?:com|net|org))$/i;
 /** Programs that answer programs could go on for ever. So many mails nobody approved go out in an hour. */
 const AUTOMATIC = { to: 5, all: 60 };
 const HOUR_MS = 3_600_000;

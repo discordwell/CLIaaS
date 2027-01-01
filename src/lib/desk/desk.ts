@@ -237,7 +237,7 @@ export class Desk {
     return 'thread' in done ? done.thread.ticket : null;
   }
 
-  /** Once more, the same message. */
+  /** Once more, the same message; or for the first time, when nothing was connected as it was written. */
   async resend(ref: string, messageId: string, actor: Actor = this.me): Promise<Delivery | null> {
     const thread = await this.store.thread(ref);
     const message = thread?.messages.find((m) => m.id === messageId && m.kind === 'reply' && m.from.kind !== 'customer');
@@ -249,9 +249,10 @@ export class Desk {
       await this.undelivered(thread.ticket.id, delivery.error ?? 'It did not go out.', { messageId, delivery, back: true });
       return delivery;
     }
+    const first = message.delivery?.via === 'here' ? { from: 'here' } : {};
     await this.store.transact(ref, ({ ticket: { id: ticketId, handoff } }) => {
       const at = new Date().toISOString();
-      return { id: newId(), ticketId, at, events: [{ id: newId(), ticketId, at, actor, type: 'resent', messageId, to: delivery.to }], delivered: { messageId, delivery }, ...(handoff?.actor.kind === 'system' ? { patch: { handoff: null } } : {}) };
+      return { id: newId(), ticketId, at, events: [{ id: newId(), ticketId, at, actor, type: 'resent', messageId, ...first, to: delivery.to }], delivered: { messageId, delivery }, ...(handoff?.actor.kind === 'system' ? { patch: { handoff: null } } : {}) };
     });
     return delivery;
   }
@@ -282,6 +283,15 @@ export class Desk {
     if (!('thread' in done)) return done.ok ? this.store.thread(ref) : null;
     await this.tell('message.created', done.thread.ticket, { messageId: brought.id, body, isNote: !toCustomer, visibility: toCustomer ? 'public' : 'internal', authorType: 'user' });
     return done.thread;
+  }
+
+  /** The customer says how we did. */
+  async rated(ref: string, rating: number, comment?: string): Promise<void> {
+    await this.store.transact(ref, ({ ticket: { id: ticketId, requester } }) => {
+      const at = new Date().toISOString();
+      const actor: Actor = { kind: 'customer', name: requester.name, ...(requester.id ? { id: requester.id } : {}) };
+      return { id: newId(), ticketId, at, events: [{ id: newId(), ticketId, at, actor, type: 'rated', to: String(rating), ...(comment ? { why: comment } : {}) }] };
+    });
   }
 
   /** One line in the conversation that nobody said. */

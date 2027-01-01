@@ -1,5 +1,6 @@
 /** The words the inbox uses, in one place: the same word for the same thing. */
 
+import { ratingWord } from '@/lib/portal/rating-words';
 import type { Actor, Delivery, DeskEvent, DeskThread, Edits, Priority, Status } from '@/lib/desk/types';
 
 export const STATUS_WORD: Record<Status, string> = {
@@ -80,10 +81,11 @@ export function did(e: DeskEvent, me: Actor): string | null {
     case 'handoff': return 'handed it over';
     case 'undo': return 'took the handover back';
     case 'delivery_failed': return 'could not deliver';
-    case 'resent': return 'sent it again';
+    case 'resent': return e.from === 'here' ? 'sent it by mail' : 'sent it again';
     case 'imported': return 'brought it in closed';
     case 'held_back': return 'kept the answer back';
     case 'merge': return `brought in ${e.to}`;
+    case 'rated': return `found our answer “${ratingWord(e.to)}”`;
     default: return null;
   }
 }

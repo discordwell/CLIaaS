@@ -3,6 +3,7 @@
 import { and, asc, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AppDb } from '@/db';
 import * as schema from '@/db/schema';
+import { calledNow, isNoName } from './customers';
 import { DEFAULT_POLICY } from './file-store';
 import { snippetOf } from './fold';
 import { FILES, isNews, liveClaim, newId, planReceived, unpack } from './plan';
@@ -27,7 +28,7 @@ interface RowRecord extends Record<string, unknown> {
   user_id: string | null; user_name: string | null; user_email: string | null;
   customer_id: string | null; customer_name: string | null; customer_email: string | null; phone: string | null; company: string | null; plan: string | null;
   tags: string[] | null; channel: string | null; messages: number;
-  last_body: string | null; last_at: string | null; last_author: string | null; waiting_since: string | null;
+  last_body: string | null; last_at: string | null; last_author: string | null; last_via: Delivery['via'] | null; waiting_since: string | null;
   proposal_id: string | null; confidence: number | null; proposal_detail: ProposalDetail | null;
 }
 
@@ -73,6 +74,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
     ...(r.imported_at ? { importedAt: iso(r.imported_at) } : {}),
     lastAt: r.last_at ? iso(r.last_at) : createdAt,
     lastFrom: r.last_author ? (r.last_author === 'customer' ? 'customer' : 'us') : null,
+    ...(r.last_via === 'here' && r.last_author !== 'customer' ? { unsent: true as const } : {}),
     waitingSince: r.waiting_since ? iso(r.waiting_since) : null,
     snippet: snippetOf(r.last_body ?? ''),
     messages: Number(r.messages),
@@ -133,7 +135,7 @@ export class DbStore implements DeskStore {
         u.id as user_id, u.name as user_name, u.email as user_email,
         c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.phone, c.plan, o.name as company,
         tg.tags, cv.channel_type as channel, coalesce(mc.n, 0)::int as messages,
-        lm.body as last_body, lm.created_at as last_at, lm.author_type as last_author,
+        lm.body as last_body, lm.created_at as last_at, lm.author_type as last_author, lm.via as last_via,
         case when lm.author_type is null then t.created_at when lm.author_type = 'customer' then greatest(
           (select min(m.created_at) from messages m where m.conversation_id = cv.id and m.visibility = 'public' and m.author_type = 'customer'
             and m.created_at > coalesce((select max(o.created_at) from messages o
@@ -150,7 +152,7 @@ export class DbStore implements DeskStore {
       left join lateral (select array_agg(g.name order by g.name) as tags from ticket_tags tt join tags g on g.id = tt.tag_id where tt.ticket_id = t.id) tg on true
       left join lateral (select id, channel_type from conversations where ticket_id = t.id and kind = 'primary' order by started_at limit 1) cv on true
       left join lateral (select count(*) as n from messages m where m.conversation_id = cv.id) mc on true
-      left join lateral (select left(m.body, 400) as body, m.created_at, m.author_type from messages m
+      left join lateral (select left(m.body, 400) as body, m.created_at, m.author_type, m.delivery->>'via' as via from messages m
                  where m.conversation_id = cv.id and m.visibility = 'public' and m.author_type <> 'system' order by m.created_at desc limit 1) lm on true
       left join lateral (select r.id, r.confidence, r.actions_taken from ai_resolutions r
                  where r.ticket_id = t.id::text and r.status = 'pending' order by r.created_at desc limit 1) p on true
@@ -292,6 +294,7 @@ export class DbStore implements DeskStore {
     if (patch?.handoff !== undefined) set.handoff = patch.handoff;
     if (patch?.outgoing !== undefined) set.outgoing = patch.outgoing;
     if (Object.keys(set).length) await tx.update(schema.tickets).set(set).where(eq(schema.tickets.id, ticketId));
+    if (patch?.customerName && before.ticket.requester.id) await tx.update(schema.customers).set({ name: patch.customerName }).where(eq(schema.customers.id, before.ticket.requester.id));
     if (patch?.tags) await this.setTags(tx, ticketId, before.ticket.tags, patch.tags);
     if (change.message) await this.addMessage(tx, change.message);
     if (change.delivered) await tx.update(schema.messages).set({ delivery: change.delivered.delivery }).where(eq(schema.messages.id, change.delivered.messageId));
@@ -406,9 +409,10 @@ export class DbStore implements DeskStore {
       const who = knownId && UUID.test(knownId) ? eq(c.id, knownId) : given ? sql`lower(${c.email}) = ${given}` : null;
       const [known] = who ? await tx.select({ id: c.id, name: c.name, email: c.email, phone: c.phone }).from(c).where(and(eq(c.workspaceId, this.workspaceId), who)).limit(1) : [];
       const email = known?.email ?? given;
-      const name = input.requester.name?.trim() || known?.name || email || 'Unknown';
+      const name = calledNow(known?.name, input.requester.name) ?? email ?? 'Unknown';
       const customerId = known?.id ?? (await tx.insert(c).values({ workspaceId: this.workspaceId, name, email, phone }).returning({ id: c.id }))[0].id;
-      if (known && phone && !known.phone) await tx.update(c).set({ phone }).where(eq(c.id, known.id));
+      const learnt = { ...(phone && !known?.phone ? { phone } : {}), ...(isNoName(known?.name) && !isNoName(name) ? { name } : {}) };
+      if (known && Object.keys(learnt).length) await tx.update(c).set(learnt).where(eq(c.id, known.id));
       const numbered = await tx.execute<{ next: number }>(sql`
         select greatest(1000, coalesce((select max(number) from tickets where workspace_id = ${this.workspaceId}), 0),
           coalesce((select max(external_id::bigint) from external_objects where workspace_id = ${this.workspaceId} and object_type = 'ticket' and external_id ~ '^[0-9]{1,9}$'), 0))::int + 1 as next`);

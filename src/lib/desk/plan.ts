@@ -3,6 +3,7 @@
  * what somebody wants to do, say which `Change` follows.
  */
 
+import { isNoName } from './customers';
 import { cameOld } from './due';
 import {
   PRIORITIES, STATUSES,
@@ -353,7 +354,8 @@ export function planReceived(thread: DeskThread, body: string, at: Date, brought
   const { ticket } = thread;
   if (brought && thread.messages.some((m) => m.id === brought.id)) return { ok: true, did: 'reply', ticket, events: [] };
   const when = (brought ? afterTheLast(thread, at) : at).toISOString();
-  const from: Actor = brought?.from ?? { kind: 'customer', name: ticket.requester.name, ...(ticket.requester.id ? { id: ticket.requester.id } : {}) };
+  const named = !brought?.from && !isNoName(brought?.name) && isNoName(ticket.requester.name) ? { customerName: brought!.name! } : {};
+  const from: Actor = brought?.from ?? { kind: 'customer', name: named.customerName ?? ticket.requester.name, ...(ticket.requester.id ? { id: ticket.requester.id } : {}) };
   const message: DeskMessage = { id: brought?.id ?? newId(), ticketId: ticket.id, at: when, from, kind: 'reply', body: body.trim(), ...unpack(brought).more };
   const events: DeskEvent[] = [{ id: newId(), ticketId: ticket.id, at: when, actor: from, type: 'reply', messageId: message.id }];
   const held = ticket.outgoing;
@@ -363,7 +365,7 @@ export function planReceived(thread: DeskThread, body: string, at: Date, brought
       type: 'held_back', messageId: held.id, why: `${from.name} wrote again in that moment.`,
     });
   }
-  const unheld = held ? { outgoing: null } : {};
+  const unheld = { ...named, ...(held ? { outgoing: null } : {}) };
   if (ticket.status === 'open') return { id: newId(), ticketId: ticket.id, at: when, message, events, patch: unheld };
   events.push({
     id: newId(), ticketId: ticket.id, at: when, actor: { kind: 'system', name: 'CLIaaS' },

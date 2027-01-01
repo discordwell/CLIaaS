@@ -54,12 +54,15 @@ export interface Reading {
   checkedAt?: string;
   lastMailAt?: string;
   problem?: Problem;
+  /** Disconnected: which mailbox it was. The same one goes on here when it is connected again. */
+  was?: { address: string; host: string };
 }
 
 export interface Mailbox {
   settings: MailSettings;
   /** Null: nothing is connected, only the address for providers works. */
   connection: (Connection & { id: string }) | null;
+  /** Without a connection: how far the last one got. */
   reading: Reading | null;
 }
 

@@ -89,3 +89,6 @@ export function bodyOf(text: string | undefined, html: string | undefined): { te
 const ANSWER = /^\s*(?:(?:re|aw|antw|antwort|sv|vs|rif|ref|odp|res|ynt|回复|答复|返信|回覆)\s*(?:\[\d+\]|\(\d+\))?\s*[:：]\s*)+/i;
 export const isAnswer = (subject: string): boolean => ANSWER.test(subject);
 export const bare = (subject: string): string => subject.replace(ANSWER, '').replace(/\s+/g, ' ').trim();
+
+/** Stands where a message has files and not a word. */
+export const ONLY_FILES = '(no text, only files)';

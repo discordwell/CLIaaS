@@ -15,9 +15,10 @@ export default async function EmailPage() {
   if (!mayAdminister(user)) redirect("/settings");
   const sent = await headers();
   const inbound = `${sent.get("x-forwarded-proto") ?? "http"}://${sent.get("x-forwarded-host") ?? sent.get("host")}/api/email/inbound/`;
+  const workspaceId = accounts ? user.workspaceId : undefined;
   return (
     <Page title="E-mail" back={{ href: "/settings", name: "Settings" }}>
-      <Mailbox first={await viewOf(await openMail(accounts ? user.workspaceId : undefined))} inbound={inbound} />
+      <Mailbox first={await viewOf(await openMail(workspaceId), { workspaceId })} inbound={inbound} />
     </Page>
   );
 }

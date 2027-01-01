@@ -118,6 +118,7 @@ const IS: Record<string, (me: Actor, now: number) => Test> = {
   unassigned: () => (t) => t.assignee === null,
   waiting: () => waiting,
   hold: () => (t) => t.status === 'on_hold',
+  unsent: () => (t) => !!t.unsent,
   writing: (_, now) => (t) => t.claim !== null && Date.parse(t.claim.until) > now,
 };
 

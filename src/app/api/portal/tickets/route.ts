@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { validateEmail } from '@/lib/email-validation';
 import { openWorkspace } from '@/lib/desk/open';
-import { parseJsonBody } from '@/lib/parse-json-body';
+import { newId } from '@/lib/desk/plan';
 import { withPortal } from '@/lib/portal/desk';
+import { readForm } from '@/lib/portal/form';
 import { getPortalEmail } from '@/lib/portal/get-portal-email';
 import { ticketKey } from '@/lib/portal/ticket-key';
 import { getClientIp } from '@/lib/security/client-ip';
@@ -47,10 +48,10 @@ export async function GET(request: NextRequest) {
 
 /** Anybody may write, without an account and without mail. The answer carries the key of the private link. */
 export async function POST(request: NextRequest) {
-  const parsed = await parseJsonBody<{ name?: string; email?: string; subject?: string; text?: string; website?: string }>(request);
+  const parsed = await readForm<{ name?: string; email?: string; subject?: string; text?: string; website?: string }>(request);
   if ('error' in parsed) return parsed.error;
   const field = (value: unknown, most: number): string => (typeof value === 'string' ? value.trim().slice(0, most) : '');
-  const { data } = parsed;
+  const { data, files } = parsed;
   const signedIn = getPortalEmail(request);
   const email = (signedIn ?? field(data.email, 320)).toLowerCase();
   const subject = field(data.subject, 200);
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
     const name = field(data.name, 80).replace(/\s+/g, ' ');
     const store = await openWorkspace(desk.workspaceId);
     const { ticket } = await store.create(
-      { subject: subject.replace(/\s+/g, ' '), body: text, requester: { email, ...(name ? { name } : {}) }, channel: 'form' },
+      { subject: subject.replace(/\s+/g, ' '), body: text, requester: { email, ...(name ? { name } : {}) }, channel: 'form', brought: { id: newId(), at: new Date(), files } },
       { kind: 'customer', name: name || email },
     );
     return NextResponse.json({ ok: true, number: ticket.number, subject: ticket.subject, key: ticketKey(desk, ticket.id) }, { status: 201 });

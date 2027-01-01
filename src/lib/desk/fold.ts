@@ -29,6 +29,8 @@ export function summarize(state: TicketState): void {
   const last = visible[visible.length - 1];
   row.lastAt = last?.at ?? row.createdAt;
   row.lastFrom = last ? (last.from.kind === 'customer' ? 'customer' : 'us') : null;
+  if (row.lastFrom === 'us' && last.delivery?.via === 'here') row.unsent = true;
+  else delete row.unsent;
   row.waitingSince = last ? waitingSince(visible, events) : row.createdAt;
   row.snippet = last ? snippetOf(last.body) : '';
   const waiting = proposals.find((p) => p.state === 'waiting');

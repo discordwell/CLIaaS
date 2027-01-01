@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  // A customer's form takes files up to 20 MB (lib/portal/limits.ts). Beyond this the body is cut off.
+  experimental: { proxyClientMaxBodySize: '21mb' },
   // Keep native Node modules out of Turbopack bundling (they use binary addons / C++ bindings)
   serverExternalPackages: ['ioredis', 'bullmq'],
   typescript: {

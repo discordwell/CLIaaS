@@ -184,7 +184,9 @@ export function searcher(passages: Passage[]) {
     // "Only the owner can do this" is no answer yet.
     const [first, second] = found;
     if (second && first.article === second.article && lengthOf(first.told) < SHORT) first.told = passages.filter((p) => first.told.includes(p) || second.told.includes(p));
-    return found.map((m, i) => ({ ...m, signs: { ...m.signs, ahead: i || !found[1] ? 0 : 1 - found[1].score / m.score } }));
+    // In a young help centre often nothing else fits at all. That says something only where this one has all that was asked.
+    const aheadOf = (m: Match) => (found[1] ? 1 - found[1].score / m.score : m.signs.covered > 0.8 ? 1 : 0);
+    return found.map((m, i) => ({ ...m, signs: { ...m.signs, ahead: i ? 0 : aheadOf(m) } }));
   };
 }
 

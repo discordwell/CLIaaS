@@ -17,13 +17,13 @@ export function Beside({ mail }: { mail: NonNullable<DeskMessage["mail"]> }) {
   );
 }
 
-/** Beside "could not deliver". What became of it stands in the history a moment later. */
-export function Resend({ ticket, messageId }: { ticket: string; messageId: string }) {
+/** Beside an answer the customer did not get. What became of it stands in the history a moment later. */
+export function Resend({ ticket, messageId, words = "send it again" }: { ticket: string; messageId: string; words?: string }) {
   const [state, setState] = useState<"" | "busy" | "failed">("");
   const send = async () => {
     setState("busy");
     const res = await fetch(`/api/desk/tickets/${ticket}/resend`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId }) }).catch(() => null);
     setState(res?.ok ? "" : "failed");
   };
-  return <button className="more" disabled={state === "busy"} onClick={() => void send()}>{state === "busy" ? "sending" : state === "failed" ? "no connection, try again" : "send it again"}</button>;
+  return <button className="more" disabled={state === "busy"} onClick={() => void send()}>{state === "busy" ? "sending" : state === "failed" ? "no connection, try again" : words}</button>;
 }

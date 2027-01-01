@@ -144,6 +144,7 @@
   .h .me { color: var(--text); }
   .h .more { font-size: 12px; }
   .h.bad, .h.bad span { color: var(--late); }
+  .h.rated, .h.rated span { color: var(--wait); }
   .was { border-left: 1px solid var(--line); padding: 4px 0 4px 12px; margin: 4px 0 6px; }
   .was p { font-size: 13px; line-height: 19px; color: var(--dim); }
   .old { padding-top: 3px; padding-bottom: 3px; color: var(--dim); }

@@ -75,6 +75,8 @@ const API_KEY_RATE_LIMIT = { windowMs: 60_000, maxRequests: 600 };
 // (sign-in, portal, webhooks) keep the tight default.
 const WORK_RATE_LIMIT = { windowMs: 60_000, maxRequests: 900 };
 const MAX_REQUEST_BODY_SIZE = 10 * 1024 * 1024; // 10MB
+/** A customer's message with files. What they may weigh: lib/portal/limits.ts. */
+const WITH_FILES = { path: /^\/api\/portal\/(?:tickets$|t\/)/, size: 21 * 1024 * 1024 };
 const ALLOWED_ORIGINS = [
   process.env.NEXT_PUBLIC_BASE_URL || 'https://cliaas.com',
   'https://www.cliaas.com',
@@ -156,7 +158,7 @@ export async function middleware(request: NextRequest) {
   // Request body size validation for API routes
   if (pathname.startsWith('/api/')) {
     const contentLength = parseInt(request.headers.get('content-length') || '0', 10);
-    if (contentLength > MAX_REQUEST_BODY_SIZE) {
+    if (contentLength > (WITH_FILES.path.test(pathname) ? WITH_FILES.size : MAX_REQUEST_BODY_SIZE)) {
       const response = NextResponse.json(
         { error: 'Request body too large' },
         { status: 413 }

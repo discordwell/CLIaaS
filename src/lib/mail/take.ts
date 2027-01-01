@@ -6,7 +6,7 @@ import { judge, readsNothing, sameFirm } from './judge';
 import { idFrom } from './secret';
 import { confirm } from './send';
 import type { MailStore } from './store';
-import { bare, isAnswer } from './text';
+import { bare, isAnswer, ONLY_FILES } from './text';
 import type { Address, LeftOut, Mail, MailRecord } from './types';
 
 export interface Taking {
@@ -105,7 +105,7 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
     id, at: m.at, files: m.files,
     mail: { from: m.from.address, ...(others.length ? { cc: others.slice(0, 20).map(written) } : {}), ...(m.rest ? { rest: m.rest } : {}) },
   };
-  const body = m.text || (m.files.length ? '(no text, only files)' : '(no text)');
+  const body = m.text || (m.files.length ? ONLY_FILES : '(no text)');
   const automatic = verdict ? { auto: true } : {};
   /** Did the customer, or somebody who wrote in this thread, get it? Passed on to others it is no answer. */
   const toCustomer = async (ticketId: string, customer: string | undefined): Promise<boolean> => {
@@ -133,7 +133,7 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
         return stored(await desk.answered(ticket.id, body, { ...brought, from: mate }, answers), answers ? 'reply' : 'note');
       }
       brought.from = { kind: 'customer', name: nameOf(m.from) };
-    }
+    } else brought.name = m.from.name;
     return stored(await desk.receive(ticket.id, body, brought, t.old), 'reply');
   }
 

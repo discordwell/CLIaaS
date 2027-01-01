@@ -5,6 +5,7 @@ import { Desk, HOUSE_RULES, byUrgency, needsReply, openDesk } from '@/lib/desk';
 import type { Actor, Article, DeskEvent, DeskRow, DeskThread } from '@/lib/desk';
 import { dataDir } from '@/lib/desk/paths';
 import { RemoteDesk, type DeskClient } from '@/lib/desk/remote';
+import { ratingWord } from '@/lib/portal/rating-words';
 
 export type { DeskClient };
 
@@ -229,7 +230,8 @@ export function eventText(e: DeskEvent): string | null {
     case 'handoff': return `handed it over to a person${why}`;
     case 'undo': return 'took the handover back';
     case 'delivery_failed': return `could not deliver${why}`;
-    case 'resent': return 'sent it again';
+    case 'resent': return e.from === 'here' ? 'sent it by mail' : 'sent it again';
+    case 'rated': return `found our answer "${ratingWord(e.to)}"${why}`;
     case 'hold': return 'decided on an answer. It goes out in a few seconds and can still be taken back';
     case 'withdraw': return 'took the answer back before it went out';
     case 'held_back': return `kept an answer back${why}`;

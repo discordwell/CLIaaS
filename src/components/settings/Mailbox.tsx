@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ago, day } from "@/lib/ago";
 import type { ConnectResult, MailView } from "@/lib/mail/admin";
@@ -13,6 +14,7 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<{ o
   return { ok: !!res?.ok, data: (await res?.json().catch(() => null)) as T | null };
 }
 
+const many = (n: number, one: string): string => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 const NO_ANSWER = "The program did not answer. Try again.";
 const looksWhole = (address: string) => /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(address.trim());
 
@@ -23,7 +25,8 @@ export default function Mailbox({ first, inbound }: { first: MailView; inbound: 
 
   const look = useCallback(async () => {
     const { ok, data } = await call<MailView>(API, "GET");
-    if (ok && data) setView(data);
+    // What was counted when the page opened is not counted with every look.
+    if (ok && data) setView((v) => ({ ...data, unsent: data.unsent ?? v.unsent }));
   }, []);
   useEffect(() => {
     if (!c) return;
@@ -33,7 +36,7 @@ export default function Mailbox({ first, inbound }: { first: MailView; inbound: 
 
   return (
     <>
-      {c ? <Connected view={view} c={c} set={setView} look={look} /> : <Connect set={setView} name={view.settings.name} />}
+      {c ? <Connected view={view} c={c} set={setView} look={look} /> : <Connect set={setView} name={view.settings.name} before={view.before} />}
       {!c && view.installation && <p className="hint mt-5">Until then answers go out by {view.installation.by} from {view.installation.from}.</p>}
       {(c || view.installation) && <Answers view={view} set={setView} />}
       {(c || view.installation) && view.leftOut.length > 0 && <LeftOut view={view} look={look} />}
@@ -54,21 +57,23 @@ const nameFrom = (address: string): string => {
   return label ? label[0].toUpperCase() + label.slice(1) : "";
 };
 
-function Connect({ set, name: known, address: fixed, done }: { set: (v: MailView) => void; name: string; address?: string; done?: () => void }) {
-  const [address, setAddress] = useState(fixed ?? "");
+function Connect({ set, name: known, address: fixed, before, done }: { set: (v: MailView) => void; name: string; /** Only the password is asked. */ address?: string; before?: MailView["before"]; done?: () => void }) {
+  const [address, setAddress] = useState(fixed ?? before?.address ?? "");
   const [password, setPassword] = useState("");
   const [name, setName] = useState<string | null>(known || null);
   const [found, setFound] = useState<Found | null>(null);
   const [looking, setLooking] = useState(false);
   const [servers, setServers] = useState<{ imap: Server; smtp: Server } | null>(null);
   const [user, setUser] = useState("");
-  const [old, setOld] = useState(false);
+  const [start, setStart] = useState<"on" | "new" | "old" | null>(null);
   const [days, setDays] = useState("14");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Exclude<ConnectResult, { ok: true }> | null>(null);
   const asked = useRef("");
 
   const whole = looksWhole(address);
+  const again = before?.address === address.trim().toLowerCase();
+  const from = fixed ? "on" : start === "on" && !again ? "new" : start ?? (again ? "on" : "new");
   useEffect(() => {
     const at = address.trim().toLowerCase();
     if (!looksWhole(at) || asked.current === at) return;
@@ -90,7 +95,7 @@ function Connect({ set, name: known, address: fixed, done }: { set: (v: MailView
     setBusy(true);
     setFailed(null);
     const { ok, data } = await call<MailView & ConnectResult>(API, "POST", {
-      address, password, name: name ?? nameFrom(address), ...(servers ?? (found?.imap && found.smtp ? { imap: found.imap, smtp: found.smtp } : {})), ...(user.trim() ? { user } : {}), ...(old && !fixed ? { days: Number(days) } : {}),
+      address, password, name: name ?? nameFrom(address), ...(servers ?? (found?.imap && found.smtp ? { imap: found.imap, smtp: found.smtp } : {})), ...(user.trim() ? { user } : {}), ...(from === "old" ? { days: Number(days) } : from === "new" ? { fresh: true } : {}),
     });
     setBusy(false);
     if (ok && data) { set(data); done?.(); } else setFailed((data as Exclude<ConnectResult, { ok: true }> | null) ?? { ok: false, error: NO_ANSWER });
@@ -125,9 +130,10 @@ function Connect({ set, name: known, address: fixed, done }: { set: (v: MailView
               </label>
               <fieldset className="grid gap-2">
                 <legend className="mb-1.5 text-[13px] text-dim">Which mails become tickets?</legend>
-                <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={!old} onChange={() => setOld(false)} />New ones from now on</label>
-                <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={old} onChange={() => setOld(true)} />
-                  <span>Also unanswered ones, <select className="input mx-1 !inline-block !h-7 !py-0" aria-label="Days" value={days} onFocus={() => setOld(true)} onChange={(e) => { setDays(e.target.value); setOld(true); }}>{["3", "7", "14", "30", "90"].map((d) => <option key={d}>{d}</option>)}</select> days back</span>
+                {again && <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={from === "on"} onChange={() => setStart("on")} /><span>All since <Here iso={before!.until} says={moment} />, when it was disconnected</span></label>}
+                <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={from === "new"} onChange={() => setStart("new")} />New ones from now on</label>
+                <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={from === "old"} onChange={() => setStart("old")} />
+                  <span>Also unanswered ones, <select className="input mx-1 !inline-block !h-7 !py-0" aria-label="Days" value={days} onFocus={() => setStart("old")} onChange={(e) => { setDays(e.target.value); setStart("old"); }}>{["3", "7", "14", "30", "90"].map((d) => <option key={d}>{d}</option>)}</select> days back</span>
                 </label>
               </fieldset>
             </>
@@ -208,7 +214,7 @@ function Connected({ view, c, set, look }: { view: MailView; c: NonNullable<Mail
     setBusy(false);
     if (ok && data) set(data);
   };
-  const state = c.problem ? <span className="bad">Not connected since {clock(c.problem.at)}. {c.problem.text}</span>
+  const state = c.problem ? <span className="bad">Not connected since <Here iso={c.problem.at} says={clock} />. {c.problem.text}</span>
     : c.fresh ? <span className="text-dim">Connected. Looking into it for the first time.</span>
       : c.reading ? <span>Reading: <span className="num">{c.reading.of - c.reading.left}</span> of <span className="num">{c.reading.of}</span> mails.</span>
         : <span><span className="text-go">Connected.</span> {c.lastMailAt ? `Last mail ${ago(c.lastMailAt)}.` : "No new mail yet."}</span>;
@@ -229,6 +235,13 @@ function Connected({ view, c, set, look }: { view: MailView; c: NonNullable<Mail
           </span>
         ) : <button className="btn btn-bad" onClick={() => setAsking(true)}>Disconnect</button>}
       </div>
+      {!!view.unsent?.all && (
+        <p className="mt-3 border-l-2 border-wait pl-3">
+          {view.unsent.lately ? <><b className="font-medium text-ink">{many(view.unsent.lately, "answer")}</b> of the last 14 days never left, because nothing was connected{view.unsent.all > view.unsent.lately && `, and ${view.unsent.all - view.unsent.lately} older ones`}.</>
+            : <><b className="font-medium text-ink">{many(view.unsent.all, "older answer")}</b> never left, because nothing was connected.</>}{" "}
+          <Link className="link text-ink" href="/tickets?view=all&q=is%3Aunsent">Show {view.unsent.all > 1 ? "them" : "it"}</Link> {view.unsent.all > 1 && "You send each one yourself."}
+        </p>
+      )}
       {c.problem?.password && (again
         ? <Connect set={set} name={view.settings.name} address={c.address} done={() => setAgain(false)} />
         : <button className="btn btn-main mt-3" onClick={() => setAgain(true)}>Enter the password again</button>)}
@@ -236,6 +249,15 @@ function Connected({ view, c, set, look }: { view: MailView; c: NonNullable<Mail
   );
 }
 
+/** "today, 14:05", "31 Dec, 14:05" */
+const moment = (iso: string): string => { const said = clock(iso); return said.includes(",") ? said : `today, ${said}`; };
+const dayOrTime = (iso: string): string => clock(iso).replace(/, .*/, "");
+/** The server does not know what time it is where the reader sits. */
+function Here({ iso, says }: { iso: string; says: (iso: string) => string }) {
+  const [said, setSaid] = useState("");
+  useEffect(() => setSaid(says(iso)), [iso, says]);
+  return <>{said}</>;
+}
 const clock = (iso: string): string => {
   const d = new Date(iso);
   const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -304,7 +326,7 @@ function LeftOut({ view, look }: { view: MailView; look: () => Promise<void> }) 
       <ul className="list mt-3">
         {view.leftOut.map((l) => (
           <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-2 sm:grid-cols-[76px_minmax(0,1fr)_170px_110px]">
-            <time className="text-dim max-sm:hidden" dateTime={l.at}>{clock(l.at).replace(/, .*/, "")}</time>
+            <time className="text-dim max-sm:hidden" dateTime={l.at}><Here iso={l.at} says={dayOrTime} /></time>
             <span className="min-w-0 truncate"><span className="text-ink">{l.from}</span> {l.subject}</span>
             <span className="text-dim max-sm:col-start-1">{l.why}</span>
             <span className="text-right max-sm:col-start-2 max-sm:row-start-1">{l.again && <button className="link" disabled={!!busy} onClick={() => take(l.id)}>{busy === l.id ? "Fetching" : "Make a ticket"}</button>}</span>

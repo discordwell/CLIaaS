@@ -33,6 +33,13 @@ export function customerLines(customers: Requester[], rows: DeskRow[]): Customer
   return lines;
 }
 
+/** Nobody is called like this: it stands where no name was given. */
+export const isNoName = (name: string | undefined): boolean => !name?.trim() || name === 'Unknown' || /^\S+@\S+$/.test(name.trim());
+
+/** A name that somebody gives takes the place of an address, never of a name. */
+export const calledNow = (known: string | undefined, given: string | undefined): string | undefined =>
+  [known, given, known, given].find((name, i) => (i < 2 ? !isNoName(name) : name?.trim()))?.trim();
+
 export const ticketsOf = (c: Requester, rows: DeskRow[]): DeskRow[] => rows
   .filter(({ requester: r }) => (c.id && r.id ? c.id === r.id : c.email && r.email ? c.email === r.email : c.name === r.name))
   .sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));

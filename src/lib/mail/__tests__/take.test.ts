@@ -30,6 +30,24 @@ describe('mail to ticket', () => {
     rmSync(home, { recursive: true });
   });
 
+  // Somebody typed their name, and the desk went on calling them by the address of an earlier mail.
+  it('learns a name that somebody gives, and keeps one that it has', async () => {
+    const first = await bring(write('tom@shop.internal', 'Bulb', 'Which one?'));
+    const name = async () => (await ticket(first)).ticket.requester.name;
+    expect(await name()).toBe('tom@shop.internal');
+    const later = await bring(write('Tom Achter <tom@shop.internal>', 'Lamp', 'Broken.'));
+    expect(await name()).toBe('Tom Achter');
+    expect((await ticket(first)).messages[0].from.name).toBe('Tom Achter');
+    await bring(write('Tommy <tom@shop.internal>', 'Chair', 'Broken.'));
+    await bring(write('tom@shop.internal', 'Table', 'Broken.'));
+    expect(new Set((await desk.rows()).filter((t) => t.requester.email === 'tom@shop.internal').map((t) => t.requester.name))).toEqual(new Set(['Tom Achter']));
+
+    const una = await bring(write('una@shop.internal', 'Shade', 'Cracked.'));
+    await bring(write('Una <una@shop.internal>', 'Re: Shade', 'A picture follows.'));
+    expect((await ticket(una)).messages.map((m) => m.from.name)).toEqual(['Una', 'Una']);
+    expect((await ticket(later)).ticket.requester.name).toBe('Tom Achter');
+  });
+
   it('makes one ticket of one mail, also when it is read twice', async () => {
     const raw = write('Ann <ann@shop.internal>', 'Bikes', 'Two are missing.');
     const first = await bring(raw);

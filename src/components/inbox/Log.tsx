@@ -4,6 +4,7 @@ import { memo } from "react";
 import type { Actor, DeskEvent, DeskMessage, DeskThread, Outgoing, Proposal } from "@/lib/desk/types";
 import { Beside, Resend } from "@/components/mail/Parts";
 import { Attached } from "@/components/Attached";
+import { isUnhappy } from "@/lib/portal/rating-words";
 import { Body } from "./Body";
 import type { InboxModel } from "./model";
 import { dayOf, did, isMe, nameFor, time, wentText } from "./words";
@@ -15,7 +16,7 @@ const FOLDED = 7;
 
 type Entry =
   | { kind: "message"; at: string; id: string; message: DeskMessage; sent?: Proposal }
-  | { kind: "history"; at: string; id: string; actor: Actor; text: string; why?: string; bad?: boolean; draft?: Proposal; /** Of an answer that did not arrive, as long as nobody sent it again. */ unsent?: string };
+  | { kind: "history"; at: string; id: string; actor: Actor; text: string; why?: string; bad?: boolean; /** A customer said how we did: nobody should read over it. */ rated?: boolean; draft?: Proposal; /** Of an answer that did not arrive, as long as nobody sent it again. */ unsent?: string };
 
 /** Messages and what happened between them, in one order. Steps taken together are one line. */
 function entriesOf(thread: DeskThread, me: Actor): Entry[] {
@@ -25,7 +26,9 @@ function entriesOf(thread: DeskThread, me: Actor): Entry[] {
   const entries: Entry[] = messages.map((message) => ({ kind: "message", at: message.at, id: message.id, message, sent: byMessage.get(message.id) }));
 
   const steps: DeskEvent[][] = [];
-  for (const e of events) {
+  for (const [i, e] of events.entries()) {
+    // First the word, a moment later why: that is said once.
+    if (e.type === "rated" && events.slice(i + 1).some((later) => later.type === "rated" && later.to === e.to)) continue;
     const last = steps.at(-1)?.[0];
     if (last && last.at === e.at && last.actor.name === e.actor.name && e.type !== "delivery_failed") steps.at(-1)!.push(e);
     else steps.push([e]);
@@ -45,7 +48,7 @@ function entriesOf(thread: DeskThread, me: Actor): Entry[] {
     const open = ticket.handoff && first.type === "handoff" && first.at === ticket.handoff.at;
     entries.push({
       kind: "history", at: first.at, id: first.id, actor: first.actor, text: words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0],
-      why: open ? undefined : said.find((e) => e.why)?.why, bad: first.type === "delivery_failed" || first.type === "held_back",
+      why: open ? undefined : said.find((e) => e.why)?.why, bad: first.type === "delivery_failed" || first.type === "held_back", rated: first.type === "rated" && (isUnhappy(first.to) || !!first.why),
       unsent: first.type === "delivery_failed" && events.findLast((e) => e.messageId === first.messageId && (e.type === "resent" || e.type === "delivery_failed"))?.id === first.id ? first.messageId : undefined,
       draft: first.type === "reject" ? proposals.find((p) => p.id === first.proposalId) : undefined,
     });
@@ -69,6 +72,7 @@ export const Log = memo(function Log({ m, thread, now, unfolded, outgoing, mine 
   const hidden = all || firstWhole <= FOLDED ? 0 : firstWhole - FOLDED + 1;
 
   const shown = entries.slice(hidden);
+  const canGo = !m.desk.readOnly && !m.desk.sample && thread.sends && thread.sends.via !== "here" ? thread.sends.via : false;
   return (
     <div className="log">
       {hidden > 0 && <div className="e h"><time /><div><button className="more" onClick={() => m.unfold("*")}>{hidden} older <kbd>O</kbd></button></div></div>}
@@ -80,7 +84,7 @@ export const Log = memo(function Log({ m, thread, now, unfolded, outgoing, mine 
             {head}
             {e.kind === "history" ? <History m={m} ticket={thread.ticket.id} e={e} open={unfolded.has(e.id)} />
               : !all && e.message.kind !== "system" && !whole.has(e.id) && !unfolded.has(e.id) ? <Folded m={m} message={e.message} />
-                : <Message m={m} message={e.message} sent={e.sent} now={now} why={unfolded.has(`why-${e.id}`)} asked={messages[lastAsked]?.id === e.id} />}
+                : <Message m={m} message={e.message} sent={e.sent} now={now} why={unfolded.has(`why-${e.id}`)} asked={messages[lastAsked]?.id === e.id} canGo={canGo} />}
           </div>
         );
       })}
@@ -106,7 +110,7 @@ function Folded({ m, message }: { m: InboxModel; message: DeskMessage }) {
   );
 }
 
-function Message({ m, message, sent, now, why, asked }: { m: InboxModel; message: DeskMessage; sent?: Proposal; now: number; why: boolean; asked: boolean }) {
+function Message({ m, message, sent, now, why, asked, canGo }: { m: InboxModel; message: DeskMessage; sent?: Proposal; now: number; why: boolean; asked: boolean; /** Something is connected now that could carry it. */ canGo: false | "email" | "helpdesk" }) {
   const { me } = m.desk;
   const { from, kind } = message;
   const agent = from.kind === "agent";
@@ -123,6 +127,7 @@ function Message({ m, message, sent, now, why, asked }: { m: InboxModel; message
             <small>{message.approvedBy ? `approved by ${message.approvedBy === me.name ? "you" : message.approvedBy}` : "sent by itself"}{sent && `, ${Math.round(sent.confidence * 100)}% sure`}</small>
           )}
           {went && <small className={message.delivery!.via === "here" ? "" : "late"}>{went}</small>}
+          {went && message.delivery!.via === "here" && canGo && <Resend ticket={message.ticketId} messageId={message.id} words={canGo === "email" ? "send by mail" : "send it now"} />}
           {sent && (sent.reasons.length > 0 || sent.sources.length > 0) && <button className="more" aria-expanded={why} onClick={() => m.unfold(`why-${message.id}`)}>why</button>}
         </h3>
         <Body text={message.body} />
@@ -137,7 +142,7 @@ function Message({ m, message, sent, now, why, asked }: { m: InboxModel; message
 function History({ m, ticket, e, open }: { m: InboxModel; ticket: string; e: Extract<Entry, { kind: "history" }>; open: boolean }) {
   const { me } = m.desk;
   return (
-    <div className={`e h${e.bad ? " bad" : ""}`}>
+    <div className={`e h${e.bad ? " bad" : e.rated ? " rated" : ""}`}>
       <time dateTime={e.at}>{time(e.at)}</time>
       <div>
         <span className={e.actor.kind === "agent" ? "ag" : isMe(e.actor, me) ? "me" : ""}>{nameFor(e.actor, me)}</span> {e.text}{e.why ? `: ${e.why}` : ""}

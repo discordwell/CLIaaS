@@ -3,16 +3,18 @@
 import { useEffect, useState } from "react";
 import { ago } from "@/lib/ago";
 import type { CustomerTicket } from "@/lib/portal/ticket";
-import { STATUS, call } from "./call";
+import { RATINGS } from "@/lib/portal/rating-words";
+import { STATUS, call, portalUrl, withFiles } from "./call";
+import { ChooseFiles, SentFiles } from "./Files";
 
 const LOOK_EVERY_MS = 15_000;
-const WORDS = ["bad", "not good", "so so", "good", "very good"];
 
 export default function Ticket({ desk, company, ticketKey, first, justSent, mails }: {
   desk: string; company: string | null; ticketKey: string; first: CustomerTicket; justSent: boolean; mails: boolean;
 }) {
   const [ticket, setTicket] = useState(first);
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const path = `t/${ticketKey}`;
@@ -49,13 +51,15 @@ export default function Ticket({ desk, company, ticketKey, first, justSent, mail
           <li key={m.id}>
             <p className="text-[13px]"><b className="font-semibold text-ink">{who(m)}</b> <span className="text-dim" suppressHydrationWarning>{ago(m.at)}</span></p>
             <p className="mt-0.5 max-w-[66ch] whitespace-pre-wrap text-[15px] leading-[1.55] [overflow-wrap:anywhere]">{m.body}</p>
+            <SentFiles files={m.files} at={(id) => portalUrl(desk, `${path}/files/${id}`)} />
           </li>
         ))}
       </ol>
-      <form className="mt-8 grid max-w-[66ch] gap-2.5 border-t border-ink pt-4" onSubmit={async (e) => { e.preventDefault(); if (await send({ message: text })) setText(""); }}>
-        <label className="field"><span>{solved ? "Not solved after all? Write again and it is open." : "Write back"}</span><textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} required maxLength={20_000} /></label>
+      <form className="mt-8 grid max-w-[66ch] gap-2.5 border-t border-ink pt-4" onSubmit={async (e) => { e.preventDefault(); if (await send(withFiles({ message: text }, files))) { setText(""); setFiles([]); } }}>
+        <label className="field"><span>{solved ? "Not solved after all? Write again and it is open." : "Write back"}</span><textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} required={!files.length} maxLength={20_000} /></label>
+        <ChooseFiles files={files} set={setFiles} />
         {error && <p className="bad" role="alert">{error}</p>}
-        <div><button className="btn btn-main" disabled={busy || !text.trim()}>{busy ? "Sending" : "Send"}</button></div>
+        <div><button className="btn btn-main" disabled={busy || (!text.trim() && !files.length)}>{busy ? "Sending" : "Send"}</button></div>
       </form>
       {answered && <Rate given={ticket.rating} send={send} />}
     </>
@@ -86,7 +90,7 @@ function Rate({ given, send }: { given: number | null; send: (body: unknown) => 
     <section>
       <h2>How did we do?</h2>
       <div className="flex flex-wrap gap-2" role="group" aria-label="From bad to very good">
-        {WORDS.map((word, i) => <button key={word} className={`btn ${given === i + 1 ? "btn-main" : ""}`} aria-pressed={given === i + 1} onClick={() => void send({ rating: i + 1, ...(comment.trim() ? { comment } : {}) })}>{word}</button>)}
+        {RATINGS.map((word, i) => <button key={word} className={`btn ${given === i + 1 ? "btn-main" : ""}`} aria-pressed={given === i + 1} onClick={() => void send({ rating: i + 1, ...(comment.trim() ? { comment } : {}) })}>{word}</button>)}
       </div>
       {given && !thanked && (
         <form className="mt-3 flex max-w-[66ch] flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void say(); }}>

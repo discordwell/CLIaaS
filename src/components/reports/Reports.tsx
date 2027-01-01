@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Page, { Empty } from "@/components/Page";
 import { ago, span } from "@/lib/ago";
+import { isUnhappy, ratingWord } from "@/lib/portal/rating-words";
 import type { DeskNumbers } from "@/app/api/desk/stats/route";
 import Columns from "./Columns";
 
@@ -85,6 +86,23 @@ function Numbers({ stats: s }: { stats: DeskNumbers }) {
       <section>
         {s.came || s.replies ? <Columns steps={s.steps} /> : <p className="text-dim">Nothing came in and nothing went out in this time.</p>}
       </section>
+
+      {s.ratings.said.length > 0 && (
+        <section>
+          <h2>What customers said about our answers</h2>
+          <ul className="list items">
+            {s.ratings.said.map((r) => (
+              <li key={`${r.number} ${r.at}`}>
+                <Link href={`/tickets/${encodeURIComponent(r.number)}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-2">
+                  <span className="truncate"><span className="text-ink">{r.who}</span> <span className="text-dim">{r.subject}</span></span>
+                  <span className="mono text-dim">{ago(r.at)}</span>
+                  <span className="col-span-2 [overflow-wrap:anywhere]"><span className={isUnhappy(r.rating) ? "text-late" : r.rating > 3 ? "text-go" : "text-wait"}>{ratingWord(r.rating)}</span>{r.comment && <>: {r.comment}</>}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {s.who.length > 0 && (
         <section>

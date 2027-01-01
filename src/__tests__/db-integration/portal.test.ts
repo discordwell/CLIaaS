@@ -6,12 +6,16 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'crypto';
+import { NextRequest } from 'next/server';
 import { eq, inArray } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { getDb, getPool } from '@/db';
 import { Visitor } from '@/__tests__/request-scope';
 import * as articles from '@/app/api/portal/kb/route';
 import * as feedback from '@/app/api/portal/kb/[id]/feedback/route';
+import * as news from '@/app/api/desk/news/route';
+import * as stats from '@/app/api/desk/stats/route';
+import * as file from '@/app/api/portal/t/[key]/files/[id]/route';
 import * as byKey from '@/app/api/portal/t/[key]/route';
 import * as tickets from '@/app/api/portal/tickets/route';
 import * as workspace from '@/app/api/workspace/route';
@@ -46,7 +50,7 @@ vi.mock('next/headers', async () => (await import('@/__tests__/request-scope')).
     const ids = desks.map((d) => d.id);
     const of = await db.select({ id: schema.tickets.id }).from(schema.tickets).where(inArray(schema.tickets.workspaceId, ids));
     if (of.length) await db.delete(schema.csatRatings).where(inArray(schema.csatRatings.ticketId, of.map((t) => t.id)));
-    for (const t of [schema.deskEvents, schema.messages, schema.conversations, schema.routingLog, schema.kbArticleFeedback, schema.tickets, schema.customers, schema.kbArticles, schema.users]) await db.delete(t).where(inArray(t.workspaceId, ids));
+    for (const t of [schema.deskEvents, schema.attachments, schema.fileContents, schema.messages, schema.conversations, schema.routingLog, schema.kbArticleFeedback, schema.tickets, schema.customers, schema.kbArticles, schema.users]) await db.delete(t).where(inArray(t.workspaceId, ids));
     await db.delete(schema.workspaces).where(inArray(schema.workspaces.id, ids));
     await db.delete(schema.tenants).where(inArray(schema.tenants.id, desks.map((d) => d.tenantId)));
     await getPool()?.end();
@@ -87,6 +91,52 @@ vi.mock('next/headers', async () => (await import('@/__tests__/request-scope')).
     expect((await customer.call(byKey.GET, { method: 'GET', ...at(b.slug) })).status).toBe(200);
     expect((await customer.call(byKey.GET, { method: 'GET', ...at(`new-${run}`) })).status).toBe(200);
     expect((await a.owner.call(workspace.PATCH, { method: 'PATCH', body: { slug: b.slug } })).status).toBe(409);
+  });
+
+  it('keep files for whoever has the key of that ticket, and for the team', async () => {
+    const [, b] = desks;
+    const path = `/api/portal/tickets?desk=${b.slug}`;
+    const email = `una-${run}@shop.example`;
+    await customer.call(tickets.POST, { path, body: { name: email, email, subject: 'Shade', text: 'Cracked' }, headers: { 'x-real-ip': `files-${run}` } });
+    const post = async (route: (r: NextRequest, c: { params: Promise<{ key: string }> }) => Promise<Response>, url: string, fields: Record<string, string>, files: File[], key = '') => {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) form.append(k, v);
+      for (const f of files) form.append('files', f);
+      const res = await route(new NextRequest(`http://desk.local${url}`, { method: 'POST', body: form, headers: { 'x-real-ip': `files-${run}` } }), { params: Promise.resolve({ key }) });
+      return { status: res.status, json: await res.json() };
+    };
+    const made = await post(tickets.POST as never, path, { name: 'Una', email, subject: 'Shade again', text: 'See the picture' }, [new File(['<script>1</script>'], '../shade<1>.html', { type: 'text/html' }), new File(['png'], 'shade.png', { type: 'image/png' })]);
+    expect(made.status).toBe(201);
+    expect((await post(tickets.POST as never, path, { name: 'Una', email, subject: 'x', text: 'x' }, [new File([new Uint8Array(21 * 1024 * 1024)], 'huge.bin')])).status).toBe(413);
+
+    const desk = await openWorkspace(b.id);
+    const of = (await desk.rows()).filter((t) => t.requester.email === email);
+    expect(of.map((t) => t.requester.name)).toEqual(['Una', 'Una']);
+    const seen = await customer.call(byKey.GET, { method: 'GET', path: `/api/portal/t/x?desk=${b.slug}`, params: { key: made.json.key } });
+    const [page, picture] = (seen.json.messages as Array<{ files: Array<{ id: string; name: string }> }>)[0].files;
+    const open = (id: string, key: string) => customer.call(file.GET, { method: 'GET', path: `/api/portal/t/x/files/x?desk=${b.slug}`, params: { key, id } });
+    expect((await open(page.id, made.json.key)).response.headers.get('content-disposition')).toMatch(/^attachment; filename="[^"<>/]+"/);
+    expect((await open(picture.id, made.json.key)).response.headers.get('content-type')).toBe('image/png');
+    const other = await customer.call(tickets.POST, { path, body: { name: 'Eve', email: `eve-${run}@shop.example`, subject: 'x', text: 'x' }, headers: { 'x-real-ip': `files-${run}` } });
+    expect((await open(picture.id, other.json.key)).status).toBe(404);
+
+    // A note and its files are for the team alone.
+    const { id } = of.find((t) => t.subject === 'Shade again')!;
+    const inNote = crypto.randomUUID();
+    await desk.answered(id, 'For us', { id: inNote, at: new Date(), from: { kind: 'person', id: b.userId, name: b.name }, files: [{ name: 'cost.txt', type: 'text/plain', size: 2, bytes: Buffer.from('40') }] }, false);
+    const note = (await desk.store.thread(id))!.messages.find((m) => m.id === inNote)!;
+    expect((await open(note.attachments![0].url!.split('/').pop()!, made.json.key)).status).toBe(404);
+
+    // What was sent with a rating was kept where nobody looked.
+    const rate = (body: object) => customer.call(byKey.POST, { path: `/api/portal/t/x?desk=${b.slug}`, params: { key: made.json.key }, body });
+    await rate({ rating: 2 });
+    await rate({ rating: 2, comment: 'It took too long' });
+    await rate({ rating: 2 });
+    expect((await desk.store.thread(id))!.events.filter((e) => e.type === 'rated').map((e) => [e.to, e.why])).toEqual([['2', undefined], ['2', 'It took too long']]);
+    const reports = await b.owner.call(stats.GET, { method: 'GET', path: '/api/desk/stats?days=7' });
+    expect((reports.json.ratings as { said: unknown[] }).said).toMatchObject([{ who: 'Una', rating: 2, comment: 'It took too long' }]);
+    const told = await b.owner.call(news.GET, { method: 'GET' });
+    expect(told.json.news).toMatchObject([{ what: 'rated', who: 'Una', why: 'It took too long' }]);
   });
 
   it('of a brand are those of the company that has the brand, for strangers too', async () => {

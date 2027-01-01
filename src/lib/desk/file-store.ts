@@ -9,6 +9,7 @@
 
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmdirSync, statSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
+import { calledNow, isNoName } from './customers';
 import { applyChange, summarize, type TicketState } from './fold';
 import { FILES, liveClaim, newId, planReceived, unpack } from './plan';
 import { dataDir } from './paths';
@@ -330,7 +331,7 @@ export class FileStore implements DeskStore {
   /** Its number stays taken: it may come back. */
   private remove({ row }: TicketState): void {
     this.tickets.delete(row.id);
-    const key = row.requester.email ?? row.requester.id ?? row.requester.name;
+    const key = requesterKey(row.requester);
     const left = this.byRequester.get(key)?.filter((id) => id !== row.id);
     if (left?.length) this.byRequester.set(key, left);
     else this.byRequester.delete(key);
@@ -403,11 +404,28 @@ export class FileStore implements DeskStore {
     if (!('ticketId' in line)) return;
     if (line.create && !this.tickets.has(line.ticketId)) {
       this.add({ row: { ...line.create }, messages: [], events: [], proposals: [] });
+      this.nameCustomer(line.create.requester);
     }
     const state = this.tickets.get(line.ticketId);
     if (!state) return;
     if (applyChange(state, line)) this.feed.push(line.ticketId);
     else this.refusedChanges.add(line.id);
+    if (line.patch?.customerName) this.nameCustomer({ ...state.row.requester, name: line.patch.customerName });
+  }
+
+  /** Somebody who was only an address so far has said their name. */
+  private nameCustomer({ name, id, email }: Requester): void {
+    if (isNoName(name) || !(id || email)) return;
+    for (const ticket of this.byRequester.get(requesterKey({ name, id, email })) ?? []) {
+      const state = this.tickets.get(ticket)!;
+      const before = state.row.requester.name;
+      if (!isNoName(before)) continue;
+      state.row.requester = { ...state.row.requester, name };
+      state.messages = state.messages.map((m) => (m.from.kind === 'customer' && m.from.name === before ? { ...m, from: { ...m.from, name } } : m));
+      this.feed.push(ticket);
+    }
+    const known = this.knownRequesters.get(id ?? '') ?? this.knownRequesters.get(email?.toLowerCase() ?? '');
+    if (known && isNoName(known.name)) known.name = name;
   }
 
   private show(row: DeskRow, now = new Date()): DeskRow {
@@ -556,9 +574,10 @@ export class FileStore implements DeskStore {
       const iso = at.toISOString();
       const highest = [...this.byNumber.keys()].reduce((max, n) => (/^\d{1,12}$/.test(n) ? Math.max(max, Number(n)) : max), 1000);
       const { id: knownId, email, phone } = input.requester;
-      const known = this.knownRequesters.get(knownId ?? email?.toLowerCase() ?? '');
-      const name = input.requester.name?.trim() || email || 'Unknown';
-      const requester: Requester = { ...(phone ? { phone } : {}), ...(known ?? { name, ...(email ? { email } : {}) }) };
+      const [earlier] = email ? this.byRequester.get(email.toLowerCase()) ?? [] : [];
+      const known = this.knownRequesters.get(knownId ?? email?.toLowerCase() ?? '') ?? (earlier ? this.tickets.get(earlier)!.row.requester : undefined);
+      const name = calledNow(known?.name, input.requester.name) ?? email ?? 'Unknown';
+      const requester: Requester = { ...(phone ? { phone } : {}), ...(known ?? (email ? { email } : {})), name };
       const id = brought?.id ?? newId();
       const message: DeskMessage = {
         id: brought?.id ?? newId(), ticketId: id, at: iso, kind: 'reply', body: input.body.trim(),

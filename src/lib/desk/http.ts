@@ -42,3 +42,18 @@ export const permissionFor = (action: Action): PermissionKey => PERMISSION[actio
 
 export const answer = (result: ActResult): Response =>
   NextResponse.json(result, { status: result.ok ? 200 : { not_found: 404, conflict: 409, invalid: 400 }[result.code] });
+
+/** Only these are shown. Everything else, HTML and SVG above all, is handed over as a file. */
+const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+/** What a stranger sent, in a way that a browser runs nothing of it. */
+export function fileAnswer(file: { name: string; type: string; bytes: Buffer }): Response {
+  const shown = PICTURES.has(file.type);
+  return new Response(new Uint8Array(file.bytes), {
+    headers: {
+      'Content-Type': shown ? file.type : 'application/octet-stream',
+      'Content-Disposition': `${shown ? 'inline' : 'attachment'}; filename="${file.name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600',
+    },
+  });
+}

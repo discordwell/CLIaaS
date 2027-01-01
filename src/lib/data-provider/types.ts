@@ -111,6 +111,7 @@ export interface RuleRecord {
 export interface CSATRating {
   ticketId: string;
   rating: number;
+  comment?: string | null;
   createdAt: string;
 }
 

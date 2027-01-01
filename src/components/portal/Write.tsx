@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { call } from "./call";
+import { call, withFiles } from "./call";
+import { ChooseFiles } from "./Files";
 import { keep } from "./remembered";
 
 interface Suggestion { id: string; title: string }
@@ -12,6 +13,7 @@ interface Suggestion { id: string; title: string }
 export default function Write({ desk, title, knownAs }: { desk: string; title: string; knownAs?: string }) {
   const router = useRouter();
   const [draft, setDraft] = useState({ name: "", email: knownAs ?? "", subject: "", text: "", website: "" });
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [articles, setArticles] = useState<Suggestion[]>([]);
@@ -31,12 +33,13 @@ export default function Write({ desk, title, knownAs }: { desk: string; title: s
     setBusy(true);
     setError("");
     try {
-      const made = await call<{ key?: string; number: string; subject: string }>(desk, "tickets", draft);
+      const made = await call<{ key?: string; number: string; subject: string }>(desk, "tickets", withFiles(draft, files));
       if (made?.key) {
         keep(desk, { key: made.key, number: made.number, subject: made.subject });
         return router.push(`/portal/${desk}/t/${made.key}?sent`);
       }
       setDraft({ ...draft, subject: "", text: "" });
+      setFiles([]);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -56,6 +59,7 @@ export default function Write({ desk, title, knownAs }: { desk: string; title: s
           <div className="text-[14px]"><p className="text-dim">Perhaps this helps already:</p><ul>{articles.map((a) => <li key={a.id}><Link className="link text-ink" href={`/portal/${desk}/kb/${encodeURIComponent(a.id)}`} target="_blank">{a.title}</Link></li>)}</ul></div>
         )}
         <label className="field"><span>Your message</span><textarea className="input" rows={8} value={draft.text} onChange={set("text")} required maxLength={20_000} /></label>
+        <ChooseFiles files={files} set={setFiles} />
         {/* For programs that fill in every field. A person never gets here. */}
         <label className="absolute -left-[9999px]" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" name="website" value={draft.website} onChange={set("website")} /></label>
         {error && <p className="bad" role="alert">{error}</p>}
