@@ -102,7 +102,7 @@ export interface DeskMessage {
   };
 }
 
-/** A file as it arrives. Without `bytes` only its name is kept. */
+/** A file as it arrives. Without `bytes` only its name is kept; a size of 0 is an unknown one. */
 export interface NewFile {
   name: string;
   type: string;

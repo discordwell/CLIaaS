@@ -263,7 +263,7 @@ export function unpack(b: Brought | undefined): { more: Pick<DeskMessage, 'mail'
   return {
     more: {
       ...(b?.mail ? { mail: b.mail } : {}),
-      ...(files.length ? { attachments: files.map(({ name, type, size, bytes }, i) => ({ name, type, size, ...(bytes ? { url: FILES + fileId(b!, i) } : {}) })) } : {}),
+      ...(files.length ? { attachments: files.map(({ name, type, size, bytes }, i) => ({ name, type, ...(size ? { size } : {}), ...(bytes ? { url: FILES + fileId(b!, i) } : {}) })) } : {}),
     },
     bytes: files.flatMap(({ bytes }, i) => (bytes ? [{ id: fileId(b!, i), bytes }] : [])),
   };

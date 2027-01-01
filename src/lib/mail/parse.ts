@@ -64,9 +64,10 @@ export async function parseMail(source: Buffer | string, more: { at?: Date; whol
   const files = mail.attachments
     .filter((a) => !SEALS.has(a.contentType) && !(a.related && isPicture(a) && a.size < SMALL_PICTURE))
     .map((a, i, all): NewFile => {
-      const kept = a.size <= MAX_FILE && (more.whole !== false || i < all.length - 1);
+      const half = more.whole === false && i === all.length - 1;
+      const kept = a.size <= MAX_FILE && !half;
       const name = a.contentType === 'message/rfc822' && !a.filename ? 'mail.eml' : nameOfFile(a.filename, a.contentType);
-      return { name, type: a.contentType, size: a.size, ...(kept ? { bytes: a.content } : {}) };
+      return { name, type: a.contentType, size: half ? 0 : a.size, ...(kept ? { bytes: a.content } : {}) };
     });
   const date = mail.date && !Number.isNaN(mail.date.getTime()) ? mail.date : undefined;
   const at = more.at ?? date ?? new Date();
