@@ -6,10 +6,10 @@
     "cliaas": "./packages/cliaas/dist/index.js"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H localhost",
     "build": "next build --webpack",
     "build:cli": "pnpm -C packages/cliaas build",
-    "start": "next start",
+    "start": "next start -H localhost",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm build",
@@ -20,7 +20,7 @@
     "db:seed": "tsx scripts/db-seed.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:reset": "docker compose down -v && docker compose up -d && sleep 3 && pnpm db:migrate && pnpm db:seed",
+    "db:reset": "docker compose down -v && pnpm db:setup",
     "db:setup": "bash scripts/db-setup.sh",
     "export:routes": "bash scripts/export_routes.sh",
     "bundle:submission": "bash scripts/make_submission_zip.sh",
@@ -46,7 +46,7 @@
     "test:parity:catalog": "MAX=100 BASE_URL=https://cliaas.com OUT=artifacts/divergence-catalog.json playwright test scripts/test-build-divergence-catalog.ts --reporter=list",
     "test:parity:golden": "tsx scripts/diff-divergence-catalog.ts",
     "test:parity:nightly": "vitest run src/EasterEgg/__tests__/dual-runtime-m8-comparison.test.ts",
-    "test:db": "DATABASE_URL=${DATABASE_URL_TEST:-postgresql://cliaas:cliaas@localhost:5433/cliaas_test} vitest run src/__tests__/db-integration",
+    "test:db": "DATABASE_URL=${DATABASE_URL_TEST:-postgresql://cliaas:cliaas@localhost:5433/cliaas_test} vitest run src/__tests__/db-integration cli/__tests__/package.test.ts",
     "test:qa": "playwright test",
     "compare": "playwright test scripts/test-compare.ts && tsx scripts/generate-comparison-report.ts",
     "compare:report": "tsx scripts/generate-comparison-report.ts"

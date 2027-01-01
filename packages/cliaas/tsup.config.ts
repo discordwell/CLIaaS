@@ -16,9 +16,9 @@ interface Built {
   outputs: Record<string, { entryPoint?: string }>;
 }
 
-// A path that begins with a dot is an import of types only: nothing is left of it.
+// A path of our own that was not followed is an import of types only, or of nothing that is used.
 const comesAlong = (path: string): boolean =>
-  path.startsWith('.') || isBuiltin(path) || Object.hasOwn(dependencies, path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/'));
+  /^(\.|@\/|@cli\/)/.test(path) || isBuiltin(path) || Object.hasOwn(dependencies, path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/'));
 
 /** What would end in "Cannot find module" where only the package is installed: each time the way from a command to the module. */
 function missing({ inputs, outputs }: Built): string[] {

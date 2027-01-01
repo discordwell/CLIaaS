@@ -3,7 +3,6 @@
 import type { Command } from 'commander';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs';
 import { delimiter, dirname, join, relative, resolve } from 'path';
-import { dataDir } from '@/lib/desk/paths';
 import { DATABASE_IN_FILE, ENV_FILE, HOME } from '../env.js';
 import { Unknown, openHere, overviewOf, placeOf, tilde } from '../desk.js';
 import { clearQueue } from '../mcp/prompts.js';
@@ -33,7 +32,7 @@ function command(folder: string): { command: string; args: string[] } {
   const on = (bin: string) => existsSync(bin) && realpathSync(bin) === self;
   if ((process.env.PATH ?? '').split(delimiter).some((dir) => dir && !dir.includes('node_modules') && !dir.includes('_npx') && on(join(dir, 'cliaas')))) return { command: 'cliaas', args: ['mcp'] };
   if (on(join(folder, 'node_modules', '.bin', 'cliaas'))) return { command: 'npx', args: ['cliaas', 'mcp'] };
-  if (self.endsWith('.ts')) return { command: join(HOME, 'node_modules', '.bin', 'tsx'), args: [self, 'mcp'] };
+  if (self.endsWith('.ts')) return { command: join(HOME, 'node_modules', '.bin', 'tsx'), args: ['--tsconfig', join(HOME, 'tsconfig.json'), self, 'mcp'] };
   return { command: 'node', args: [self, 'mcp'] };
 }
 
