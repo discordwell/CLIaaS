@@ -76,6 +76,7 @@ export function did(e: DeskEvent, me: Actor): string | null {
     case 'reject': return 'rejected the draft';
     case 'handoff': return 'handed it over';
     case 'delivery_failed': return 'could not deliver';
+    case 'imported': return 'brought it in closed';
     default: return null;
   }
 }

@@ -21,6 +21,12 @@ export interface Actor {
   id?: string;
 }
 
+/** Somebody one can give a ticket to. */
+export interface Teammate extends Actor {
+  /** Has not signed in yet, and sees nothing until then. */
+  invited?: true;
+}
+
 export interface Requester {
   id?: string;
   name: string;
@@ -99,7 +105,9 @@ export type EventType =
   | 'status' | 'priority' | 'assign' | 'tags'
   | 'propose' | 'approve' | 'reject'
   | 'claim' | 'release' | 'handoff'
-  | 'delivery_failed' | 'undo';
+  | 'delivery_failed' | 'undo'
+  /** An import did something about it; `why` says what. */
+  | 'imported';
 
 /** One line of a ticket's history: who, what, and why. */
 export interface DeskEvent {
@@ -136,6 +144,8 @@ export interface DeskRow {
   channel: string;
   createdAt: string;
   updatedAt: string;
+  /** When an import first brought it. */
+  importedAt?: string;
   /** Last message that the customer can see. */
   lastAt: string;
   lastFrom: 'customer' | 'us' | null;
@@ -278,14 +288,15 @@ export interface DeskStore {
   rows(): Promise<DeskRow[]>;
   /** By id or by number. */
   thread(ref: string): Promise<DeskThread | null>;
-  /** Tickets in which every word occurs: number, subject, customer, tags or any message. Newest first, at most 200. */
+  /** Tickets in which every word occurs: number, subject, customer, tags or any message. Newest first, at most 200. The words as `searchable` (searchable.ts) makes them. */
   search(words: string[]): Promise<DeskRow[]>;
   /** Reads the ticket, lets `plan` decide, writes the change; nothing can come in between. */
   transact(ref: string, plan: (thread: DeskThread) => Change | ActResult): Promise<ActResult | { change: Change; thread: DeskThread }>;
   create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread>;
   /** The customer writes on an existing ticket. */
   receive(ref: string, body: string, at: Date): Promise<DeskThread | null>;
-  people(): Promise<Actor[]>;
+  /** Also who is only invited: whoever came with an import has tickets already. */
+  people(): Promise<Teammate[]>;
   articles(): Promise<Article[]>;
   policy(): Promise<Policy>;
   setPolicy(policy: Policy): Promise<void>;

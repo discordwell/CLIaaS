@@ -4,6 +4,7 @@ import Page, { Empty } from "@/components/Page";
 import { ago } from "@/lib/ago";
 import { customerLines, type CustomerLine } from "@/lib/desk/customers";
 import { deskOfPage } from "@/lib/desk/page";
+import { searchable, searchWords } from "@/lib/desk/searchable";
 
 export const metadata: Metadata = { title: "Customers" };
 export const dynamic = "force-dynamic";
@@ -14,9 +15,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const { q = "", page = "1" } = await searchParams;
   const desk = await deskOfPage();
   const [customers, rows] = await Promise.all([desk.store.customers(), desk.rows()]);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = searchWords(q);
   const all = customerLines(customers, rows)
-    .filter((c) => words.every((w) => `${c.name}\n${c.email ?? ""}\n${c.company ?? ""}`.toLowerCase().includes(w)))
+    .filter((c) => { const text = words.length ? searchable(`${c.name}\n${c.email ?? ""}\n${c.company ?? ""}`) : ""; return words.every((w) => text.includes(w)); })
     // Whoever waits comes first, then whoever wrote last.
     .sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || a.name.localeCompare(b.name));
   const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));

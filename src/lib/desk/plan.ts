@@ -3,6 +3,7 @@
  * what somebody wants to do, say which `Change` follows.
  */
 
+import { cameOld } from './due';
 import {
   PRIORITIES, STATUSES,
   type Action, type ActResult, type Actor, type Change, type DeskEvent, type DeskMessage,
@@ -96,7 +97,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
       if (!body) return refuse('invalid', 'The reply is empty.');
       const stale = arrivedSince(thread, action.seen);
       if (stale) return stale;
-      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence)) {
+      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence && !cameOld(ticket))) {
         return planChange(thread, {
           type: 'propose', body, reasons: action.reasons ?? [], sources: action.sources, doubt: action.doubt,
           confidence: action.confidence ?? 0, edits: action.edits,

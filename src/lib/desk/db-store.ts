@@ -6,11 +6,12 @@ import * as schema from '@/db/schema';
 import { DEFAULT_POLICY } from './file-store';
 import { snippetOf } from './fold';
 import { liveClaim, newId, planReceived } from './plan';
+import { searchableSql } from './searchable-sql';
 import type { Rule } from '../automation/engine';
 import { HOUSE_RULES, PRIORITIES } from './types';
 import type {
   ActResult, Activity, Actor, Article, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
-  NewTicket, Policy, Priority, Proposal, Requester, Source, Status,
+  NewTicket, Policy, Priority, Proposal, Requester, Source, Status, Teammate,
 } from './types';
 
 type Tx = Parameters<Parameters<AppDb['transaction']>[0]>[0];
@@ -22,7 +23,7 @@ const iso = (value: string | Date): string => (value instanceof Date ? value : n
 
 interface RowRecord extends Record<string, unknown> {
   id: string; subject: string; status: Status; priority: Priority; source: string | null; number: number | null; external: string | null;
-  created_at: string; updated_at: string; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null;
+  created_at: string; updated_at: string; imported_at: string | null; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null;
   user_id: string | null; user_name: string | null; user_email: string | null;
   customer_id: string | null; customer_name: string | null; customer_email: string | null; company: string | null; plan: string | null;
   tags: string[] | null; channel: string | null; messages: number;
@@ -68,6 +69,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
     channel: r.channel ?? 'email',
     createdAt,
     updatedAt: iso(r.updated_at),
+    ...(r.imported_at ? { importedAt: iso(r.imported_at) } : {}),
     lastAt: r.last_at ? iso(r.last_at) : createdAt,
     lastFrom: r.last_author ? (r.last_author === 'customer' ? 'customer' : 'us') : null,
     waitingSince: r.waiting_since ? iso(r.waiting_since) : null,
@@ -125,7 +127,7 @@ export class DbStore implements DeskStore {
   private async select(db: Db, where = sql``, limit = 20_000): Promise<DeskRow[]> {
     const result = await db.execute<RowRecord>(sql`
       select t.id, t.subject, t.status, t.priority, t.source, t.number, t.created_at, t.updated_at, t.agent_assignee, t.claim, t.handoff,
-        eo.external_id as external,
+        eo.external_id as external, eo.imported_at,
         u.id as user_id, u.name as user_name, u.email as user_email,
         c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.plan, o.name as company,
         tg.tags, cv.channel_type as channel, coalesce(mc.n, 0)::int as messages,
@@ -141,8 +143,8 @@ export class DbStore implements DeskStore {
       left join users u on u.id = t.assignee_id
       left join customers c on c.id = t.requester_id
       left join organizations o on o.id = c.org_id
-      left join (select internal_id, min(external_id) as external_id from external_objects
-                 where workspace_id = ${this.workspaceId} and object_type = 'ticket' group by internal_id) eo on eo.internal_id = t.id
+      left join (select e.internal_id, min(e.external_id) as external_id, min(j.started_at) as imported_at from external_objects e left join import_jobs j on j.id = e.import_job_id
+                 where e.workspace_id = ${this.workspaceId} and e.object_type = 'ticket' group by e.internal_id) eo on eo.internal_id = t.id
       left join lateral (select array_agg(g.name order by g.name) as tags from ticket_tags tt join tags g on g.id = tt.tag_id where tt.ticket_id = t.id) tg on true
       left join lateral (select id, channel_type from conversations where ticket_id = t.id and kind = 'primary' order by started_at limit 1) cv on true
       left join lateral (select count(*) as n from messages m where m.conversation_id = cv.id) mc on true
@@ -162,11 +164,11 @@ export class DbStore implements DeskStore {
 
   async search(words: string[]): Promise<DeskRow[]> {
     if (!words.length) return [];
+    // First who and what it is about, in one text; the mails are read only where that does not say it.
+    const about = searchableSql(sql`concat_ws(E'\n', t.subject, t.number, eo.external_id, c.name, coalesce(c.email, t.customer_email), o.name, array_to_string(tg.tags, E'\n'))`);
     const every = words.map((word) => {
       const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
-      return sql`(t.subject ilike ${like} or t.number::text ilike ${like} or eo.external_id ilike ${like} or c.name ilike ${like}
-        or coalesce(c.email, t.customer_email) ilike ${like} or o.name ilike ${like} or array_to_string(tg.tags, ' ') ilike ${like}
-        or exists (select 1 from messages m where m.conversation_id = cv.id and m.body ilike ${like}))`;
+      return sql`(${about} like ${like} or exists (select 1 from messages m where m.conversation_id = cv.id and ${searchableSql(sql`m.body`)} like ${like}))`;
     });
     return this.select(this.db, sql`and ${sql.join(every, sql` and `)}`, 200);
   }
@@ -377,15 +379,15 @@ export class DbStore implements DeskStore {
     return 'thread' in done ? done.thread : null;
   }
 
-  async people(): Promise<Actor[]> {
+  async people(): Promise<Teammate[]> {
     const [users, agents] = await Promise.all([
-      this.db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users)
-        .where(and(eq(schema.users.workspaceId, this.workspaceId), eq(schema.users.status, 'active'))),
+      this.db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email, status: schema.users.status }).from(schema.users)
+        .where(and(eq(schema.users.workspaceId, this.workspaceId), inArray(schema.users.status, ['active', 'invited']))),
       this.db.execute<{ name: string }>(sql`select distinct agent_assignee as name from tickets where workspace_id = ${this.workspaceId} and agent_assignee is not null
         union select distinct actor->>'name' from desk_events where workspace_id = ${this.workspaceId} and actor->>'kind' = 'agent' limit 50`),
     ]);
     return [
-      ...users.map((u): Actor => ({ kind: 'person', id: u.id, name: u.name || u.email || 'Teammate' })),
+      ...users.map((u): Teammate => ({ kind: 'person', id: u.id, name: u.name || u.email || 'Teammate', ...(u.status === 'invited' ? { invited: true } : {}) })),
       ...agents.rows.map((a): Actor => ({ kind: 'agent', name: a.name })),
     ];
   }

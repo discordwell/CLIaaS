@@ -57,7 +57,7 @@ export default function Inbox() {
         <div className="cols">
           <div className="list">
             <List m={m} />
-            {m.narrow && !m.layout().ids.length && <div className="none"><p>{m.query ? "Nothing found." : m.layout().done.length ? "" : VIEWS.find((v) => v.id === m.view)!.empty}</p></div>}
+            {!m.layout().ids.length && (m.narrow || (m.query && m.cur)) && <div className="none" role="status"><p>{m.query ? "Nothing found." : m.layout().done.length ? "" : VIEWS.find((v) => v.id === m.view)!.empty}</p></div>}
             {m.selected.size > 0 && <Bulk m={m} />}
           </div>
           <Ticket m={m} />

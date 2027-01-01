@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Found } from "@/app/api/desk/find/route";
+import { searchable, searchWords } from "@/lib/desk/searchable";
 import { ENTRIES } from "./entries";
 
 interface Hit { group: string; name: string; hint?: string; href: string }
@@ -60,9 +61,9 @@ export default function Search({ sample }: { sample: boolean }) {
   }, [wanted, open]);
 
   const hits = useMemo(() => {
-    const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searchWords(wanted);
     const allowed = sample ? PAGES.filter((p) => ENTRIES.some((e) => e.sample && e.href === p.href)) : PAGES;
-    const pages = words.length ? allowed.filter((p) => words.every((w) => p.name.toLowerCase().includes(w))) : allowed.slice(0, ENTRIES.length);
+    const pages = words.length ? allowed.filter((p) => words.every((w) => searchable(p.name).includes(w))) : allowed.slice(0, ENTRIES.length);
     return [...(wanted.length < 2 ? [] : found.hits), ...pages];
   }, [wanted, found, sample]);
 
