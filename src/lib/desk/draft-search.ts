@@ -1,7 +1,7 @@
 /** Finds the passage of an article that answers a question, and says how sure that is. */
 
 import type { Article } from './types';
-import { languageOf, mentionsIn, stem, words, type Mention } from './draft-words';
+import { languageOf, mentionsIn, NOT_IN_A_DATE, stem, words, type Mention } from './draft-words';
 
 export interface Passage {
   article: Article;
@@ -84,8 +84,9 @@ export function passagesOf(article: Article): Passage[] {
 
 export const plain = (markdown: string): string => markdown.replace(/\*\*/g, '').replace(/^(?:[-*]|\d+[.)])\s+/gm, '').trim();
 
+const SENTENCE_ENDS = new RegExp(`\\n+|(?<=[.!?])\\s+${NOT_IN_A_DATE}(?=[A-ZÄÖÜ0-9"])`);
 export const sentencesOf = (text: string): string[] =>
-  plain(text).split(/\n+|(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9"])/).map((s) => s.trim()).filter((s) => s.length > 12);
+  plain(text).split(SENTENCE_ENDS).map((s) => s.trim()).filter((s) => s.length > 12);
 
 /** How much of a passage was in our answers before, 0 to 1. People put it in other words, so most words of a sentence are enough. */
 export function saidAlready(text: string, before: string): number {
@@ -135,7 +136,7 @@ export function searcher(passages: Passage[]) {
     const seen = new Set(not.flatMap(keysOfMention));
     return mentions.filter((m) => {
       const keys = keysOfMention(m);
-      if (keys.every((k) => seen.has(k))) return false;
+      if (keys.every((k) => seen.has(k)) || (m.day && !known(m).length)) return false;
       for (const k of keys) seen.add(k);
       return true;
     });

@@ -58,7 +58,7 @@ const THINGS: Record<string, string> = {
   closed: 'close closed closing closure holiday vacation day_off days_off time_off shut block_the_calendar block_the_days block_these_days block_off block_two_weeks block_a_week stop_people stop_customers from_booking christmas easter away_for | *urlaub* *ferien* *feiertag* *schliess* *geschlossen* sperre* sperren zumach* haben_zu zu_haben zu_ist wir_zu wochen_zu tage_zu woche_zu weihnacht* ostern frei_haben freie_tage',
   away: 'away sick ill absent off_sick on_leave day_off days_off not_in parental_leave | krank* abwesend* ausfall* fallt_aus nicht_da',
   block: 'block stop_people stop_customers stop_them nobody_can_book cant_book no_bookings | *sperr* blockier* nicht_buch* niemand_buch*',
-  openhours: 'now_open open_at opens_at we_open open_from closing_time opening_hours opening_times business_hours shop_hours working_week normal_week | *offnungszeit* geoffnet offen offen_haben offnen_wir wir_offnen machen_erst macht_erst',
+  openhours: 'you_open we_are_open shop_open store_open open_on open_today open_tomorrow closed_on you_closed you_close now_open open_at opens_at we_open open_from closing_time opening_hours opening_times business_hours shop_hours working_week normal_week | *offnungszeit* geoffnet offen offen_haben offnen_wir wir_offnen machen_erst macht_erst',
   specialday: 'special_day one_sunday one_saturday open_on open_late exceptionally extra_day just_this_once | ausnahmsweise sondertag* verkaufsoffen* ausserplanmassig*',
   limit: 'limit maximum max at_most no_more_than too_many per_day a_day stop_taking no_room handle drown swamped overrun up_to | *begrenz* hochst* *maxim* *limit* beschrank* zu_viele pro_tag am_tag mehr_als',
   dropoff: 'drop_off drop_offs drop_their dropped_off bring_in leave_here leave_their hand_in all_day whole_day | abgeb* abgegeb* vorbeibring* annahm* ganzen_tag abstell*',
@@ -260,12 +260,44 @@ export interface Mention {
   common: boolean;
   /** Something an article would have to name. */
   wish: boolean;
+  /** A day of the year. It tells something only where an article names the same one. */
+  day?: boolean;
+}
+
+const MONTHS = ['jan(?:uary|uar)?', 'feb(?:ruary|ruar)?', 'mar(?:ch)?|marz|maerz', 'apr(?:il)?', 'may|mai', 'june?|juni', 'july?|juli', 'aug(?:ust)?', 'sept?(?:ember)?', 'o[ck]t(?:ober)?', 'nov(?:ember)?', 'de[cz](?:ember)?'];
+const MONTH = `(?:${MONTHS.join('|')})`;
+/** "am 6. Januar": that point ends no sentence. To be put behind the space after it. */
+export const NOT_IN_A_DATE = '(?<!\\b\\d{1,2}\\.\\s+(?=(?:[Jj]an|[Ff]eb|[Mm](?:\u00e4|ae)r|[Aa]pr|[Mm]ai|[Jj]u[nl]|[Aa]ug|[Ss]ep|[Oo]kt|[Nn]ov|[Dd]ez)))';
+const DAY = '(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th|\\.)?';
+const BETWEEN = '\\s*(?:,|and|or|und|oder|&|to|until|till|bis|-|\u2013)\\s*';
+/** "1 and 6 January", "6. Januar", "January 6th", "6.1.", "2027-01-06". A number with a slash can be read in two ways, so it is left alone. */
+const DATES = new RegExp([
+  `\\b(${DAY}(?:${BETWEEN}${DAY})*)\\s*(?:of\\s+)?(${MONTH})\\b`, `\\b(${MONTH})\\.?\\s+(?:the\\s+)?(${DAY}(?:${BETWEEN}${DAY})*)(?![\\d:])`,
+  '\\b(\\d{1,2})\\.\\s?(\\d{1,2})\\.(?:\\d{2,4})?(?!\\d)', '\\b\\d{4}-(\\d{2})-(\\d{2})\\b',
+].join('|'), 'g');
+
+/** Days of the year that are named, each as `day 1-6`, and the text without them. */
+function daysIn(text: string): { days: Mention[]; rest: string } {
+  const clean = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const days: Mention[] = [];
+  // A bare number stands in their place: it is no word, and keeps its neighbours apart.
+  const rest = clean.replace(DATES, (said: string, before?: string, name?: string, name2?: string, after?: string, day?: string, month?: string, isoMonth?: string, isoDay?: string) => {
+    const named = name ?? name2;
+    const inMonth = named ? MONTHS.findIndex((m) => new RegExp(`^(?:${m})$`).test(named)) + 1 : Number(month ?? isoMonth);
+    const list = (before ?? after ?? day ?? isoDay)!;
+    const [first, last, ...more] = [...list.matchAll(/\d+/g)].map((d) => Number(d[0]));
+    const all = last > first && !more.length && /to|til|bis|-|\u2013/.test(list) ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [first, last, ...more];
+    for (const d of all) if (d >= 1 && d <= 31 && inMonth >= 1 && inMonth <= 12) days.push({ said: said.trim(), things: [`day ${inMonth}-${d}`], root: '', common: false, wish: false, day: true });
+    return ' 0 ';
+  });
+  return { days, rest: days.length ? rest : text };
 }
 
 const speaks = (language: string): 'en' | 'de' => (language === 'de' ? 'de' : 'en');
 
 export function mentionsIn(text: string, language: string): Mention[] {
-  const all = words(text);
+  const { days, rest } = daysIn(text);
+  const all = words(rest);
   const lang = speaks(language);
   const out: Mention[] = [];
   for (let i = 0; i < all.length; i++) {
@@ -279,7 +311,7 @@ export function mentionsIn(text: string, language: string): Mention[] {
       out.push({ said: all[i], things: [], root: stem(all[i]), common: false, wish: false });
     }
   }
-  return out;
+  return [...out, ...days];
 }
 
 /** Languages that share words count against each other, so only a clear lead decides. */

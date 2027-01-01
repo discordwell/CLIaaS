@@ -1,7 +1,7 @@
 /** Takes a mail apart: what is asked, and what is only told. */
 
 import type { Ask } from './draft-search';
-import { languageOf, mentionsIn } from './draft-words';
+import { languageOf, mentionsIn, NOT_IN_A_DATE } from './draft-words';
 
 const GREETING = /^\s*(hi|hello|hey|dear|good (morning|afternoon|evening|day)|morning|hallo|guten (tag|morgen|abend)|sehr geehrte\w*|moin|servus|liebe[srn]?)\b[^\n,.!?]{0,40}[,.!:]?\s*(\n|$)|^\s*(hi|hello|hey|hallo|moin|guten (tag|morgen|abend))( there| team| all| zusammen)?[,!.]?\s+/i;
 /** From here on only names follow. */
@@ -21,8 +21,9 @@ function bare(body: string): string {
   return own.replace(GREETING, '').replace(CLOSING, '').replace(THANKS, '').trim() || own.trim();
 }
 
+const SENTENCE_ENDS = new RegExp(`\\n+|(?<=[.!?])\\s+${NOT_IN_A_DATE}`);
 const sentencesOf = (text: string): string[] =>
-  text.split(/\n+|(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => /\p{L}{2}/u.test(s));
+  text.split(SENTENCE_ENDS).map((s) => s.trim()).filter((s) => /\p{L}{2}/u.test(s));
 
 export const beginsLikeQuestion = (text: string): boolean => ASKS.test(text);
 

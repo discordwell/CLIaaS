@@ -4,6 +4,7 @@ import { join } from 'path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Desk } from '../desk';
 import { draft } from '../draft';
+import { openLocalStore } from '../open';
 import { newSampleId, openSample } from '../sample';
 
 let dir: string;
@@ -56,4 +57,22 @@ it('raises the priority of a ticket that says why it cannot wait', async () => {
   const { ticket: after, events } = (await desk.thread(ticket.id))!;
   expect(after).toMatchObject({ priority: 'urgent', handoff: { actor: { name: 'Article agent' } } });
   expect(events.find((e) => e.type === 'priority')?.why).toContain('Nothing works');
+});
+
+// An article says "closed on 1 and 6 January", and the agent said that none answers this: it threw days and months away.
+it('finds the day a customer names, however it is written, and does not take every mail with that day for it', async () => {
+  const shop = new Desk(openLocalStore(dir), { me: { kind: 'person', name: 'Maren' }, sample: false });
+  const article = (id: string, title: string, body: string) => shop.store.saveArticle({ id, title, body, category: 'The shop', visibility: 'public' });
+  await article('open', 'When are you open?', 'Tuesday to Friday 10 to 18, Saturday 10 to 16. Closed on Sunday and Monday, and on public holidays (1 and 6 January).');
+  await article('return', 'Can I return a lamp?', 'You can return an unused lamp in its box within 30 days of the purchase, with the receipt.');
+  const answerTo = async (subject: string, body: string) => {
+    const { ticket } = await shop.create({ subject, body, requester: { name: 'Odile', email: 'odile@guest.example' } });
+    await draft(shop, ticket.id);
+    return (await shop.thread(ticket.id))!.proposals[0]?.sources[0].title;
+  };
+  expect(await answerTo('Opening hours on 6 January?', 'Good evening,\n\nAre you open on 6 January? I would like to look at floor lamps with a friend.\n\nOdile')).toBe('When are you open?');
+  expect(await answerTo('6 January', 'Hi, is the shop open on January 6th?')).toBe('When are you open?');
+  expect(await answerTo('6.1.', 'Hallo, haben Sie am 6. Januar geöffnet?')).toBe('When are you open?');
+  expect(await answerTo('Parcel', 'Will my parcel arrive before 6 January?')).toBeUndefined();
+  expect(await answerTo('Summer', 'Can you repair my lamp by 6 January?')).toBeUndefined();
 });
