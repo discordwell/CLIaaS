@@ -6,7 +6,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'crypto';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { getDb, getPool } from '@/db';
 import { Visitor } from '@/__tests__/request-scope';
@@ -18,8 +18,10 @@ import * as workspace from '@/app/api/workspace/route';
 import { openWorkspace } from '@/lib/desk/open';
 import { signUp } from '@/lib/auth/create-account';
 import { createToken } from '@/lib/auth';
+import { brandAt } from '@/lib/help-brand';
 import { sign } from '@/lib/portal/cookie';
 import { portalDesk, slugOfDesk } from '@/lib/portal/desk';
+import { actingFor } from '@/lib/workspace-in-hand';
 
 vi.mock('next/headers', async () => (await import('@/__tests__/request-scope')).nextHeaders);
 
@@ -85,6 +87,13 @@ vi.mock('next/headers', async () => (await import('@/__tests__/request-scope')).
     expect((await customer.call(byKey.GET, { method: 'GET', ...at(b.slug) })).status).toBe(200);
     expect((await customer.call(byKey.GET, { method: 'GET', ...at(`new-${run}`) })).status).toBe(200);
     expect((await a.owner.call(workspace.PATCH, { method: 'PATCH', body: { slug: b.slug } })).status).toBe(409);
+  });
+
+  it('of a brand are those of the company that has the brand, for strangers too', async () => {
+    const subdomain = `brand-${run}`;
+    const [brand] = await db.insert(schema.brands).values({ workspaceId: desks[1].id, name: 'Brand', subdomain }).returning();
+    expect((await actingFor(desks[0].id, () => brandAt(subdomain)))?.workspaceId).toBe(desks[1].id);
+    await db.delete(schema.brands).where(eq(schema.brands.id, brand.id));
   });
 
   it('know a customer only by a cookie this installation has signed', async () => {

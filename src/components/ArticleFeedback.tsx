@@ -4,9 +4,11 @@ import { useState } from "react";
 
 interface ArticleFeedbackProps {
   articleId: string;
+  /** Short name of the desk whose article it is. */
+  desk?: string;
 }
 
-export default function ArticleFeedback({ articleId }: ArticleFeedbackProps) {
+export default function ArticleFeedback({ articleId, desk }: ArticleFeedbackProps) {
   const [submitted, setSubmitted] = useState<boolean | null>(null);
   const [showComment, setShowComment] = useState(false);
   const [comment, setComment] = useState("");
@@ -15,7 +17,7 @@ export default function ArticleFeedback({ articleId }: ArticleFeedbackProps) {
   const submitFeedback = async (helpful: boolean, feedbackComment?: string) => {
     setSending(true);
     try {
-      await fetch(`/api/portal/kb/${articleId}/feedback`, {
+      await fetch(`/api/portal/kb/${articleId}/feedback${desk ? `?desk=${desk}` : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

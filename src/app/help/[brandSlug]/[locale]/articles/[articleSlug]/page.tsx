@@ -57,7 +57,8 @@ async function getArticle(
           eq(conn.schema.kbArticles.locale, locale),
           or(
             eq(conn.schema.kbArticles.slug, articleSlug),
-            eq(conn.schema.kbArticles.id, articleSlug),
+            // Postgres refuses the whole question when this is no id.
+            /^[0-9a-f-]{36}$/i.test(articleSlug) ? eq(conn.schema.kbArticles.id, articleSlug) : undefined,
           ),
         ),
       )
