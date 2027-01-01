@@ -66,6 +66,16 @@ describe('mail to ticket', () => {
     expect((await ticket(begun)).ticket.status).toBe('pending');
   });
 
+  it('keeps an answer back that was still held when a colleague answered by mail', async () => {
+    const id = `<${crypto.randomUUID()}@shop>`;
+    const begun = await bring(write('Ann <ann@shop.internal>', 'Both', 'Who answers?', { 'Message-ID': id }));
+    const held = crypto.randomUUID();
+    await desk.act((begun as { ticketId: string }).ticketId, { type: 'reply', body: 'I do.', hold: { id: held, seconds: 30 } });
+    expect((await bring(write('Lars <lars@werkhof.internal>', 'Re: Both', 'Me.', { References: id, Cc: 'ann@shop.internal' }))).did).toBe('reply');
+    const now = await ticket(begun);
+    expect([now.ticket.outgoing, now.messages.at(-1)!.body, now.events.at(-1)]).toMatchObject([null, 'Me.', { type: 'held_back', messageId: held }]);
+  });
+
   it('loses no mail that came without a Message-ID', async () => {
     const nameless = (from: string, text: string) => write(from, 'From a machine', text).replace(/Message-ID: .*\r\n/, '');
     expect((await take(await parseMail(nameless(own, 'x')), { desk, mail: await openMail(), own, sent: true })).did).toBe('nothing');

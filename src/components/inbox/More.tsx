@@ -19,7 +19,7 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 }
 
 /** The rarer things to do with a ticket. */
-export default function More({ id, database, objects }: { id: string; /** Merging, splitting and side conversations need one. */ database: boolean; /** Custom objects are switched on. */ objects: boolean }) {
+export default function More({ id, database, objects }: { id: string; /** Splitting and side conversations need one. */ database: boolean; /** Custom objects are switched on. */ objects: boolean }) {
   const [thread, setThread] = useState<DeskThread | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(() => call<DeskThread>(`/api/desk/tickets/${encodeURIComponent(id)}`).then(setThread, (e: Error) => setError(e.message)), [id]);
@@ -32,7 +32,7 @@ export default function More({ id, database, objects }: { id: string; /** Mergin
       <Link href={`/tickets/${encodeURIComponent(id)}`}>Back to the ticket</Link>
       <h1>{ticket.subject}</h1>
       <p className="facts">#{ticket.number}, {ticket.requester.name}, {STATUS_WORD[ticket.status].toLowerCase()}</p>
-      {database && <Merge thread={thread} onDone={load} />}
+      <Merge thread={thread} onDone={load} />
       {database && <Split thread={thread} />}
       {database && <SideConversationPanel ticketId={ticket.id} />}
       <EngineeringLinksPanel ticketId={ticket.id} ticketSubject={ticket.subject} />

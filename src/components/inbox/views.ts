@@ -58,9 +58,10 @@ function split(rows: DeskRow[], names: string[], which: (t: DeskRow) => number, 
   return names.map((name, i) => ({ name, rows: i < urgentFirst ? parts[i].sort(byUrgency) : parts[i] })).filter((g) => g.rows.length);
 }
 
-/** `all` comes newest first and stays so where nothing is urgent. */
-export function groupsOf(id: ViewId, all: readonly DeskRow[], me: Actor, now: number): Group[] {
+/** `all` comes newest first and stays so where nothing is urgent, or where somebody wants it so. */
+export function groupsOf(id: ViewId, all: readonly DeskRow[], me: Actor, now: number, newestFirst = false): Group[] {
   const rows = all.filter((t) => inView(id, t, me));
+  if (newestFirst) return rows.length ? [{ name: 'Newest first', rows }] : [];
   switch (id) {
     case 'reply':
       return split(rows, ['Late', 'Due within the hour', 'Later', 'Came in old with the import'], (t) => ({ late: 0, soon: 1, later: 2, old: 3 })[dueHere(t, now)!.state])

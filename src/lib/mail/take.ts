@@ -39,8 +39,9 @@ const nameOf = (a: Address): string => a.name || a.address;
 async function threadOf(m: Mail, { desk, mail }: Taking): Promise<string | null> {
   const known = new Map((await mail.find(m.references)).filter((r) => r.ticketId).map((r) => [r.messageId, r.ticketId!]));
   for (const reference of m.references) {
-    const ticket = known.get(reference) ?? OURS.exec(reference)?.[1];
-    if (ticket && await desk.store.thread(ticket)) return ticket;
+    let ticket = known.get(reference) ?? OURS.exec(reference)?.[1] ?? null;
+    while (ticket && !(await desk.store.thread(ticket))) ticket = await desk.store.mergedInto(ticket);
+    if (ticket) return ticket;
   }
   if (m.references.length || !isAnswer(m.subject)) return null;
   const subject = bare(m.subject).toLowerCase();
@@ -92,7 +93,7 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
       await desk.mark(ours.ticketId, `The confirmation came back. ${to}: ${m.bounce!.why}.`);
       return leave('bounce');
     }
-    const ticket = await desk.undelivered(ours.ticketId, `${to}: ${m.bounce!.why}.`, { messageId: ours.message, back: true });
+    const ticket = await desk.undelivered(ours.ticketId, `${to}: ${m.bounce!.why}.`, { messageId: ours.message, delivery: { via: 'email', ok: false, to, error: m.bounce!.why }, back: true });
     await keep({ auto: true, ...(ticket ? { ticketId: ticket.id } : { leftOut: 'bounce' as const }) });
     return ticket ? { did: 'bounce', ticketId: ticket.id, number: ticket.number } : { did: 'left out', why: 'bounce' };
   }

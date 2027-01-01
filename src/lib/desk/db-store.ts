@@ -5,13 +5,13 @@ import type { AppDb } from '@/db';
 import * as schema from '@/db/schema';
 import { DEFAULT_POLICY } from './file-store';
 import { snippetOf } from './fold';
-import { FILES, liveClaim, newId, planReceived, unpack } from './plan';
+import { FILES, isNews, liveClaim, newId, planReceived, unpack } from './plan';
 import { searchableSql } from './searchable-sql';
 import type { Rule } from '../automation/engine';
 import { HOUSE_RULES, PRIORITIES } from './types';
 import type {
-  ActResult, Activity, Actor, Article, Brought, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
-  NewTicket, Policy, Priority, Proposal, Requester, Source, Status, Teammate,
+  ActResult, Activity, Actor, Article, Brought, Change, Changes, Claim, Delivery, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
+  NewTicket, Outgoing, Policy, Priority, Proposal, Requester, Source, Status, Teammate,
 } from './types';
 
 type Tx = Parameters<Parameters<AppDb['transaction']>[0]>[0];
@@ -23,9 +23,9 @@ const iso = (value: string | Date): string => (value instanceof Date ? value : n
 
 interface RowRecord extends Record<string, unknown> {
   id: string; subject: string; status: Status; priority: Priority; source: string | null; number: number | null; external: string | null;
-  created_at: string; updated_at: string; imported_at: string | null; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null;
+  created_at: string; updated_at: string; imported_at: string | null; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null; outgoing: Outgoing | null;
   user_id: string | null; user_name: string | null; user_email: string | null;
-  customer_id: string | null; customer_name: string | null; customer_email: string | null; company: string | null; plan: string | null;
+  customer_id: string | null; customer_name: string | null; customer_email: string | null; phone: string | null; company: string | null; plan: string | null;
   tags: string[] | null; channel: string | null; messages: number;
   last_body: string | null; last_at: string | null; last_author: string | null; waiting_since: string | null;
   proposal_id: string | null; confidence: number | null; proposal_detail: ProposalDetail | null;
@@ -59,8 +59,9 @@ function toRow(r: RowRecord, now: Date): DeskRow {
       : r.user_id ? { kind: 'person', id: r.user_id, name: r.user_name || r.user_email || 'Teammate' } : null,
     requester: {
       ...(r.customer_id ? { id: r.customer_id } : {}),
-      name: r.customer_name || r.customer_email || 'Unknown',
+      name: r.customer_name?.trim() || r.customer_email || 'Unknown',
       ...(r.customer_email ? { email: r.customer_email } : {}),
+      ...(r.phone ? { phone: r.phone } : {}),
       ...(r.company ? { company: r.company } : {}),
       ...(r.plan ? { plan: r.plan } : {}),
     },
@@ -78,6 +79,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
     proposal: r.proposal_id ? { id: r.proposal_id, confidence: r.confidence ?? 0, actor: r.proposal_detail?.actor ?? DEFAULT_AGENT } : null,
     claim: liveClaim(r.claim, now),
     handoff: r.handoff,
+    outgoing: r.outgoing,
   };
 }
 
@@ -126,10 +128,10 @@ export class DbStore implements DeskStore {
 
   private async select(db: Db, where = sql``, limit = 20_000): Promise<DeskRow[]> {
     const result = await db.execute<RowRecord>(sql`
-      select t.id, t.subject, t.status, t.priority, t.source, t.number, t.created_at, t.updated_at, t.agent_assignee, t.claim, t.handoff,
+      select t.id, t.subject, t.status, t.priority, t.source, t.number, t.created_at, t.updated_at, t.agent_assignee, t.claim, t.handoff, t.outgoing,
         eo.external_id as external, eo.imported_at,
         u.id as user_id, u.name as user_name, u.email as user_email,
-        c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.plan, o.name as company,
+        c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.phone, c.plan, o.name as company,
         tg.tags, cv.channel_type as channel, coalesce(mc.n, 0)::int as messages,
         lm.body as last_body, lm.created_at as last_at, lm.author_type as last_author,
         case when lm.author_type is null then t.created_at when lm.author_type = 'customer' then greatest(
@@ -207,7 +209,7 @@ export class DbStore implements DeskStore {
     // One after the other: a transaction has only one connection.
     const messages = await db.select({
       id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
-      authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
+      authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, delivery: schema.messages.delivery, body: schema.messages.body, visibility: schema.messages.visibility,
       mail: schema.messages.mail,
       attachments: sql<DeskMessage['attachments'] | null>`(select json_agg(json_strip_nulls(json_build_object('name', a.filename, 'url', a.storage_key, 'size', nullif(a.size, 0), 'type', a.content_type)) order by a.created_at)
         from attachments a where a.message_id = ${schema.messages.id})`,
@@ -234,6 +236,7 @@ export class DbStore implements DeskStore {
           id: m.id, ticketId: id, at: iso(m.at), from, body: m.body,
           kind: from.kind === 'system' ? 'system' : m.visibility === 'internal' ? 'note' : 'reply',
           ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
+          ...(m.delivery ? { delivery: m.delivery as Delivery } : {}),
           ...(m.attachments ? { attachments: m.attachments } : {}),
           ...(m.mail ? { mail: m.mail as DeskMessage['mail'] } : {}),
         };
@@ -274,7 +277,7 @@ export class DbStore implements DeskStore {
     const { ticketId, patch } = change;
     const at = new Date(change.at);
     const set: Partial<typeof schema.tickets.$inferInsert> = {};
-    if (change.message || change.events.some((e) => e.type !== 'claim' && e.type !== 'release')) set.updatedAt = at;
+    if (isNews(change)) set.updatedAt = at;
     if (patch?.status) {
       set.status = patch.status;
       set.closedAt = patch.status === 'closed' ? at : null;
@@ -287,9 +290,11 @@ export class DbStore implements DeskStore {
     }
     if (patch?.claim !== undefined) set.claim = patch.claim;
     if (patch?.handoff !== undefined) set.handoff = patch.handoff;
+    if (patch?.outgoing !== undefined) set.outgoing = patch.outgoing;
     if (Object.keys(set).length) await tx.update(schema.tickets).set(set).where(eq(schema.tickets.id, ticketId));
     if (patch?.tags) await this.setTags(tx, ticketId, before.ticket.tags, patch.tags);
     if (change.message) await this.addMessage(tx, change.message);
+    if (change.delivered) await tx.update(schema.messages).set({ delivery: change.delivered.delivery }).where(eq(schema.messages.id, change.delivered.messageId));
 
     for (const p of change.proposals ?? []) {
       const detail: ProposalDetail = {
@@ -346,6 +351,7 @@ export class DbStore implements DeskStore {
       authorName: from.kind !== 'system' && !authorId ? from.name : null,
       mail: message.mail ?? null,
       approvedBy: message.approvedBy ?? null,
+      delivery: message.delivery ?? null,
       visibility: message.kind === 'reply' ? 'public' : 'internal',
     });
     if (message.attachments?.length) {
@@ -393,14 +399,16 @@ export class DbStore implements DeskStore {
       await tx.execute(sql`select 1 from workspaces where id = ${this.workspaceId} for update`);
       const before = brought && await this.read(tx, brought.id);
       if (before) return before;
-      const email = input.requester.email?.trim().toLowerCase() || null;
-      const [known] = email
-        ? await tx.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers)
-          .where(and(eq(schema.customers.workspaceId, this.workspaceId), sql`lower(${schema.customers.email}) = ${email}`)).limit(1)
-        : [];
+      const c = schema.customers;
+      const { id: knownId } = input.requester;
+      const phone = input.requester.phone?.trim() || null;
+      const given = input.requester.email?.trim().toLowerCase() || null;
+      const who = knownId && UUID.test(knownId) ? eq(c.id, knownId) : given ? sql`lower(${c.email}) = ${given}` : null;
+      const [known] = who ? await tx.select({ id: c.id, name: c.name, email: c.email, phone: c.phone }).from(c).where(and(eq(c.workspaceId, this.workspaceId), who)).limit(1) : [];
+      const email = known?.email ?? given;
       const name = input.requester.name?.trim() || known?.name || email || 'Unknown';
-      const customerId = known?.id ?? (await tx.insert(schema.customers)
-        .values({ workspaceId: this.workspaceId, name, email }).returning({ id: schema.customers.id }))[0].id;
+      const customerId = known?.id ?? (await tx.insert(c).values({ workspaceId: this.workspaceId, name, email, phone }).returning({ id: c.id }))[0].id;
+      if (known && phone && !known.phone) await tx.update(c).set({ phone }).where(eq(c.id, known.id));
       const numbered = await tx.execute<{ next: number }>(sql`
         select greatest(1000, coalesce((select max(number) from tickets where workspace_id = ${this.workspaceId}), 0),
           coalesce((select max(external_id::bigint) from external_objects where workspace_id = ${this.workspaceId} and object_type = 'ticket' and external_id ~ '^[0-9]{1,9}$'), 0))::int + 1 as next`);
@@ -424,6 +432,12 @@ export class DbStore implements DeskStore {
     await this.keep(unpack(brought).bytes);
     const done = await this.transact(ref, (thread) => planReceived(thread, body, at, brought));
     return 'thread' in done ? done.thread : done.ok ? this.thread(ref) : null;
+  }
+
+  async mergedInto(ticketId: string): Promise<string | null> {
+    const t = schema.tickets;
+    const [found] = await this.db.select({ into: t.mergedIntoTicketId }).from(t).where(and(eq(t.workspaceId, this.workspaceId), eq(t.id, ticketId)));
+    return found?.into ?? null;
   }
 
   async people(): Promise<Teammate[]> {
@@ -470,11 +484,11 @@ export class DbStore implements DeskStore {
 
   async customers(): Promise<Requester[]> {
     const t = schema.customers;
-    const rows = await this.db.select({ id: t.id, name: t.name, email: t.email, plan: t.plan, company: schema.organizations.name })
+    const rows = await this.db.select({ id: t.id, name: t.name, email: t.email, phone: t.phone, plan: t.plan, company: schema.organizations.name })
       .from(t).leftJoin(schema.organizations, eq(schema.organizations.id, t.orgId)).where(eq(t.workspaceId, this.workspaceId));
     return rows.map((c): Requester => ({
-      id: c.id, name: c.name || c.email || 'Unknown',
-      ...(c.email ? { email: c.email } : {}), ...(c.company ? { company: c.company } : {}), ...(c.plan ? { plan: c.plan } : {}),
+      id: c.id, name: c.name.trim() || c.email || 'Unknown',
+      ...(c.email ? { email: c.email } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.company ? { company: c.company } : {}), ...(c.plan ? { plan: c.plan } : {}),
     }));
   }
 

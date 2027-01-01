@@ -1,5 +1,6 @@
 /** Applying a `Change` to a ticket held in memory. Used by the file store. */
 
+import { isNews } from './plan';
 import type { Change, DeskEvent, DeskMessage, DeskRow, Proposal } from './types';
 
 export interface TicketState {
@@ -39,7 +40,7 @@ export function applyChange(state: TicketState, change: Change): boolean {
   if (change.needsWaiting && state.proposals.find((p) => p.id === change.needsWaiting)?.state !== 'waiting') return false;
   const { patch } = change;
   if (patch) {
-    for (const key of ['status', 'priority', 'assignee', 'tags', 'claim', 'handoff'] as const) {
+    for (const key of ['status', 'priority', 'assignee', 'tags', 'claim', 'handoff', 'outgoing'] as const) {
       if (patch[key] !== undefined) (state.row as unknown as Record<string, unknown>)[key] = patch[key];
     }
   }
@@ -48,14 +49,15 @@ export function applyChange(state: TicketState, change: Change): boolean {
     const after = state.messages.findLastIndex((m) => m.at <= change.message!.at);
     state.messages.splice(after + 1, 0, change.message);
   }
+  const { delivered } = change;
+  if (delivered) state.messages = state.messages.map((m) => (m.id === delivered.messageId ? { ...m, delivery: delivered.delivery } : m));
   for (const p of change.proposals ?? []) {
     const i = state.proposals.findIndex((q) => q.id === p.id);
     if (i >= 0) state.proposals[i] = p;
     else state.proposals.unshift(p);
   }
   state.events.push(...change.events);
-  // Taking a ticket in hand is not news about the ticket, and coming in does not make it younger.
-  if (change.message || change.events.some((e) => e.type !== 'claim' && e.type !== 'release' && e.type !== 'imported')) state.row.updatedAt = change.at;
+  if (isNews(change)) state.row.updatedAt = change.at;
   summarize(state);
   return true;
 }

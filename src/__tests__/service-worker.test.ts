@@ -12,3 +12,14 @@ it('leaves API calls to the browser, so that the inbox notices a lost connection
   listeners.fetch({ request: { method: 'GET', url: 'http://localhost/api/desk/stream', mode: 'cors' }, respondWith });
   expect(respondWith).not.toHaveBeenCalled();
 });
+
+it('is not in the way of an answer that is sent while its page is left', () => {
+  const listeners: Record<string, (event: unknown) => void> = {};
+  runInNewContext(readFileSync(join(process.cwd(), 'public/sw.js'), 'utf-8'), {
+    self: { addEventListener: (name: string, run: (event: unknown) => void) => { listeners[name] = run; }, skipWaiting() {} }, URLPattern: class { constructor(readonly parts: object) {} }, caches: { open: async () => ({ addAll() {} }) },
+  });
+  const addRoutes = vi.fn();
+  listeners.install({ waitUntil() {}, addRoutes });
+  // `*` also stands for slashes there.
+  expect(addRoutes).toHaveBeenCalledWith({ condition: { urlPattern: { parts: { pathname: '/api/*' } } }, source: 'network' });
+});
