@@ -38,7 +38,7 @@ export function OnlyTheList({ summary }: { summary: Summary }) {
   return (
     <p className="mt-4 max-w-[68ch] border-l-2 border-wait pl-3 text-ink">
       <span className="font-semibold">{silent.count === summary.counts.tickets ? 'This is only the list.' : `${file ?? 'One of the files'} is only the list of ${plural(silent.count, 'ticket')}.`}</span> They come in with subject and customer, without what was written.
-      {from && <> Whole conversations: {from.how} <a href={from.url} target="_blank" rel="noreferrer" className="link">Help page</a></>}
+      {from && <> {from.whole} <a href={from.url} target="_blank" rel="noreferrer" className="link">Help page</a></>}
     </p>
   );
 }
@@ -153,14 +153,14 @@ function Cases({ cases, count, what, done, onMore }: { cases: Case[]; count: num
     <div className="mt-1.5">
       <div className="max-h-[26rem] overflow-auto">
         <table className="grid-table">
-          <thead><tr>{tickets && <th>Ticket</th>}<th className="w-full">{what}</th>{ends && <th>What is done</th>}{places && <th>Where</th>}</tr></thead>
+          <thead><tr>{tickets && <th>Ticket</th>}<th className="w-full">{what}</th>{ends && <th>What is done</th>}{places && <th className="max-sm:hidden">Where</th>}</tr></thead>
           <tbody>
             {shown.map((c, i) => (
               <tr key={i}>
                 {tickets && <td className="mono whitespace-nowrap">{c.ticket && `#${c.ticket}`}</td>}
-                <td dir="auto" className="text-ink [overflow-wrap:anywhere]">{c.text}</td>
+                <td dir="auto" className="text-ink [overflow-wrap:anywhere]">{c.text}{c.where && <span dir="ltr" className="mono block text-dim sm:hidden">{c.where}</span>}</td>
                 {ends && <td className="min-w-40 sm:whitespace-nowrap">{c.done}</td>}
-                {places && <td className="mono text-dim [overflow-wrap:anywhere] sm:whitespace-nowrap">{c.where}</td>}
+                {places && <td className="mono whitespace-nowrap text-dim max-sm:hidden">{c.where}</td>}
               </tr>
             ))}
           </tbody>
@@ -271,7 +271,7 @@ export function Columns({ table, disabled, onChange }: { table: Table; disabled:
           {(Object.keys(KIND_NAME) as TableKind[]).map((k) => <option key={k} value={k}>{KIND_NAME[k]}</option>)}
         </select>
         {table.zone && (
-          <label className="flex items-center gap-2 font-normal text-text">Its dates are in the time of
+          <label className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-normal text-text">Its dates are in the time of
             <select disabled={disabled} value={table.zone} onChange={(e) => onChange({ zone: e.target.value })} className={select}>
               {[...new Set([table.zone, Intl.DateTimeFormat().resolvedOptions().timeZone, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((z) => <option key={z}>{z}</option>)}
             </select>
