@@ -137,7 +137,7 @@ if [[ -d "$FMV_DIR" ]]; then
 fi
 CMDS
 
-echo "[3.5/6] Pushing database schema..."
+echo "[3.5/6] Bringing the database up to this version..."
 "${SSH_CMD[@]}" bash -s -- "$REMOTE_APP_DIR" "$REMOTE_SHARED_DIR" <<'CMDS'
 set -euo pipefail
 APP_DIR="$1"
@@ -149,10 +149,8 @@ if [[ -f "$SHARED_DIR/.env" ]]; then
 fi
 
 if [[ -n "${DATABASE_URL:-}" ]]; then
-  if ! npx drizzle-kit push --force 2>&1; then
-    echo "ERROR: Schema push failed. Check database connectivity and schema compatibility."
-    echo "The service will still restart, but features requiring new columns may fail."
-  fi
+  # Stops the deploy when it fails: the old program goes on running on the old tables.
+  node scripts/db-steps.mjs
 else
   echo "SKIP: DATABASE_URL not set"
 fi
