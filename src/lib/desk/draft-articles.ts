@@ -113,11 +113,11 @@ const SAY: Record<Language, { hi: (name: string) => string; other: string; close
 /**
  * How often a match with such evidence was right, in the order of `evidence`.
  * Fitted on 328 tickets. On 40 others that nobody had looked at, 14 of the 17
- * drafts that said 75 % or more were right.
+ * drafts that said 75 to 80 % were right, and more than that it never says.
  */
 const WORTH = [0.83, 1.51, -0.74, -0.47, -0.97, 0.14, 1.24, 2.43];
 const BASE = -2.63;
-const MOST_SURE = 0.85;
+const MOST_SURE = 0.8;
 /** Below this a person has more to correct than to write. */
 const ENOUGH = 0.74;
 
