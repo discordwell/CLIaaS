@@ -1,21 +1,26 @@
 /** Takes an export of another helpdesk into the desk, the same way the page /import does. */
 
-import { openAsBlob, readdirSync, statSync } from 'fs';
+import { openAsBlob, readdirSync, statSync, writeFileSync } from 'fs';
 import { basename, join, resolve } from 'path';
 import chalk from 'chalk';
 import type { Command } from 'commander';
 import type { Source } from '@/lib/import/archive';
 import { choose } from '@/lib/import/choose';
 import { importerFor } from '@/lib/import/http';
-import type { Importer } from '@/lib/import/merge';
+import { compare, decidedBefore, isNews, prefixesOf, type Comparison, type Importer } from '@/lib/import/merge';
 import { readExport } from '@/lib/import/read';
-import { countsOf, type Counts, type ImportRecord, type Problem } from '@/lib/import/types';
+import { repliesAt } from '@/lib/import/replies';
+import { problemsCsv } from '@/lib/import/report';
+import { countsOf, type Counts, type Decisions, type ImportRecord, type ReadResult } from '@/lib/import/types';
+import type { Problem } from '@/lib/import/types';
 import { isJsonMode, output, outputError } from '../output.js';
 
 interface Options {
   dryRun?: boolean;
   onlyOpen?: boolean;
   since?: string;
+  closeSilent?: string;
+  problems?: string;
   zone?: string;
   monthFirst?: boolean;
   undo?: string;
@@ -30,14 +35,16 @@ const LEVELS: Array<[Problem['level'], string, (text: string) => string]> = [['l
 const counted = (c: Counts): string =>
   [n(c.tickets, 'ticket'), n(c.messages, 'message'), n(c.customers, 'customer'), c.organizations && n(c.organizations, 'company', 'companies'), c.team && n(c.team, 'teammate'), c.articles && n(c.articles, 'article')].filter(Boolean).join(', ');
 
-function printProblems(problems: Problem[]): void {
+function printProblems({ problems, cases }: ReadResult): void {
   for (const [level, title, paint] of LEVELS) {
     const mine = problems.filter((p) => p.level === level);
     if (!mine.length) continue;
     console.log(`\n${paint(title)}`);
     for (const p of mine) {
       console.log(`  ${p.title}. ${p.done}`.trimEnd());
-      if (p.example) console.log(chalk.dim(`    ${p.example}`));
+      const [first] = cases[p.kind] ?? [];
+      const seen = [first?.where, first?.ticket && `#${first.ticket}`, first?.text].filter(Boolean).join('  ');
+      if (seen) console.log(chalk.dim(`    ${seen}`));
     }
   }
 }
@@ -45,6 +52,19 @@ function printProblems(problems: Problem[]): void {
 function filesIn(path: string): string[] {
   if (!statSync(path).isDirectory()) return [path];
   return readdirSync(path).filter((name) => !name.startsWith('.')).flatMap((name) => filesIn(join(path, name)));
+}
+
+const newsOf = ({ added, changed, unchanged }: Comparison): string => {
+  if (!added.length && !changed.length) return `All ${n(unchanged, 'ticket')} are here already. Nothing new.`;
+  const kept = changed.filter((c) => c.kept.length).length;
+  return `${[changed.length && `${changed.length.toLocaleString('en-US')} changed`, added.length && `${added.length.toLocaleString('en-US')} new`].filter(Boolean).join(', ')}. The other ${unchanged.toLocaleString('en-US')} are here already and stay as they are.${kept ? ` ${n(kept, 'ticket was', 'tickets were')} changed here as well: what was done here stays.` : ''}`;
+};
+
+/** As the page says it: the first thing somebody is afraid of. */
+async function printMails(dir?: string): Promise<void> {
+  const { openDesk } = await import('@/lib/desk');
+  const { mail, through } = await repliesAt(await openDesk({ dir }));
+  console.log(chalk.dim(`An import mails nobody and starts no rule, webhook or agent. ${through.length ? `Replies written later go out through the connected helpdesk (${through.join(', ')}).` : mail ? 'Replies written later go out by e-mail.' : 'Replies written later stay here until e-mail is connected.'}`));
 }
 
 async function open(dir?: string): Promise<{ importer: Importer; close: () => Promise<void> }> {
@@ -68,7 +88,7 @@ async function takeOut(name: string, keepWorked: boolean, dir?: string): Promise
     const result = await importer.undo(name, keepWorked);
     if (!result.ok) {
       const which = result.tickets ? ` #${result.tickets.slice(0, 10).join(', #')}${result.tickets.length > 10 ? ' and more' : ''}` : '';
-      throw new Error(`${result.error}${which}${result.code === 'worked_on' ? '\nTo keep those and take out the rest, add --keep-worked.' : ''}`);
+      throw new Error(`${result.error}${result.later ? `\ncliaas import --undo ${result.later.name}` : ''}${which}${result.code === 'worked_on' ? '\nTo keep those and take out the rest, add --keep-worked.' : ''}`);
     }
     output(result, () => console.log(`${n(result.tickets, 'ticket')} taken out.${result.kept.length ? ` ${n(result.kept.length, 'ticket')} kept: #${result.kept.join(', #')}` : ''}`));
   } finally {
@@ -82,7 +102,7 @@ async function listImports(dir?: string): Promise<void> {
     const imports = await importer.list();
     output({ imports }, () => {
       if (!imports.length) console.log('Nothing was imported yet.');
-      for (const r of imports) console.log(`${r.name}  ${n(r.added, 'new ticket')}, ${r.updated} updated  ${chalk.dim(r.by)}`);
+      for (const r of imports) console.log(`${r.name}  ${n(r.added, 'new ticket')}, ${r.updated} changed  ${chalk.dim(`${r.by}  ${r.files.join(', ')}`)}`);
     });
   } finally {
     await close();
@@ -91,36 +111,49 @@ async function listImports(dir?: string): Promise<void> {
 
 async function run(paths: string[], options: Options): Promise<void> {
   const since = sinceDate(options.since);
+  const quiet = sinceDate(options.closeSilent);
   const sources: Source[] = [];
   for (const path of paths) {
     const root = resolve(path);
     for (const file of filesIn(root)) sources.push({ name: file === root ? basename(file) : file.slice(resolve(root, '..').length + 1), blob: await openAsBlob(file) });
   }
   const live = process.stderr.isTTY && !isJsonMode();
-  const zone = options.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const read = await readExport(sources, { zone, ...(options.monthFirst ? { dayFirst: false } : {}) }, live ? (p) => process.stderr.write(`\r\x1b[K${Math.round(p.done * 100)} %  ${n(p.tickets, 'ticket')}`) : undefined);
-  if (live) process.stderr.write('\r\x1b[K');
-  const model = choose(read.model, { onlyOpen: options.onlyOpen, since });
-  const counts = countsOf(model);
-  const nothing = !counts.tickets && !counts.customers && !counts.articles;
-  if (!isJsonMode()) {
-    console.log(`${chalk.bold(read.from || 'Nothing recognised')}: ${counted(counts)}`);
-    for (const t of read.tables) console.log(chalk.dim(`  ${t.file}: ${t.headers.map((h, i) => (t.columns[i] ? `${h} = ${t.columns[i]}` : `${h} left out`)).join(', ')}`));
-    printProblems(read.problems);
-    console.log();
-  }
-  if (nothing) throw new Error('There is nothing in here that this program can take in.');
-
-  if (options.dryRun) {
-    output({ from: read.from, counts, files: read.files, tables: read.tables, problems: read.problems }, () => console.log('Nothing was changed. Without --dry-run it comes in.'));
-    return;
-  }
   const { importer, close } = await open(options.dir);
   try {
-    const done: ImportRecord = await importer.write(model, { from: read.from, by: process.env.CLIAAS_USER?.trim() || 'You', files: paths.map((p) => basename(p)), problems: read.problems });
+    // What was decided in an earlier import holds again, unless it is said here.
+    const before = decidedBefore(await importer.list());
+    const tables = Object.fromEntries(Object.entries(before.tables ?? {}).map(([key, t]) => [key, { ...t, ...(options.zone ? { zone: options.zone } : {}), ...(options.monthFirst ? { dayFirst: false } : {}) }]));
+    const zone = options.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const read = await readExport(sources, { zone, tables, statuses: before.statuses, ...(options.monthFirst ? { dayFirst: false } : {}) }, live ? (p) => process.stderr.write(`\r\x1b[K${Math.round(p.done * 100)} %  ${n(p.tickets, 'ticket')}`) : undefined);
+    if (live) process.stderr.write('\r\x1b[K');
+    if (options.problems) writeFileSync(options.problems, problemsCsv(read.problems, read.cases));
+    const model = choose(read.model, { onlyOpen: options.onlyOpen, since, quiet, team: before.team });
+    const counts = countsOf(model);
+    const news = compare(model, await importer.known(prefixesOf(model)), { decided: before.statuses });
+    if (!isJsonMode()) {
+      console.log(`${chalk.bold(read.from || 'Nothing recognised')}: ${counted(counts)}`);
+      for (const t of read.tables) console.log(chalk.dim(`  ${t.file}: ${t.headers.map((h, i) => (t.columns[i] ? `${h} = ${t.columns[i]}` : `${h} left out`)).join(', ')}${t.zone ? `; dates in the time of ${t.zone}` : ''}`));
+      printProblems(read);
+      if (options.problems) console.log(chalk.dim(`\nEvery single one is in ${options.problems}.`));
+      if (news.unchanged || news.changed.length) console.log(`\n${newsOf(news)}`);
+      console.log();
+    }
+    if (read.nothing) throw new Error(read.nothing);
+    if (!counts.tickets && !counts.customers && !counts.articles) throw new Error('No ticket fits.');
+
+    if (options.dryRun) {
+      if (!isJsonMode()) await printMails(options.dir);
+      output({ from: read.from, counts, new: news.added.length, changed: news.changed.length, unchanged: news.unchanged, files: read.files, tables: read.tables, problems: read.problems }, () => console.log('Nothing was changed. Without --dry-run it comes in.'));
+      return;
+    }
+    const decisions: Decisions = {
+      ...before, tables: { ...before.tables, ...Object.fromEntries(read.tables.filter((t) => !t.lacks).map(({ key, kind, columns, zone: z, dayFirst }) => [key, { kind, columns, ...(z ? { zone: z } : {}), ...(dayFirst !== undefined ? { dayFirst } : {}) }])) },
+    };
+    const done: ImportRecord = await importer.write(model, { from: read.from, by: process.env.CLIAAS_USER?.trim() || 'You', files: paths.map((p) => basename(p)), problems: read.problems, decisions });
+    if (!isJsonMode() && isNews(news)) await printMails(options.dir);
     output(done, () => {
       if (!done.name) { console.log(`Nothing new. ${n(done.unchanged, 'ticket is', 'tickets are')} here already.`); return; }
-      console.log(`${chalk.green('Done.')} ${n(done.added, 'new ticket')}${done.updated ? `, ${done.updated} updated` : ''}${done.unchanged ? `, ${done.unchanged} as before` : ''}.`);
+      console.log(`${chalk.green('Done.')} ${n(done.added, 'new ticket')}${done.updated ? `, ${done.updated} changed` : ''}${done.unchanged ? `, ${done.unchanged} as before` : ''}.`);
       console.log(chalk.dim(`To take it out again: cliaas import --undo ${done.name}`));
     });
   } finally {
@@ -135,6 +168,8 @@ export function registerImportCommand(program: Command): void {
     .option('--dry-run', 'Only say what would come in and what is wrong with it')
     .option('--only-open', 'Leave solved and closed tickets out')
     .option('--since <date>', 'Only tickets that moved since then')
+    .option('--close-silent <date>', 'Unfinished tickets on which nobody wrote since then come in closed')
+    .option('--problems <file>', 'Save everything that was wrong, ticket by ticket, as CSV')
     .option('--zone <zone>', 'Time zone of dates that have none (default: the one of this machine)')
     .option('--month-first', 'Read 03/04 as March 4')
     .option('--list', 'Show earlier imports')

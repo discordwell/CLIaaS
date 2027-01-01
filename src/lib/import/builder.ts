@@ -8,7 +8,7 @@ import type { Status, Priority } from '../desk/types';
 import { dayComesFirst, isNumbersOnly, readDate } from './dates';
 import type { Report } from './report';
 import { clean, hash, htmlToText, looksLikeHtml } from './text';
-import { emptyModel, type Attachment, type ImportModel, type Message, type Person, type ReadOptions, type Teammate, type Ticket } from './types';
+import { emptyModel, type Attachment, type Case, type ImportModel, type Message, type Person, type ReadOptions, type Teammate, type Ticket } from './types';
 
 export interface PersonIn {
   id?: string | null;
@@ -47,6 +47,9 @@ export interface TicketIn {
   /** Spam, or deleted there. */
   gone?: boolean;
   where: string;
+  /** From a folder of our own: decided before. */
+  said?: string;
+  quiet?: true;
 }
 
 export interface MessageIn extends BodyIn {
@@ -95,6 +98,13 @@ const LONG = 50_000;
 const LONGEST = 1_000_000;
 const OLDEST = Date.UTC(1990, 0, 1);
 
+/** 2026-12-30 18:05, in UTC. */
+const minute = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
+const STATUS_NAME: Record<Status, string> = { open: 'Open', pending: 'Waiting for customer', on_hold: 'On hold', solved: 'Solved', closed: 'Closed' };
+
+const hostOf = (url: string): string => { try { return new URL(url).host; } catch { return 'the old helpdesk'; } };
+
 const words = (value: string): string => value.trim().toLowerCase().replace(/[_\s-]+/g, ' ');
 
 const STATUS: Record<string, Status> = {
@@ -127,7 +137,10 @@ const FORMULA = /^\s*[=+@-]\s*(?:[A-Za-z][\w.]*\s*\(|cmd\s*\||\w+\|)/;
 
 /** One product's records in one file: how its ids are written and its dates are to be read. */
 export class Intake {
-  dayFirst: boolean | null = null;
+  /** Seen in the dates themselves. */
+  private dayFirst: boolean | null = null;
+  /** There are dates without a time zone; there are dates that could be read both ways. */
+  naive = false;
   ambiguous = false;
 
   constructor(
@@ -138,26 +151,37 @@ export class Intake {
     readonly label: string,
     /** Dates without a zone are in this one; `known` when the product documents it. */
     readonly zone: { name: string; known: boolean },
+    private readonly usual?: boolean,
   ) {}
 
-  when(raw: unknown): When {
+  /** What a date is taken for when it says nothing itself. */
+  get usualDayFirst(): boolean { return this.usual ?? !this.zone.name.startsWith('America/'); }
+
+  private zoneless(raw: string, at: number, where: Case): void {
+    if (this.zone.known) return;
+    this.naive = true;
+    this.build.report.add('no_zone', { ...where, text: raw, done: `Read in the time of ${this.zone.name}: ${minute(at)}.` });
+  }
+
+  when(raw: unknown, where: Case): When {
     if (raw === null || raw === undefined || raw === '') return null;
     if (typeof raw === 'string' && isNumbersOnly(raw)) {
-      const first = dayComesFirst(raw);
-      if (first === null) this.ambiguous = true;
-      else this.dayFirst ??= first;
+      this.dayFirst ??= dayComesFirst(raw);
       return raw;
     }
     const read = readDate(raw, this.zone.name, true);
-    if (read?.naive && !this.zone.known) this.build.report.add('no_zone', String(raw));
+    if (read?.naive) this.zoneless(String(raw), read.at, where);
     return read?.at ?? null;
   }
 
-  settle(when: When, usualDayFirst: boolean): number | null {
+  settle(when: When, where: Case): number | null {
     if (typeof when !== 'string') return when;
-    const read = readDate(when, this.zone.name, this.dayFirst ?? usualDayFirst);
-    if (read?.naive && !this.zone.known) this.build.report.add('no_zone', when);
-    if (this.dayFirst === null && dayComesFirst(when) === null) this.build.report.add('day_or_month', when);
+    const read = readDate(when, this.zone.name, this.dayFirst ?? this.usualDayFirst);
+    if (read?.naive) this.zoneless(when, read.at, where);
+    if (read && this.dayFirst === null && dayComesFirst(when) === null) {
+      this.ambiguous = true;
+      this.build.report.add('day_or_month', { ...where, text: when, done: `Read as ${minute(read.at)}.` });
+    }
     return read?.at ?? null;
   }
 
@@ -197,32 +221,35 @@ export class Builder {
 
   constructor(readonly report: Report, readonly options: ReadOptions = {}) {}
 
-  clean(raw: string, example?: string): string {
+  clean(raw: string, where: Case = {}): string {
     const { text, bad } = clean(raw);
-    if (bad) this.report.add('bad_characters', example ?? text);
+    if (bad) this.report.add('bad_characters', { ...where, text });
     return text;
   }
 
   /** One line: a name, a subject. */
-  words(raw: string | null | undefined): string {
+  words(raw: string | null | undefined, where: Case = {}): string {
     if (!raw) return '';
-    const text = this.clean(String(raw)).replace(/\s+/g, ' ').trim();
-    if (FORMULA.test(text)) this.report.add('formula', text);
+    const text = this.clean(String(raw), where).replace(/\s+/g, ' ').trim();
+    if (FORMULA.test(text)) this.report.add('formula', { ...where, text });
     return text;
   }
 
-  status(raw: string | null | undefined, where: string): Status | undefined {
-    if (raw === null || raw === undefined || !raw.trim()) return undefined;
-    const known = STATUS[words(raw)];
-    if (known) return known;
-    this.report.add('unknown_status', `${where}: ${raw}`, raw.trim());
-    return this.options.statuses?.[raw.trim()] ?? 'open';
+  status(raw: string | null | undefined, where: Case): { status?: Status; said?: string } {
+    const said = raw?.trim();
+    if (!said) return {};
+    const known = STATUS[words(said)];
+    if (known) return { status: known };
+    const status = this.options.statuses?.[said] ?? 'open';
+    this.report.add('unknown_status', { ...where, text: said, done: `Comes in as ${STATUS_NAME[status]}.` }, said);
+    return { status, said };
   }
 
-  priority(raw: string | null | undefined, where: string): Priority | undefined {
-    if (raw === null || raw === undefined || !raw.trim()) return undefined;
-    const known = PRIORITY[words(raw)];
-    if (!known) this.report.add('unknown_priority', `${where}: ${raw}`, raw.trim());
+  priority(raw: string | null | undefined, where: Case): Priority | undefined {
+    const said = raw?.trim();
+    if (!said) return undefined;
+    const known = PRIORITY[words(said)];
+    if (!known) this.report.add('unknown_priority', { ...where, text: said }, said);
     return known ?? 'normal';
   }
 
@@ -259,17 +286,18 @@ export class Builder {
 
   ticket(intake: Intake, t: TicketIn): Again {
     const id = `${intake.prefix}-${t.id}`;
+    const at: Case = { where: t.where, ticket: t.number ?? t.id };
     if (t.gone) {
-      if (!this.gone.has(id)) this.report.add('gone', `${t.where}: ${t.subject ?? t.id}`);
+      if (!this.gone.has(id)) this.report.add('gone', { ...at, text: t.subject ?? '' });
       this.gone.add(id);
       return false;
     }
     const channel = t.channel ? CHANNEL[words(t.channel)] ?? 'other' : undefined;
     const draft: TicketDraft = {
       id, externalId: t.id, source: intake.source, intake, where: t.where,
-      created: intake.when(t.createdAt), updated: intake.when(t.updatedAt),
+      created: intake.when(t.createdAt, at), updated: intake.when(t.updatedAt, at),
       ...(t.number && t.number !== t.id ? { number: t.number } : {}),
-      ...(t.subject !== undefined && t.subject !== null ? { subject: this.words(t.subject) } : {}),
+      ...(t.subject !== undefined && t.subject !== null ? { subject: this.words(t.subject, at) } : {}),
       ...(channel ? { channel } : {}),
       ...(t.tags ? { tags: [...new Set(t.tags.map((x) => this.words(x)).filter(Boolean))] } : {}),
       ...(t.assignee !== undefined ? { assignee: this.person(intake, t.assignee) } : {}),
@@ -277,12 +305,12 @@ export class Builder {
     };
     const before = this.tickets.get(id);
     if (before) {
-      this.report.add('duplicate_ticket', `${t.where}: #${t.number ?? t.id} ${draft.subject ?? ''}`);
+      this.report.add('duplicate_ticket', { ...at, text: draft.subject });
       if (typeof before.updated === 'number' && typeof draft.updated === 'number' && draft.updated < before.updated) return 'older';
     }
-    const status = this.status(t.status, t.where);
-    const priority = this.priority(t.priority, t.where);
-    if (status) draft.status = status;
+    const { status, said = t.said } = this.status(t.status, at);
+    const priority = this.priority(t.priority, at);
+    if (status) Object.assign(draft, { status, said, quiet: t.quiet });
     if (priority) draft.priority = priority;
     this.tickets.set(id, before ? { ...before, ...draft } : draft);
     return before ? 'newer' : false;
@@ -290,30 +318,31 @@ export class Builder {
 
   message(intake: Intake, m: MessageIn, again: Again): void {
     const ticketId = `${intake.prefix}-${m.ticket}`;
+    const at: Case = { where: m.where, ticket: this.tickets.get(ticketId)?.number ?? m.ticket };
     const html = m.html ?? (m.text && looksLikeHtml(m.text) ? m.text : null);
-    let body = this.clean(html ? htmlToText(html) : m.text ?? '').replace(/^\n+|\s+$/g, '');
+    let body = this.clean(html ? htmlToText(html) : m.text ?? '', at).replace(/^\n+|\s+$/g, '');
     const attachments = m.attachments?.filter((a) => a.name || a.url);
     if (!body) {
       if (!attachments?.length) {
-        if (!again && !m.opening) this.report.add('empty_message', m.where);
+        if (!again && !m.opening) this.report.add('empty_message', at);
         return;
       }
       // Somebody sent only a file: its name is what there is to read.
       body = attachments.map((a) => `[${a.name}]`).join('\n');
     } else if (/^\s*=\s*[A-Za-z][\w.]*\s*\(/.test(body)) {
-      this.report.add('formula', body);
+      this.report.add('formula', { ...at, text: body });
     }
     const author = m.bot ? `agent:${m.bot}` : this.person(intake, m.author) ?? '';
-    const created = intake.when(m.createdAt);
+    const created = intake.when(m.createdAt, at);
     const id = m.ownId ?? `${intake.prefix}-msg-${m.id ?? hash(`${m.ticket}\n${author}\n${created}\n${body}`)}`;
     if (this.messages.has(id)) {
-      if (!again) this.report.add('duplicate_message', `${m.where}: ${body}`);
+      if (!again) this.report.add('duplicate_message', { ...at, text: body });
       if (again !== 'newer' || this.messages.get(id)!.body === body) return;
     } else if (body.length > LONGEST) {
-      this.report.add('cut_message', `${m.where}: ${body.slice(0, 100)}`);
+      this.report.add('cut_message', { ...at, text: body.slice(0, 200) });
       body = body.slice(0, LONGEST);
     } else if (body.length > LONG) {
-      this.report.add('long_message', `${m.where}, ${body.length.toLocaleString('en-US')} characters: ${body.slice(0, 80)}`);
+      this.report.add('long_message', { ...at, text: `${body.length.toLocaleString('en-US')} characters: ${body.slice(0, 100)}` });
     }
     this.messages.set(id, {
       id, ticketId, author, body, type: m.type, created, opening: m.opening, intake, where: m.where, ...(attachments?.length ? { attachments } : {}),
@@ -322,7 +351,6 @@ export class Builder {
 
   finish(): { model: ImportModel; people: Teammate[] } {
     const model = emptyModel();
-    const usualDayFirst = this.options.dayFirst ?? !this.options.zone?.startsWith('America/');
     const { report } = this;
 
     // Two records with one mail address are one person.
@@ -332,12 +360,23 @@ export class Builder {
       if (!p.email) continue;
       const first = byEmail.get(p.email);
       if (!first) { byEmail.set(p.email, p); continue; }
-      if (p.known) report.add('duplicate_person', `${p.name} and ${first.name}: ${p.email}`);
+      if (p.known) report.add('duplicate_person', { text: `${p.email}: ${p.name}`, done: `Is ${first.name || p.name}.` });
       same.set(p.id, first.id);
       first.name ||= p.name;
       first.phone ??= p.phone;
       first.orgId ??= p.orgId;
       first.team ??= p.team;
+      this.people.delete(p.id);
+    }
+    // A list knows who has a ticket by name only. Somebody of that name who works here is the same person.
+    const assigned = new Set([...this.tickets.values()].map((t) => (t.assignee ? same.get(t.assignee) ?? t.assignee : '')));
+    const called = new Map<string, PersonDraft>();
+    const staff = [...this.people.values()].filter((p) => p.name && (p.team || assigned.has(p.id)));
+    for (const p of staff.sort((a, b) => Number(!a.email) - Number(!b.email))) {
+      const first = called.get(p.name);
+      if (!first) { called.set(p.name, p); continue; }
+      if (p.email || p.externalId !== p.name) continue;
+      same.set(p.id, first.id);
       this.people.delete(p.id);
     }
     const whois = (id: string | null | undefined): string | null => (id ? same.get(id) ?? id : null);
@@ -346,7 +385,7 @@ export class Builder {
     const threads = new Map<string, MessageDraft[]>();
     for (const m of this.messages.values()) {
       if (!this.tickets.has(m.ticketId)) {
-        if (!this.gone.has(m.ticketId)) report.add('orphan_message', `${m.where}: ${m.body}`);
+        if (!this.gone.has(m.ticketId)) report.add('orphan_message', { where: m.where, text: m.body });
         continue;
       }
       const thread = threads.get(m.ticketId);
@@ -381,8 +420,8 @@ export class Builder {
       const isTeam = told ?? (reason.has(p.id) || (answers && !p.known));
       if (isTeam) team.add(p.id);
       if (!p.name && !p.email) {
-        report.add('unknown_person', `${p.id}`);
         p.name = `${p.source ? p.source[0].toUpperCase() + p.source.slice(1) : 'Person'} ${p.externalId}`;
+        report.add('unknown_person', { text: p.externalId, done: `Is called ${p.name}.` });
       }
       if (isTeam || (why && told !== false)) {
         people.push({ id: p.id, name: p.name || p.email!, ...(p.email ? { email: p.email } : {}), team: isTeam, why });
@@ -392,8 +431,8 @@ export class Builder {
     // Dates: the last one of the export stands in where nothing better is known, so that a second import finds the same.
     const now = Date.now() + DAY;
     let latest = OLDEST;
-    const settle = (when: When, intake: Intake): number | null | 'future' => {
-      const at = intake.settle(when, usualDayFirst);
+    const settle = (when: When, intake: Intake, where: Case): number | null | 'future' => {
+      const at = intake.settle(when, where);
       if (at === null || at < OLDEST) return null;
       if (at > now) return 'future';
       if (at > latest) latest = at;
@@ -402,24 +441,28 @@ export class Builder {
     interface Dates { created: number | null | 'future'; updated: number | null | 'future'; messages: Array<number | null | 'future'> }
     const dates = new Map<string, Dates>();
     for (const t of this.tickets.values()) {
+      const ticket = t.number ?? t.externalId;
       dates.set(t.id, {
-        created: settle(t.created, t.intake), updated: settle(t.updated, t.intake),
-        messages: (threads.get(t.id) ?? []).map((m) => settle(m.created, m.intake)),
+        created: settle(t.created, t.intake, { where: t.where, ticket }), updated: settle(t.updated, t.intake, { where: t.where, ticket }),
+        messages: (threads.get(t.id) ?? []).map((m) => settle(m.created, m.intake, { where: m.where, ticket })),
       });
     }
 
     let unknown = false;
-    let silent = 0;
+    const silent = new Map<Intake, Case[] | null>();
     for (const t of this.tickets.values()) {
       const { intake, where, created: _c, updated: rawUpdated, requester, assignee, ...rest } = t;
+      const ticket = t.number ?? t.externalId;
+      const mend = (kind: 'no_date' | 'future_date', text: string, place: string, at: number): void => report.add(kind, { where: place, ticket, text, done: `Taken as ${minute(at)}.` });
       const d = dates.get(t.id)!;
       const thread = threads.get(t.id) ?? [];
       const isNumber = (x: unknown): x is number => typeof x === 'number';
       const known = d.messages.filter(isNumber);
       let created = d.created;
       if (!isNumber(created)) {
-        report.add(created === 'future' ? 'future_date' : 'no_date', `${where}: ${t.subject ?? t.id}`);
+        const kind = created === 'future' ? 'future_date' : 'no_date';
         created = known.length ? Math.min(...known) : isNumber(d.updated) ? d.updated : latest;
+        mend(kind, `Opened: ${t.subject ?? ''}`, where, created);
       }
       let before = created;
       const real = thread.some((m) => m.opening !== 'alone' && m.type !== 'system');
@@ -429,8 +472,9 @@ export class Builder {
       thread.forEach((m, i) => {
         let at = d.messages[i];
         if (!isNumber(at)) {
-          if (!m.opening) report.add(at === 'future' ? 'future_date' : 'no_date', `${m.where}: ${m.body}`);
+          const kind = at === 'future' ? 'future_date' : 'no_date';
           at = m.opening ? created : before;
+          if (!m.opening) mend(kind, m.body, m.where, at);
         }
         before = at;
         if (m.opening === 'alone' && real) return;
@@ -439,16 +483,24 @@ export class Builder {
         if (!firstCustomer && m.author && m.type === 'reply' && !team.has(m.author) && !m.author.startsWith('agent:')) firstCustomer = m.author;
         const { created: _w, opening: _o, intake: _i, where: _where, ...message } = m;
         model.messages.push({ ...message, createdAt: new Date(at).toISOString() });
+        for (const a of m.attachments ?? []) {
+          if (a.url) report.add('attachment', { where: m.where, ticket, text: `${a.name} ${a.url}` }, hostOf(a.url));
+          else report.add('bare_attachment', { where: m.where, ticket, text: a.name });
+        }
       });
-      if (!shown) silent++;
+      if (shown) silent.set(intake, null);
+      else {
+        if (!silent.has(intake)) silent.set(intake, []);
+        silent.get(intake)?.push({ where, ticket, text: t.subject });
+      }
 
-      if (d.updated === 'future') report.add('future_date', `${where}: ${t.subject ?? t.id}`);
-      else if (d.updated === null && rawUpdated !== null) report.add('no_date', `${where}: ${t.subject ?? t.id}`);
       const updated = Math.max(isNumber(d.updated) ? d.updated : lastAt, created);
+      if (d.updated === 'future') mend('future_date', `Last changed: ${t.subject ?? ''}`, where, updated);
+      else if (d.updated === null && rawUpdated !== null) mend('no_date', `Last changed: ${t.subject ?? ''}`, where, updated);
 
       let asked = requester ?? firstCustomer;
       if (!asked && requester === null) {
-        report.add('no_requester', `${where}: ${t.subject ?? t.id}`);
+        report.add('no_requester', { where, ticket, text: t.subject });
         asked = `${intake.prefix}-user-unknown`;
         if (!unknown || !this.people.has(asked)) this.people.set(asked, { id: asked, externalId: 'unknown', source: intake.source, name: 'Unknown', known: 0 });
         unknown = true;
@@ -461,9 +513,11 @@ export class Builder {
         createdAt: new Date(created).toISOString(), updatedAt: new Date(updated).toISOString(),
       });
     }
-    if (silent && silent === this.tickets.size) for (let i = 0; i < silent; i++) report.add('no_messages');
-    report.explain('no_zone', `Read as ${this.options.zone ?? 'UTC'}.`);
-    report.explain('day_or_month', usualDayFirst ? 'The day is taken to come first.' : 'The month is taken to come first.');
+    // Of a full export one ticket may be without a word. Where none has any, the file is only the list.
+    for (const cases of silent.values()) for (const c of cases ?? []) report.add('no_messages', c);
+    const zones = [...new Set([...this.tickets.values()].map((t) => t.intake).filter((i) => i.naive).map((i) => i.zone.name))];
+    report.explain('no_zone', zones.length > 1 ? 'Each list is read in the time zone chosen for it.' : `Read in the time of ${zones[0]}.`);
+    report.explain('unknown_status', (report.values('unknown_status').slice(0, 5)).map((said) => `“${said}” comes in as ${STATUS_NAME[this.options.statuses?.[said] ?? 'open']}.`).join(' '));
 
     for (const p of this.people.values()) {
       const { known: _k, team: _t, orgId, ...rest } = p;

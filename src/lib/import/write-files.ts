@@ -9,13 +9,13 @@ import { localDesk, readLines, withLock } from '../desk/file-store';
 import { openLocalStore } from '../desk/open';
 import { dataDir } from '../desk/paths';
 import { newId } from '../desk/plan';
-import type { Change, DeskEvent, EventType } from '../desk/types';
+import type { Change, DeskEvent } from '../desk/types';
 import { Builder } from './builder';
-import { IMPORT_ACTOR, importName, isImportName, isWork, keptHere, messageMark, samePeople, sameTags, ticketNews, WORKED, type About, type Importer, type WorkedField } from './merge';
+import { articleMark, builtOn, closedQuietly, compare, IMPORT_ACTOR, importName, isImportName, isNews, isWork, messageMark, prefixesOf, type About, type Importer, type Known } from './merge';
 import { emptyOwn, OWN_FILES, settleOwn, type OwnKind } from './products/own';
 import type { Rec } from './products/shape';
 import { Report } from './report';
-import { countsOf, emptyModel, type ImportModel, type ImportRecord, type Message, type Person, type UndoResult } from './types';
+import { countsOf, emptyModel, type ImportModel, type ImportRecord, type Message, type Person, type Ticket, type UndoResult } from './types';
 
 const FILE_OF = Object.fromEntries(Object.entries(OWN_FILES).map(([file, kind]) => [kind, file])) as Record<OwnKind, string>;
 
@@ -66,77 +66,71 @@ export function fileImporter(dir?: string): Importer {
     (existsSync(root) ? readdirSync(root) : []).filter(isImportName).sort().reverse().map(record).filter((r): r is ImportRecord => !!r);
 
   /** The newest change of each kind that somebody made on a ticket here. */
-  const changesOf = (events: DeskEvent[]): Partial<Record<EventType, string>> => {
-    const last: Partial<Record<EventType, string>> = {};
-    for (const e of events) if (isWork(e)) last[e.type] = e.at;
-    return last;
+  const workedOn = (): Known['worked'] => {
+    const worked: Known['worked'] = {};
+    for (const line of readLines<Partial<Change>>(log)) {
+      for (const e of line.events ?? []) if (isWork(e)) (worked[line.ticketId!] ??= {})[e.type] = e.at;
+    }
+    return worked;
+  };
+
+  const folders = (): ImportModel[] => localDesk(dir).base.map(readFolder);
+
+  /** Of each ticket the newest folder that has it: there it is with all its messages. */
+  const knownIn = (all: ImportModel[], prefixes: string[]): { known: Known; threads: Map<string, Message[]> } => {
+    const mine = (id: string): boolean => prefixes.some((p) => id.startsWith(`${p}-`));
+    const tickets = new Map<string, Ticket>();
+    const threads = new Map<string, Message[]>();
+    const known: Known = { tickets: [], people: [], messages: {}, articles: {}, worked: workedOn() };
+    for (const folder of all) {
+      const here = new Set<string>();
+      for (const t of folder.tickets) if (mine(t.id) && !tickets.has(t.id)) { tickets.set(t.id, t); here.add(t.id); threads.set(t.id, []); }
+      for (const m of folder.messages) {
+        if (!here.has(m.ticketId)) continue;
+        threads.get(m.ticketId)!.push(m);
+        known.messages[m.id] = messageMark(m);
+      }
+      for (const a of folder.articles) if (mine(a.id)) known.articles[a.id] ??= articleMark(a);
+    }
+    known.tickets = [...tickets.values()];
+    known.people = [...index(all.flatMap((f) => [f.customers, f.team])).values()].filter((p) => mine(p.id));
+    return { known, threads };
   };
 
   return {
     async list() { return list(); },
 
+    async known(prefixes) { return knownIn(folders(), prefixes).known; },
+
     async write(model: ImportModel, about: About): Promise<ImportRecord> {
       const began = Date.now();
       const at = new Date();
-      const name = importName(about.from, at, (n) => existsSync(join(root, n)));
-      const folders = localDesk(dir).base.map(readFolder);
-      const same = samePeople(...folders, model);
-      const known = index(folders.map((f) => f.tickets));
-      const wanted = new Set(model.tickets.map((t) => t.id));
-      /** Of each known ticket the messages in the folder it is read from. */
-      const knownMessages = new Map<string, Map<string, Message>>();
-      for (const f of folders) {
-        const here = new Set(f.tickets.filter((t) => wanted.has(t.id) && !knownMessages.has(t.id)).map((t) => t.id));
-        for (const id of here) knownMessages.set(id, new Map());
-        for (const m of f.messages) if (here.has(m.ticketId)) knownMessages.get(m.ticketId)!.set(m.id, m);
-      }
-      const messages = new Map<string, Message[]>();
-      for (const m of model.messages) {
-        const thread = messages.get(m.ticketId);
-        if (thread) thread.push(m);
-        else messages.set(m.ticketId, [m]);
-      }
+      const name = importName(about.from, at, list()[0]?.name);
+      const before = folders();
+      const { known, threads } = knownIn(before, prefixesOf(model));
+      const news = compare(model, known, { decided: about.decisions?.statuses });
+      const fresh = new Set(news.added.map((t) => t.id));
+      const store = openLocalStore(dir);
 
       const out = emptyModel();
-      const store = openLocalStore(dir);
       const lines: string[] = [];
-      let [added, updated, unchanged] = [0, 0, 0];
-      for (const t of model.tickets) {
-        const before = known.get(t.id);
-        const mails = messages.get(t.id) ?? [];
-        if (!before) {
-          added++;
-          out.tickets.push(t);
-          out.messages.push(...mails);
-          continue;
-        }
-        const old = knownMessages.get(t.id)!;
-        const newMails = mails.filter((m) => { const o = old.get(m.id); return !o || messageMark(o) !== messageMark(m); });
-        const { merged, changed } = ticketNews(before, t, same);
-        if (!changed.length && !newMails.length) { unchanged++; continue; }
-        updated++;
+      const note = (ticketId: string, event: Omit<DeskEvent, 'id' | 'ticketId' | 'at' | 'actor'>, patch?: Change['patch']): void => {
+        const change: Change = { id: `${mark(name)}${ticketId}`, ticketId, at: at.toISOString(), events: [{ id: newId(), ticketId, at: at.toISOString(), actor: IMPORT_ACTOR, ...event }], ...(patch ? { patch } : {}) };
+        lines.push(JSON.stringify(change));
+      };
+      out.tickets.push(...news.added);
+      out.messages.push(...model.messages.filter((m) => fresh.has(m.ticketId)));
+      for (const t of news.added) if (t.quiet) note(t.id, closedQuietly(t, about.from));
+      for (const { now, merged, fields, messages, reopens } of news.changed) {
         out.tickets.push(merged);
-        for (const m of newMails) old.set(m.id, m);
-        out.messages.push(...old.values());
-
-        const thread = changed.length ? await store.thread(t.id) : null;
-        const last = thread ? changesOf(thread.events) : {};
-        const fields = (Object.keys(WORKED) as WorkedField[]).filter((f) => changed.includes(f) && last[WORKED[f]]);
-        const kept = keptHere(changed, t.updatedAt, last);
-        const taken = fields.filter((f) => !kept.has(f));
-        if (!thread || !taken.length) continue;
-        // Somebody changed this here, but the helpdesk moved on since: say so in the history.
-        const person = (id?: string | null) => { const p = id && [...model.team, ...model.customers].find((x) => x.id === id); return p ? { kind: 'person' as const, name: p.name, id: p.id } : null; };
-        const change: Change = { id: `${mark(name)}${t.id}`, ticketId: t.id, at: at.toISOString(), events: [], patch: {} };
-        for (const f of taken) {
-          const [from, to] = f === 'assignee' ? [thread.ticket.assignee?.name ?? null, person(t.assignee)?.name ?? null] : f === 'tags' ? [thread.ticket.tags.join(', '), t.tags!.join(', ')] : [thread.ticket[f], t[f]!];
-          if (f === 'assignee') change.patch!.assignee = person(t.assignee);
-          else if (f === 'tags') { if (sameTags(thread.ticket.tags, t.tags)) continue; change.patch!.tags = t.tags; }
-          else if (f === 'status') change.patch!.status = t.status;
-          else change.patch!.priority = t.priority;
-          change.events.push({ id: newId(), ticketId: t.id, at: change.at, actor: IMPORT_ACTOR, type: WORKED[f], from, to, why: `Newer in ${about.from}.`, ...(f === 'assignee' ? { was: thread.ticket.assignee } : {}) });
+        const thread = new Map(threads.get(now.id)!.map((m) => [m.id, m]));
+        for (const m of messages) thread.set(m.id, m);
+        out.messages.push(...thread.values());
+        if (fields.includes('status') && now.quiet) note(now.id, closedQuietly(now, about.from));
+        else if (reopens) {
+          const { status } = (await store.thread(now.id))!.ticket;
+          if (status !== 'open') note(now.id, { type: 'status', from: status, to: 'open', why: `Wrote again in ${about.from}.` }, { status: 'open' });
         }
-        if (change.events.length) lines.push(JSON.stringify(change));
       }
 
       // People: whoever is new or changed, and whoever these tickets speak of, because a folder has to stand alone.
@@ -145,8 +139,8 @@ export function fileImporter(dir?: string): Importer {
       for (const m of out.messages) spoken.add(m.author);
       const requesters = new Set(out.tickets.map((t) => t.requester));
       const people = (kind: 'customers' | 'team'): Person[] => {
-        const old = index(folders.map((f) => f[kind]));
-        const all = index([model[kind], ...folders.map((f) => f[kind])]);
+        const old = index(before.map((f) => f[kind]));
+        const all = index([model[kind], ...before.map((f) => f[kind])]);
         const incoming = new Set(model[kind].map((p) => p.id));
         return [...all.values()].map((p) => ({ ...old.get(p.id), ...p })).filter((p) => spoken.has(p.id) || (incoming.has(p.id) && !sameRecord(old.get(p.id), p)));
       };
@@ -154,18 +148,17 @@ export function fileImporter(dir?: string): Importer {
       out.customers = people('customers');
       const asCustomer = new Set(out.customers.map((p) => p.id));
       out.customers.push(...out.team.filter((p) => requesters.has(p.id) && !asCustomer.has(p.id)));
-      const orgs = index([model.organizations, ...folders.map((f) => f.organizations)]);
-      const oldOrgs = index(folders.map((f) => f.organizations));
+      const orgs = index([model.organizations, ...before.map((f) => f.organizations)]);
+      const oldOrgs = index(before.map((f) => f.organizations));
       const mentioned = new Set([...out.customers, ...out.team].map((p) => p.orgId));
       out.organizations = [...orgs.values()].filter((o) => mentioned.has(o.id) || !sameRecord(oldOrgs.get(o.id), o));
-      const oldArticles = index(folders.map((f) => f.articles));
-      out.articles = model.articles.filter((a) => !sameRecord(oldArticles.get(a.id), a));
+      out.articles = model.articles.filter((a) => known.articles[a.id] !== articleMark(a));
 
-      const newPeople = [...out.customers, ...out.team].some((p) => !folders.some((f) => f.customers.some((c) => c.id === p.id) || f.team.some((c) => c.id === p.id)));
       const done: ImportRecord = {
-        name, from: about.from, at: at.toISOString(), by: about.by, files: about.files, added, updated, unchanged, counts: countsOf(out), problems: about.problems,
+        name, from: about.from, at: at.toISOString(), by: about.by, files: about.files, added: news.added.length, updated: news.changed.length, unchanged: news.unchanged,
+        counts: countsOf(out), problems: about.problems, decisions: about.decisions,
       };
-      if (!added && !updated && !out.articles.length && !newPeople) return { ...done, name: '', tookMs: Date.now() - began };
+      if (!isNews(news)) return { ...done, name: '', tookMs: Date.now() - began };
 
       const draft = join(home, `.import-${name}`);
       try {
@@ -187,11 +180,12 @@ export function fileImporter(dir?: string): Importer {
       const all = list();
       const mine = isImportName(name) ? all.find((r) => r.name === name) : undefined;
       if (!mine) return { ok: false, code: 'not_found', error: `There is no import called ${name}.` };
-      const later = all.find((r) => r.name > name && r.from === mine.from && r.updated + r.unchanged > 0);
-      if (later) return { ok: false, code: 'built_on', error: `The import ${later.name} brought news for the same tickets. Take that one out first.` };
       const folder = join(root, name);
-      const store = openLocalStore(dir);
       const model = readFolder(folder);
+      const own = new Set(model.tickets.map((t) => t.id));
+      const later = all.find((r) => r.name > name && readLines<Ticket>(join(root, r.name, 'tickets.jsonl')).some((t) => own.has(t.id)));
+      if (later) return builtOn(later);
+      const store = openLocalStore(dir);
       const worked: string[] = [];
       const stay = new Set<string>();
       for (const t of model.tickets) {
@@ -203,7 +197,13 @@ export function fileImporter(dir?: string): Importer {
       }
       withLock(log, () => {
         if (worked.length) {
-          const kept = { ...model, tickets: model.tickets.filter((t) => stay.has(t.id)), messages: model.messages.filter((m) => stay.has(m.ticketId)) };
+          const tickets = model.tickets.filter((t) => stay.has(t.id));
+          const messages = model.messages.filter((m) => stay.has(m.ticketId));
+          // Of the people and companies only those these tickets need.
+          const needed = new Set([...tickets.flatMap((t) => [t.requester, t.assignee]), ...messages.map((m) => m.author)]);
+          const [customers, team] = [model.customers.filter((p) => needed.has(p.id)), model.team.filter((p) => needed.has(p.id))];
+          const companies = new Set([...customers, ...team].map((p) => p.orgId));
+          const kept: ImportModel = { tickets, messages, customers, team, organizations: model.organizations.filter((o) => companies.has(o.id)), articles: [] };
           writeFolder(folder, kept);
           writeFileSync(join(folder, 'manifest.json'), JSON.stringify({ ...mine, added: stay.size, updated: 0, counts: countsOf(kept) }, null, 1));
         } else {

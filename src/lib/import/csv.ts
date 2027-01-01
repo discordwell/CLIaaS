@@ -99,7 +99,7 @@ export async function* csvRows(text: AsyncIterable<string>, head: string, report
       if (!row && (ended || buf.length - at > LONGEST_ROW)) {
         // An opened quote swallowed the rest: give up this line only.
         const next = buf.indexOf('\n', at);
-        report.add('broken_line', `${file} line ${line}: ${buf.slice(at, at + 120)}`);
+        report.add('broken_line', { where: `${file} line ${line}`, text: buf.slice(at, at + 200) });
         row = { cells: [], next: next < 0 ? buf.length : next + 1 };
       }
       if (!row) break;

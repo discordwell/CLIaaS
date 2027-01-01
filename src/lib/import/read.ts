@@ -12,9 +12,9 @@ import { front, gorgias } from './products/others';
 import { emptyOwn, ownKind, settleOwn } from './products/own';
 import type { Product } from './products/shape';
 import { zendesk } from './products/zendesk';
-import { Report } from './report';
-import { headerAt, TableReader } from './table';
-import type { Progress, ReadOptions, ReadResult, SeenFile, Table } from './types';
+import { listed, Report } from './report';
+import { headerAt, known, TableReader } from './table';
+import { MODEL_KINDS, type Progress, type ReadOptions, type ReadResult, type SeenFile, type Table } from './types';
 import { sheetRows } from './xlsx';
 import { xmlRecords } from './xml';
 
@@ -44,7 +44,7 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
   const build = new Builder(report, options);
   const own = emptyOwn();
   const files: SeenFile[] = [];
-  const tables: Table[] = [];
+  const lists: TableReader[] = [];
   const found = new Map<string, number>();
   const intakes = new Map<string, Intake>();
   const intakeOf = (p: Product): Intake => {
@@ -67,12 +67,14 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
   const rows = async (name: string, all: AsyncIterable<{ cells: string[]; line: number }>, seen: SeenFile): Promise<void> => {
     let reader: TableReader | null = null;
     let first: Array<{ cells: string[]; line: number }> = [];
-    const begin = (): TableReader => {
+    const begin = (): TableReader | null => {
       const at = headerAt(first.map((r) => r.cells));
       const headers = (first[at]?.cells ?? []).map((c) => c.trim());
       while (headers.length > 1 && !headers[headers.length - 1]) headers.pop();
+      // A letter has commas as well.
+      if (headers.length < 2 && !known(headers)) return null;
       const r = new TableReader(build, name, headers, options);
-      tables.push(r.table);
+      lists.push(r);
       for (const { cells, line } of first.slice(at + 1)) r.row(cells, line);
       first = [];
       return r;
@@ -82,15 +84,17 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
       else {
         if (/^sep=/i.test(row.cells[0]) && first.length === 0) continue;
         first.push(row);
-        if (first.length >= 9) reader = begin();
+        if (first.length < 9) continue;
+        reader = begin();
+        if (!reader) break;
       }
       tell();
     }
     if (!reader && first.length) reader = begin();
-    if (!reader) return;
+    if (!reader) return void report.add('unknown_file', { where: name });
     seen.what = reader.name;
     seen.records = reader.table.rows;
-    found.set(reader.name, (found.get(reader.name) ?? 0) + reader.table.rows);
+    if (reader.table.rows) found.set(reader.name, (found.get(reader.name) ?? 0) + reader.table.rows);
   };
 
   const records = async (name: string, all: AsyncIterable<Found>, seen: SeenFile): Promise<void> => {
@@ -116,7 +120,7 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
       }
       if (what) kinds.set(what, (kinds.get(what) ?? 0) + 1);
       else if (isFlat(f.value) && Object.keys(f.value).length > 2) flat.push(f.value);
-      else report.add('unknown_record', `${f.where}: ${Object.keys(f.value).slice(0, 8).join(', ')}`, f.key || undefined);
+      else report.add('unknown_record', { where: f.where, text: Object.keys(f.value).slice(0, 8).join(', ') }, f.key || undefined);
       tell();
     }
     if (flat.length && !kinds.size) {
@@ -128,7 +132,7 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
       })(), seen);
       return;
     }
-    for (const r of flat) report.add('unknown_record', `${name}: ${Object.keys(r).slice(0, 8).join(', ')}`);
+    for (const r of flat) report.add('unknown_record', { where: name, text: Object.keys(r).slice(0, 8).join(', ') });
     seen.records = [...kinds.values()].reduce((a, b) => a + b, 0);
     seen.what = [...kinds].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 3).join(', ') || 'Nothing to take in';
   };
@@ -149,22 +153,22 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
       const decoded = await decode(file.bytes, report, short);
       seen.encoding = decoded.encoding;
       if (decoded.binary) {
-        report.add('unknown_file', name);
+        report.add('unknown_file', { where: name });
         files.push(seen);
         continue;
       }
       const { head, text } = await peek(decoded.text, HEAD);
       const start = head.trimStart();
       if (!start) seen.what = 'Empty';
-      else if (/^<!doctype html|^<html|^\{\\rtf/i.test(start)) report.add('unknown_file', name);
+      else if (/^<!doctype html|^<html|^\{\\rtf/i.test(start)) report.add('unknown_file', { where: name });
       else if (/\/manifest\.json$|^manifest\.json$/.test(name) && head.length < 20_000) seen.what = 'Notes about the export';
       else if (/^[[{]/.test(start)) await records(name, jsonRecords(text, head, report, short), seen);
       else if (start.startsWith('<')) await records(name, xmlRecords(text, report, short), seen);
       else if (/[,;\t|]/.test(start.split('\n', 1)[0]) || /^sep=/i.test(start)) await rows(name, csvRows(text, head, report, short), seen);
-      else report.add('unknown_file', name);
+      else report.add('unknown_file', { where: name });
       if (report.count('encoding') > wrong) seen.encoding = 'Windows-1252';
     } catch (err) {
-      report.add(err instanceof TooBig ? 'zip_bomb' : 'truncated', `${name}: ${err instanceof Error ? err.message : String(err)}`);
+      report.add(err instanceof TooBig ? 'zip_bomb' : 'truncated', { where: name, text: err instanceof Error ? err.message : String(err) });
     }
     files.push(seen);
   }
@@ -176,6 +180,22 @@ export async function readExport(sources: Source[], options: ReadOptions = {}, o
   const { model, people } = build.finish();
   bytes = total;
   tell(true);
-  const from = [...found].sort((a, b) => b[1] - a[1])[0]?.[0].replace(/ list$/, '') ?? '';
-  return { model, from, files, tables, people, problems: report.problems() };
+  const tables = lists.map(({ table, intake }): Table => ({ ...table, ...(intake.naive ? { zone: intake.zone.name } : {}), ...(intake.ambiguous ? { dayFirst: intake.usualDayFirst } : {}) }));
+  const sizes = new Map<string, number>();
+  for (const [name, n] of found) sizes.set(name.replace(/ list$/, ''), (sizes.get(name.replace(/ list$/, '')) ?? 0) + n);
+  const from = listed([...sizes].sort((a, b) => b[1] - a[1]).map(([name]) => name));
+  const empty = MODEL_KINDS.every((k) => !model[k].length);
+  return { model, from, files, tables, people, problems: report.problems(), cases: report.cases(), ...(empty ? { nothing: whyNothing(files, tables, report) } : {}) };
+}
+
+/** In the words of somebody who would look into the file. */
+function whyNothing(files: SeenFile[], tables: Table[], report: Report): string {
+  if (!files.length) return report.count('locked') ? 'This archive is protected by a password. Unpack it and drop what is in it.' : 'This archive is empty.';
+  if (files.every((f) => f.what === 'Empty')) return files.length === 1 ? 'This file is empty.' : 'These files are empty.';
+  const [list] = tables.filter((t) => t.lacks);
+  if (list) return `This looks like a list without ${list.lacks}. Its columns are: ${list.headers.slice(0, 8).map((h) => h || '(no title)').join(', ')}. If one of them is the subject, say so below.`;
+  if (tables.length) return 'This list has titles and no lines below them.';
+  if (report.count('unknown_record')) return 'These are records, but no tickets, customers or articles of a helpdesk.';
+  if (report.count('truncated') || report.count('broken_line')) return 'This file is broken. Download it again.';
+  return 'This is neither the export of a helpdesk nor a list.';
 }

@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
-import { nameOf } from '@/lib/desk/open';
+import { cameOld, needsReply } from '@/lib/desk/due';
+import { deskFor, nameOf } from '@/lib/desk/open';
 import { checked, Counted } from '@/lib/import/check';
 import { collect, forget, isUpload, withImporter } from '@/lib/import/http';
+import type { ImportRecord } from '@/lib/import/types';
+
+/** What the page shows when it is done: the import, and how many tickets of the desk wait for a reply, old ones apart. */
+export interface Imported { import: ImportRecord; waiting?: number; old?: number }
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -25,6 +30,8 @@ export async function POST(request: Request) {
     if (!model) return NextResponse.json({ error: 'The upload is not complete. Please try again.' }, { status: 400 });
     const done = await importer.write(model, { ...about.data, by: process.env.DATABASE_URL ? await nameOf(user) : process.env.CLIAAS_USER?.trim() || 'You' });
     forget(user.workspaceId, upload);
-    return NextResponse.json({ import: done });
+    // It is in; whether it can also be counted changes nothing about that.
+    const waiting = await deskFor(user, request.headers).then((desk) => desk.rows()).then((rows) => rows.filter(needsReply)).catch(() => null);
+    return NextResponse.json({ import: done, ...(waiting ? { waiting: waiting.length, old: waiting.filter(cameOld).length } : {}) } satisfies Imported);
   });
 }
