@@ -13,6 +13,8 @@ export interface DeskOptions extends Way {
   me: Actor;
   /** Tell webhooks, automation rules and the rest of the program. Off for sample desks. */
   announce?: boolean;
+  /** Whose sample desk this is. */
+  visitor?: string;
 }
 
 export class Desk {

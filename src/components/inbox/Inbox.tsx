@@ -38,7 +38,7 @@ export default function Inbox() {
       ref={root}
       className={`ib${m.opened ? " open" : ""}${m.side ? " cust" : ""}${folded ? " fold" : ""}`}
     >
-      {desk.sample && <SampleBar openTicket={row ? { id: row.id, number: row.number } : null} version={desk.version} sending={desk.outgoing.length > 0} />}
+      {desk.sample && <SampleBar openTicket={row ? { id: row.id, number: row.number } : null} version={desk.version} sending={desk.outgoing.length > 0} showDrafts={() => m.goView("approval")} />}
       <Top m={m} />
       {!ready ? (
         <div className="none">

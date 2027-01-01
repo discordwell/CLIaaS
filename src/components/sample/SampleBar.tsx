@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Visit } from "@/lib/desk/visit";
-import { currentWork, onWork, startWork, stopWork } from "./work";
+import { currentWork, forgetWork, onWork, startWork, stopWork, type Work } from "./work";
 
 const STEPS = ["approve", "look", "work", "write", "own"] as const;
 type Step = (typeof STEPS)[number];
@@ -72,43 +73,86 @@ function Post({ to, name, value, className, children }: { to: string; name?: str
   );
 }
 
+const guide = "/docs#agents";
+/** Opens beside the desk: reading something must not take the desk away. */
+function Guide({ className, children }: { className: string; children: React.ReactNode }) {
+  return <a href={guide} target="_blank" rel="noopener" className={className}>{children}</a>;
+}
+
 /** Above the inbox while a visitor works at the sample desk: where they are, and one thing to do next. */
-export default function SampleBar({ openTicket, version, sending }: { openTicket?: { id: string; number: string } | null; version?: number; /** A reply is held back for a moment. */ sending?: boolean }) {
+export default function SampleBar({ openTicket, version, sending, showDrafts }: {
+  openTicket?: { id: string; number: string } | null;
+  version?: number;
+  /** A reply is held back for a moment. */
+  sending?: boolean;
+  /** Where the page is an inbox already: to the list in which the drafts appear. */
+  showDrafts?: () => void;
+}) {
   const { visit, ask } = useVisit(version);
+  const router = useRouter();
   const work = useSyncExternalStore(onWork, currentWork, currentWork);
   const skip = (step: Step) => {
     if (visit) pass(visit.since, step);
     void ask();
   };
+  const letWork = (left: number) => {
+    void startWork(left);
+    if (showDrafts) showDrafts();
+    else router.push("/tickets?view=approval");
+  };
+  const own = !!visit?.own.length && (visit.own.includes(openTicket?.number ?? "") || (!!visit.wrote && visit.wrote.state !== "answered"));
 
   return (
-    <div role="region" aria-label="Sample desk" className="flex flex-wrap items-center gap-x-3 border-b border-zinc-300 bg-zinc-100 px-4 py-1 text-[13px] leading-7 text-zinc-950 sm:gap-x-6">
-      <p className="mr-auto whitespace-nowrap">
-        <b className="font-semibold">Sample desk</b>
-        <span className="text-zinc-600"><span className="hidden xl:inline"> of Spokeday, an invented company</span>. Nothing is sent.</span>
-      </p>
-      <div className="order-last flex w-full min-w-0 items-center gap-x-4 pb-0.5 sm:order-none sm:w-auto sm:pb-0">
-        {visit && <Next visit={visit} open={openTicket?.number} sending={sending} work={work} skip={skip} />}
+    <div role="region" aria-label="Sample desk" className="border-b border-zinc-300 bg-zinc-100 px-4 py-1 text-[13px] leading-7 text-zinc-950">
+      <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-6">
+        <p className="mr-auto whitespace-nowrap">
+          <b className="font-semibold">Sample desk</b>
+          <span className="text-zinc-600"><span className="hidden xl:inline"> of Spokeday, an invented company</span>. Nothing is sent.</span>
+        </p>
+        <div className="order-last flex w-full min-w-0 items-center gap-x-4 pb-0.5 sm:order-none sm:w-auto sm:pb-0">
+          {visit && <Next visit={visit} open={openTicket?.number} sending={sending} work={work} skip={skip} letWork={letWork} />}
+        </div>
+        <div className="flex items-center gap-x-3 text-zinc-600 sm:gap-x-4">
+          <Post to="/try/open" name="again" value="1" className={link}>Start again</Post>
+          {visit?.home === "account"
+            ? <Post to="/try/leave" className={link}><span className="hidden sm:inline">Back to my tickets</span><span className="sm:hidden">My tickets</span></Post>
+            : <Link href="/try/own" className={link}>Your own desk</Link>}
+        </div>
       </div>
-      <div className="flex items-center gap-x-3 text-zinc-600 sm:gap-x-4">
-        <Post to="/try/open" name="again" value="1" className={link}>Start again</Post>
-        <Post to="/try/leave" className={link}>{visit?.home ? <><span className="hidden sm:inline">Back to my tickets</span><span className="sm:hidden">My tickets</span></> : "Leave"}</Post>
-      </div>
+      {own && !visit.answers.model && (
+        <p className="pb-1 text-xs leading-5 text-zinc-600 text-pretty">
+          {visit.answers.spent ? "The model has answered enough for today." : "This desk has no model connected."} A simple agent looks your question up in the articles.
+          {" "}With <Guide className="underline decoration-zinc-400 underline-offset-2 hover:decoration-zinc-950">Claude Code</Guide> or an API key it would be Claude.
+        </p>
+      )}
     </div>
   );
 }
 
-function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string; sending?: boolean; work: ReturnType<typeof currentWork>; skip: (step: Step) => void }) {
-  const { answered, wrote, first, left, home, passed } = visit;
+function Next({ visit, open, sending, work, skip, letWork }: {
+  visit: Seen; open?: string; sending?: boolean; work: Work; skip: (step: Step) => void; letWork: (left: number) => void;
+}) {
+  const { answered, wrote, first, left, reading, passed } = visit;
   const say = (text: string) => <span className="min-w-0 truncate">{text}</span>;
 
   if (work.state !== "idle") {
     return (
       <>
-        <span className="min-w-0 truncate text-[#2f4bff]" aria-live="polite">Claude works the queue, <span className="font-mono text-xs">{work.done} of {work.of}</span></span>
+        <span className="min-w-0 truncate text-[#2f4bff]" aria-live="polite">
+          <span className="mr-2 font-mono text-xs">{Math.min(work.done + 1, work.of)}/{work.of}</span>
+          {reading ? `Claude reads: ${reading.subject}` : "Claude takes the next one"}
+        </span>
         {work.state === "running"
           ? <button type="button" onClick={stopWork} className={main}>Stop</button>
-          : <span className="text-zinc-600">Stops after this one</span>}
+          : <span className="whitespace-nowrap text-zinc-600">Stops after this one</span>}
+      </>
+    );
+  }
+  if (work.done > 0 && first) {
+    return (
+      <>
+        {say(`${many(work.drafts, "draft")}, ${work.handedOver} handed over to you.`)}
+        <Link href={`/tickets/${first}?view=approval`} onClick={forgetWork} className={main}>Read the first draft</Link>
       </>
     );
   }
@@ -124,7 +168,7 @@ function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string
   }
 
   if (wrote?.state === "answered" && !passed.includes(`read:${wrote.number}`)) {
-    return <>{say("Your ticket is answered.")}<Link href={`/try/customer/${wrote.number}`} className={main}>See what you got</Link></>;
+    return <>{say("Your ticket is answered.")}<Link href={`/try/customer/${wrote.number}#answer`} className={main}>See what you got</Link></>;
   }
   if (sending && !answered) return say("It goes out in a moment.");
 
@@ -142,12 +186,12 @@ function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string
         </>
       );
     case "look":
-      return <>{say("Sent.")}<Link href={`/try/customer/${answered!.number}`} className={main}>See what {answered!.name.split(" ")[0]} got</Link>{later}</>;
+      return <>{say("Sent.")}<Link href={`/try/customer/${answered!.number}#answer`} className={main}>See what {answered!.name.split(" ")[0]} got</Link>{later}</>;
     case "work":
       return (
         <>
           {say(work.error ?? `${left} not looked at.`)}
-          <button type="button" onClick={() => void startWork(left)} className={main}>Let Claude work the queue</button>
+          <button type="button" onClick={() => letWork(left)} className={main}>Let Claude work the queue</button>
           {later}
         </>
       );
@@ -156,13 +200,12 @@ function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string
     case "own":
       return (
         <>
-          <span className="hidden whitespace-nowrap md:inline">With your own tickets:</span>
-          {home
-            ? <Post to="/try/leave" name="to" value="/import" className={main}>Import</Post>
-            : <Post to="/try/leave" name="to" value="/sign-up" className={main}>Sign up</Post>}
-          <Post to="/try/leave" name="to" value="/docs" className={link}>Claude Code</Post>
+          <Link href="/try/own" className={main}>Your own desk</Link>
+          <Guide className={link}>Claude Code</Guide>
           <Link href="/try/write" className={link}>Write another</Link>
         </>
       );
   }
 }
+
+const many = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;

@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import CustomerFrame from "@/components/sample/CustomerFrame";
 import { AskAgent, Watch, When, WriteBack } from "@/components/sample/CustomerSide";
-import { sampleSince } from "@/lib/desk/sample";
+import { sampleDesk, sampleSince } from "@/lib/desk/sample";
 import type { Actor, DeskRow } from "@/lib/desk/types";
-import { VISITOR, sampleDesk, visitorId } from "@/lib/desk/visit";
+import { isVisitor, visitorId } from "@/lib/desk/visit";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "What the customer sees" };
@@ -43,17 +43,18 @@ export default async function CustomerPage({ params }: { params: Promise<{ numbe
   if (!thread) notFound();
   const { ticket, messages } = thread;
   const visible = messages.filter((m) => m.kind === "reply");
-  const self = ticket.requester.name === VISITOR.name;
+  const self = isVisitor(ticket.requester);
+  const answer = visible.findLast((m) => m.from.kind !== "customer");
   const name = self ? "You" : ticket.requester.name;
 
   return (
-    <CustomerFrame sees={self ? "You are the customer now" : `This is what ${name} sees`} back={`/tickets/${ticket.number}`}>
+    <CustomerFrame sees={self ? "You are the customer now" : `This is what ${name} sees`} back={ticket.lastFrom === "us" ? "/tickets" : `/tickets/${ticket.number}`}>
       <Watch ticketId={ticket.id} since={sampleSince(id)} read={ticket.lastFrom === "us" ? ticket.number : undefined} />
       <h1 className="text-pretty text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{ticket.subject}</h1>
       <p className="mt-2 font-mono text-xs text-zinc-500">Spokeday &lt;support@spokeday.example&gt;</p>
       <ol className="mt-6">
         {visible.map((m) => (
-          <li key={m.id} className="border-t border-zinc-300 py-6">
+          <li key={m.id} id={m === answer ? "answer" : undefined} className="border-t border-zinc-300 py-6">
             <p className="flex items-baseline gap-x-3">
               <span className="font-semibold">{m.from.kind === "customer" ? name : signed(m.from)}</span>
               <When at={m.at} />

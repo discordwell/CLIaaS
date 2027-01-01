@@ -4,9 +4,9 @@ import { homeOf } from '@/lib/desk/visit';
 
 export const dynamic = 'force-dynamic';
 
-const AWAY = ['/import', '/sign-up', '/sign-in', '/docs', '/'];
+const AWAY = ['/import', '/tickets', '/'];
 
-/** Back to where the visitor belongs, or on to `to`. The sample desk stays on the disk for its two days, but nobody finds it again. */
+/** Back to where the visitor belongs, or on to `to`. "Try it" opens the same sample desk again, for two days. */
 export async function POST(request: NextRequest) {
   const wished = (await request.formData().catch(() => null))?.get('to');
   const to = AWAY.find((path) => path === wished) ?? ((await homeOf()) ? '/tickets' : '/');

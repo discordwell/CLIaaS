@@ -5,10 +5,11 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'fs';
 import { dirname, join } from 'path';
+import { Desk } from './desk';
 import { openFileStore, type FileDesk, type FileStore } from './file-store';
 import { dataDir } from './paths';
 
-export { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from './sample-id';
+export { KEPT_COOKIE, SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from './sample-id';
 
 const KEEP_HOURS = 48;
 const KEEP_DESKS = 2_000;
@@ -47,6 +48,9 @@ export function openSample(id: string): FileStore {
   let found: FileDesk | null = null;
   return openFileStore(`sample:${id}`, () => (found && existsSync(log) ? found : (found = { ...locateSample(log), maxBytes: MAX_BYTES })));
 }
+
+/** As the visitor works at it. */
+export const sampleDesk = (id: string): Desk => new Desk(openSample(id), { me: { kind: 'person', name: 'You' }, sample: true, visitor: id });
 
 /** When this desk was opened. What is older belongs to the sample. */
 export function sampleSince(id: string): string {

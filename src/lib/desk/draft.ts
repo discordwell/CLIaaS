@@ -32,7 +32,7 @@ export interface DraftOptions {
   wait?: boolean;
 }
 
-/** Of the sample desk's agent that has no model. Its name must not sound like one. */
+/** The agent without a model. Its name must not sound like one. */
 const ARTICLE_AGENT: Actor = { kind: 'agent', name: 'Article agent' };
 const CLAIM_MINUTES = 3;
 /** The screens look for news once a second: a claim that is shorter was never seen. */
@@ -98,6 +98,27 @@ async function fromModel(desk: Desk, thread: DeskThread, onItsOwn: boolean): Pro
   };
 }
 
+/** A paid model for what a visitor of the sample desk wrote, where the owner wants that (sample-model.ts). The articles answer when it does not. */
+async function forVisitor(desk: Desk): Promise<Drafter | null> {
+  const { takeModel, askForVisitor } = await import('./sample-model');
+  const model = await takeModel(desk.options.visitor ?? '');
+  if (!model) return null;
+  return {
+    actor: { kind: 'agent', name: model.name },
+    answer: async (thread, articles) => {
+      try {
+        return await askForVisitor(model, thread, articles);
+      } catch (err) {
+        console.error('[try]', err instanceof Error ? err.message : err);
+        throw new NoModel();
+      }
+    },
+  };
+}
+
+/** It took too long or failed: the article agent takes over. */
+class NoModel extends Error {}
+
 const workspaceOf = (desk: Desk): string => desk.options.workspaceId ?? 'demo-workspace';
 
 const lastVisible = (thread: DeskThread) => thread.messages.findLast((m) => m.kind === 'reply');
@@ -119,13 +140,14 @@ export async function draft(desk: Desk, ref?: string, options: DraftOptions = { 
   return { ok: false, code: 'not_found', error: 'No ticket waits for an answer.' };
 }
 
-async function answerOne(desk: Desk, ref: string, { onItsOwn = false, wait = false }: DraftOptions): Promise<ActResult> {
+async function answerOne(desk: Desk, ref: string, options: DraftOptions, instead?: Drafter): Promise<ActResult> {
+  const { onItsOwn = false, wait = false } = options;
   let thread = await desk.thread(ref);
   if (!thread) return { ok: false, code: 'not_found', error: `There is no ticket ${ref}.` };
   if (lastVisible(thread)?.from.kind !== 'customer') return { ok: false, code: 'invalid', error: 'We wrote last. There is nothing to answer.' };
   const { id } = thread.ticket;
 
-  const drafter = (desk.sample ? recorded(thread) : await fromModel(desk, thread, onItsOwn)) ?? fromArticles;
+  const drafter = instead ?? (desk.sample ? recorded(thread) ?? (await forVisitor(desk)) : await fromModel(desk, thread, onItsOwn)) ?? fromArticles;
   const act = (action: Action) => desk.act(id, action, drafter.actor);
   const claimed = await act({ type: 'claim', minutes: CLAIM_MINUTES, alone: true });
   if (!claimed.ok) return claimed;
@@ -135,12 +157,14 @@ async function answerOne(desk: Desk, ref: string, { onItsOwn = false, wait = fal
       const began = Date.now();
       const answer: Answer = onlyThanks(thread) ? { kind: 'done', why: 'The customer only says thanks.' } : await drafter.answer(thread, await desk.articles());
       if (desk.sample) await sleep(SEEN_MS - (Date.now() - began));
+      const { urgency } = answer;
+      if (urgency && PRIORITIES.indexOf(urgency.priority) < PRIORITIES.indexOf(thread.ticket.priority)) await act({ type: 'set', ...urgency });
       if (answer.kind === 'handoff') return await act({ type: 'handoff', why: answer.why });
       if (answer.kind === 'done') {
         await act({ type: 'release' });
         return await act({ type: 'set', status: 'solved', why: answer.why });
       }
-      const { kind: _, wait: mustWait, ...said } = answer;
+      const { kind: _, wait: mustWait, urgency: __, ...said } = answer;
       const done = await act({ type: onItsOwn && !wait && !mustWait ? 'reply' : 'propose', ...said, seen: lastVisible(thread)?.id });
       if (done.ok || done.code !== 'conflict' || look > 1) {
         if (!done.ok) await act({ type: 'release' });
@@ -150,6 +174,7 @@ async function answerOne(desk: Desk, ref: string, { onItsOwn = false, wait = fal
     }
   } catch (err) {
     await act({ type: 'release' });
+    if (err instanceof NoModel) return answerOne(desk, ref, options, fromArticles);
     return { ok: false, code: 'invalid', error: err instanceof Error ? err.message : String(err) };
   }
 }

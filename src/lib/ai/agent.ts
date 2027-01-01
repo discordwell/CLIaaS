@@ -18,6 +18,9 @@ export interface Model {
   model: string;
   apiKey: string;
   baseURL?: string;
+  /** Milliseconds until it is given up, without a second try. */
+  patience?: number;
+  mostTokens?: number;
 }
 
 const DEFAULT_MODEL = { claude: 'claude-sonnet-5-6', openai: 'gpt-6.2-sol' };
@@ -58,11 +61,14 @@ Answer with one JSON object and nothing else:
   "doubt": "completes the sentence: Not sure about ... Empty when there is nothing",
   "confidence": 0.0 to 1.0,
   "status": "solved" when nothing is left to do, "pending" when the customer has to answer,
-  "tags": ["at most 2 short tags, only when they help"]
+  "tags": ["at most 2 short tags, only when they help"],
+  "priority": "high" or "urgent", only when the text gives a reason to answer this before others: they cannot work, a deadline, security, much money, they write again and again. Otherwise leave it out,
+  "priority_why": "the reason, one short sentence"
 }`;
 
 interface Reply {
   decision?: string; why?: string; reply?: string; reasons?: unknown; sources?: unknown; doubt?: string; confidence?: unknown; status?: string; tags?: unknown;
+  priority?: unknown; priority_why?: unknown;
 }
 
 function describe({ ticket, messages, proposals }: DeskThread, articles: Article[]): string {
@@ -81,16 +87,17 @@ function describe({ ticket, messages, proposals }: DeskThread, articles: Article
 }
 
 async function ask(model: Model, system: string, user: string): Promise<string> {
-  const options = { apiKey: model.apiKey, timeout: TIMEOUT_MS, maxRetries: 1, ...(model.baseURL ? { baseURL: model.baseURL } : {}) };
+  const most = model.mostTokens ?? MAX_TOKENS;
+  const options = { apiKey: model.apiKey, timeout: model.patience ?? TIMEOUT_MS, maxRetries: model.patience ? 0 : 1, ...(model.baseURL ? { baseURL: model.baseURL } : {}) };
   if (model.provider === 'claude') {
-    const message = await new Anthropic(options).messages.create({ model: model.model, max_tokens: MAX_TOKENS, system, messages: [{ role: 'user', content: user }] });
+    const message = await new Anthropic(options).messages.create({ model: model.model, max_tokens: most, system, messages: [{ role: 'user', content: user }] });
     if (message.stop_reason === 'max_tokens') throw new Error('its answer was cut off');
     return message.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
   }
   const response = await new OpenAI(options).chat.completions.create({
     model: model.model,
     // Endpoints other than OpenAI's own mostly know the older name only.
-    ...(model.provider === 'openai' ? { max_completion_tokens: MAX_TOKENS } : { max_tokens: MAX_TOKENS }),
+    ...(model.provider === 'openai' ? { max_completion_tokens: most } : { max_tokens: most }),
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
   });
   return response.choices[0]?.message?.content ?? '';
@@ -131,7 +138,9 @@ export async function askModel(model: Model, thread: DeskThread, everything: Art
   const articles = everything.filter((a) => a.category !== HOUSE_RULES);
   const rules = everything.filter((a) => a.category === HOUSE_RULES).map((a) => `\n\nHow this team answers:\n${a.body}`).join('');
   const reply = parse(await ask(model, INSTRUCTIONS + rules + more, describe(thread, articles)));
-  if (reply.decision === 'hand_over') return { kind: 'handoff', why: reply.why?.trim() || 'The model hands this over and gives no reason.' };
+  const why = typeof reply.priority_why === 'string' ? reply.priority_why.trim() : '';
+  const urgency = (reply.priority === 'high' || reply.priority === 'urgent') && why ? { priority: reply.priority as 'high' | 'urgent', why } : undefined;
+  if (reply.decision === 'hand_over') return { kind: 'handoff', why: reply.why?.trim() || 'The model hands this over and gives no reason.', urgency };
   const body = typeof reply.reply === 'string' ? reply.reply.trim() : '';
   if (!body) throw new Error('its answer was empty');
 
@@ -140,7 +149,7 @@ export async function askModel(model: Model, thread: DeskThread, everything: Art
   const doubt = [typeof reply.doubt === 'string' ? reply.doubt.trim() : '', invented ? 'one of the sources: it does not stand like this in the articles.' : ''].filter(Boolean).join(' ');
   const tags = texts(reply.tags).slice(0, 2);
   return {
-    kind: 'propose', body, reasons: texts(reply.reasons).slice(0, 4), sources,
+    kind: 'propose', urgency, body, reasons: texts(reply.reasons).slice(0, 4), sources,
     confidence: invented ? Math.min(confidence, 0.5) : confidence,
     ...(doubt ? { doubt } : {}),
     edits: { status: reply.status === 'solved' ? 'solved' : 'pending', ...(tags.length ? { addTags: tags } : {}) },

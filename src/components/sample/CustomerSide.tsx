@@ -93,8 +93,13 @@ const EXAMPLES = [
   { name: "Money back", subject: "Refund", body: "I want a refund of 900 EUR. The program never worked for us." },
 ];
 
-export function WriteNew({ requester }: { requester: { name: string; email: string } }) {
+/** `jana@corner-cycles.example` */
+const addressOf = (name: string, at: string): string =>
+  `${name.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[^a-z0-9 ]/g, "").trim().replace(/ +/g, ".") || "hello"}@${at}`;
+
+export function WriteNew({ invented, at, known }: { /** Who it is when no name is given. */ invented: string; at: string; /** The name given last time. */ known: string }) {
   const router = useRouter();
+  const [name, setName] = useState(known);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +109,8 @@ export function WriteNew({ requester }: { requester: { name: string; email: stri
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const done = await post("/api/desk/tickets", { subject, body, requester, channel: "form" });
+    const who = name.trim() || invented;
+    const done = await post("/api/desk/tickets", { subject, body, requester: { name: who, email: addressOf(who, at) }, channel: "form" });
     if (!done.ok) {
       setBusy(false);
       setError(done.error ?? "That did not work.");
@@ -124,6 +130,10 @@ export function WriteNew({ requester }: { requester: { name: string; email: stri
       <label className="block">
         <span className="mb-1.5 block font-medium">What is it about?</span>
         <textarea value={body} onChange={(e) => setBody(e.target.value)} required rows={6} maxLength={10_000} className={field} />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block font-medium">Your first name <span className="font-normal text-zinc-500">if you like</span></span>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="given-name" placeholder={invented} className={field} />
       </label>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button type="submit" disabled={busy || !subject.trim() || !body.trim()} className={send}>{busy ? "Sending" : "Send"}</button>

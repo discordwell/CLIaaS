@@ -2,7 +2,7 @@
 
 import { Desk } from './desk';
 import { localDesk, openFileStore } from './file-store';
-import { SAMPLE_HEADER, isSampleId, openSample } from './sample';
+import { SAMPLE_HEADER, isSampleId, sampleDesk } from './sample';
 import type { Actor } from './types';
 import type { AuthUser } from '../api-auth';
 import { workspaceInHand } from '../workspace-in-hand';
@@ -81,7 +81,7 @@ function agentIn(headers: Headers): Actor | null {
 /** For a web request whose user is known already. Calls with an API key are software: an agent, never a person. */
 export async function deskFor(user: AuthUser, headers: Headers): Promise<Desk> {
   const sample = headers.get(SAMPLE_HEADER);
-  if (isSampleId(sample)) return new Desk(openSample(sample), { me: { kind: 'person', name: 'You' }, sample: true });
+  if (isSampleId(sample)) return sampleDesk(sample);
   if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: agentIn(headers) ?? localPerson(), sample: false, announce: true });
   const me: Actor = user.authType === 'api-key'
     ? agentIn(headers) ?? { kind: 'agent', name: user.name || 'Agent' }
