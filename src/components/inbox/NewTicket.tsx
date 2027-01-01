@@ -18,7 +18,7 @@ const factsOf = (c: Customer) => [c.email, c.phone, c.company].filter(Boolean).j
 /** A ticket for somebody who phoned or came by. A customer we know stays one customer, and what is typed is kept until the ticket is made. */
 export function NewTicket({ m }: { m: InboxModel }) {
   const [form, setForm] = useState<TicketForm>(() => m.desk.memory.form);
-  const [found, setFound] = useState<Customer[]>([]);
+  const [answer, setAnswer] = useState<{ for: string; customers: Customer[] }>({ for: "", customers: [] });
   const [chosen, setChosen] = useState<Customer | "new" | null>(null);
   const [active, setActive] = useState(-1);
   const [error, setError] = useState("");
@@ -30,20 +30,22 @@ export function NewTicket({ m }: { m: InboxModel }) {
   const change = (part: Partial<TicketForm>) => {
     const next = { ...form, ...part };
     setForm(next);
-    m.desk.memory.form = next;
+    m.desk.memory.keepForm(next);
   };
 
   const typed = form.who.trim();
   useEffect(() => {
-    if (typed.length < 2) return setFound([]);
+    if (typed.length < 2) return;
     let here = true;
     const timer = setTimeout(async () => {
       const res = await fetch(`/api/desk/find?q=${encodeURIComponent(typed)}`).catch(() => null);
-      if (here && res?.ok) setFound(((await res.json()) as Found).customers);
+      if (here && res?.ok) setAnswer({ for: typed, customers: ((await res.json()) as Found).customers });
     }, 80);
     return () => { here = false; clearTimeout(timer); };
   }, [typed]);
 
+  // While the next letters are asked for, the last answer stays.
+  const found = typed.length > 1 ? answer.customers : [];
   // Somebody who is called exactly so, or has this address, is most likely meant.
   const exact = found.filter((c) => same(typed, c.name) || same(typed, c.email) || same(typed, c.phone));
   const known = chosen === "new" ? null : chosen ?? (exact.length === 1 ? exact[0] : null);
@@ -66,7 +68,7 @@ export function NewTicket({ m }: { m: InboxModel }) {
     });
     setBusy(false);
     if (!made.row) return setError(made.error ?? "That did not work.");
-    m.desk.memory.form = NOTHING_WRITTEN;
+    m.desk.memory.keepForm(NOTHING_WRITTEN);
     m.made(made.row, open);
   }
 

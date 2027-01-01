@@ -27,7 +27,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!UUID_RE.test(primaryTicketId) || !mergedTicketIds.every(id => UUID_RE.test(id))) {
+    // In files an imported ticket keeps the id it came with.
+    const isId = (id: unknown) => typeof id === 'string' && (UUID_RE.test(id) || !process.env.DATABASE_URL);
+    if (!isId(primaryTicketId) || !mergedTicketIds.every(isId)) {
       return NextResponse.json(
         { error: 'All ticket IDs must be valid UUIDs' },
         { status: 400 },

@@ -49,7 +49,9 @@ export function dayOf(iso: string, now: number): string {
 export const firstName = (name: string): string => name.trim().split(/[\s,;]+/)[0] || 'the customer';
 
 /** `me` is "You"; a desk without accounts has a person who is really called so. */
-export const nameFor = (actor: Actor, me: Actor): string => (isMe(actor, me) ? 'You' : actor.name);
+export const nameFor = (actor: Actor, me: Actor): string => (isMe(actor, me) ? 'You' : actor.kind === 'rule' && IS_WHAT_IT_DOES.test(actor.name) ? 'A rule' : actor.name);
+/** A rule that got no name is called by what it does, and the line says that anyway. */
+const IS_WHAT_IT_DOES = /^(?:set|give|take|put|add|remove|write|assign|tag|solve|close)\b/i;
 export const isMe = (actor: Actor | null | undefined, me: Actor): boolean =>
   !!actor && actor.kind === me.kind && (actor.id && me.id ? actor.id === me.id : actor.name === me.name);
 
@@ -78,6 +80,7 @@ export function did(e: DeskEvent, me: Actor): string | null {
     case 'handoff': return 'handed it over';
     case 'delivery_failed': return 'could not deliver';
     case 'held_back': return 'kept the answer back';
+    case 'merge': return `brought in ${e.to}`;
     default: return null;
   }
 }

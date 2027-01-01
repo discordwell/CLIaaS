@@ -170,19 +170,24 @@ export class JsonlProvider implements DataProvider {
     return { id };
   }
 
-  async mergeTickets(_params: TicketMergeParams): Promise<TicketMergeResult> {
-    return needsDatabase('Merging');
+  async mergeTickets({ primaryTicketId, mergedTicketIds, mergedBy }: TicketMergeParams): Promise<TicketMergeResult> {
+    const done = this.store.merge(primaryTicketId, mergedTicketIds, { kind: 'person', name: mergedBy || process.env.CLIAAS_USER?.trim() || 'You' });
+    return {
+      primaryTicketId, mergedCount: done.length, movedMessageCount: done.reduce((n, m) => n + m.messageIds.length, 0),
+      mergedTags: done.flatMap((m) => m.tags), mergeLogIds: done.map((m) => m.id),
+    };
   }
 
   async splitTicket(_params: TicketSplitParams): Promise<TicketSplitResult> {
     return needsDatabase('Splitting');
   }
 
-  async unmergeTicket(_params: TicketUnmergeParams): Promise<void> {
-    return needsDatabase('Merging');
+  async unmergeTicket({ mergeLogId }: TicketUnmergeParams): Promise<void> {
+    this.store.unmerge(mergeLogId);
   }
 
-  async getMergeHistory(_ticketId: string): Promise<MergeHistoryEntry[]> {
-    return [];
+  async getMergeHistory(ticketId: string): Promise<MergeHistoryEntry[]> {
+    return this.store.mergesOf(ticketId).map((m) => (
+      { id: m.id, type: 'merge', primaryTicketId: m.into, mergedTicketId: m.from, movedMessageIds: m.messageIds, undone: m.undone, createdAt: m.at }));
   }
 }

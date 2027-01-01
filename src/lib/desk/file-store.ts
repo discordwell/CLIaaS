@@ -23,7 +23,10 @@ export const DEFAULT_POLICY = {
   mode: 'propose', minConfidence: 0.9, replyWithin: DEFAULT_FIRST_RESPONSE_TARGET_MINUTES as Record<Priority, number>,
 } satisfies Policy;
 
-type LogLine = (Change & { create?: DeskRow }) | { policy: Policy } | { article: Article } | { articleGone: string } | { rule: Rule } | { ruleGone: string };
+/** The messages of one ticket go to another one, and it is gone from the desk until somebody takes the two apart again. */
+interface Merge { id: string; at: string; into: string; from: string; actor: Actor }
+
+type LogLine = (Change & { create?: DeskRow }) | { merge: Merge } | { unmerge: string } | { policy: Policy } | { article: Article } | { articleGone: string } | { rule: Rule } | { ruleGone: string };
 
 export interface FileDesk {
   /** Folders with tickets.jsonl and the rest. Read only. */
@@ -140,6 +143,7 @@ export class FileStore implements DeskStore {
   private logRest = '';
   /** Ticket of every applied line, in order: the feed for `changes`. */
   private feed: string[] = [];
+  private merges = new Map<string, Merge & { gone: TicketState; messageIds: string[]; tags: string[]; undone: boolean }>();
   private refusedChanges = new Set<string>();
   private epoch = '';
   requesters: Requester[] = [];
@@ -170,6 +174,7 @@ export class FileStore implements DeskStore {
     this.knownRequesters.clear();
     this.currentPolicy = DEFAULT_POLICY;
     this.feed = [];
+    this.merges.clear();
     this.logOffset = 0;
     this.logRest = '';
     this.baseStamp = baseStamp;
@@ -275,6 +280,45 @@ export class FileStore implements DeskStore {
     else this.byRequester.set(key, [row.id]);
   }
 
+  private remove({ row }: TicketState): void {
+    this.tickets.delete(row.id);
+    if (this.byNumber.get(row.number) === row.id) this.byNumber.delete(row.number);
+    const key = row.requester.email ?? row.requester.id ?? row.requester.name;
+    const left = this.byRequester.get(key)?.filter((id) => id !== row.id);
+    if (left?.length) this.byRequester.set(key, left);
+    else this.byRequester.delete(key);
+  }
+
+  private applyMerge(merge: Merge): void {
+    const into = this.tickets.get(merge.into);
+    const gone = this.tickets.get(merge.from);
+    if (!into || !gone || into === gone) return;
+    this.remove(gone);
+    const { row } = into;
+    const tags = gone.row.tags.filter((t) => !row.tags.includes(t));
+    this.merges.set(merge.id, { ...merge, gone, tags, messageIds: gone.messages.map((m) => m.id), undone: false });
+    into.messages = [...into.messages, ...gone.messages.map((m) => ({ ...m, ticketId: row.id }))].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    into.events.push({ id: merge.id, ticketId: row.id, at: merge.at, actor: merge.actor, type: 'merge', to: `#${gone.row.number} ${gone.row.subject}` });
+    row.tags = [...row.tags, ...tags];
+    row.updatedAt = merge.at;
+    summarize(into);
+    this.feed.push(row.id, gone.row.id);
+  }
+
+  private applyUnmerge(id: string): void {
+    const merge = this.merges.get(id);
+    const into = merge && this.tickets.get(merge.into);
+    if (!merge || !into || merge.undone) return;
+    merge.undone = true;
+    const moved = new Set(merge.messageIds);
+    into.messages = into.messages.filter((m) => !moved.has(m.id));
+    into.events = into.events.filter((e) => e.id !== id);
+    into.row.tags = into.row.tags.filter((t) => !merge.tags.includes(t));
+    summarize(into);
+    this.add(merge.gone);
+    this.feed.push(into.row.id, merge.gone.row.id);
+  }
+
   private readLog(path: string, size: number): void {
     const fd = openSync(path, 'r');
     const chunk = Buffer.alloc(size - this.logOffset);
@@ -307,6 +351,8 @@ export class FileStore implements DeskStore {
     if ('articleGone' in line) return void this.kb.delete(line.articleGone);
     if ('rule' in line) return void this.ruleBook.set(line.rule.id, line.rule);
     if ('ruleGone' in line) return void this.ruleBook.delete(line.ruleGone);
+    if ('merge' in line) return this.applyMerge(line.merge);
+    if ('unmerge' in line) return this.applyUnmerge(line.unmerge);
     if (!('ticketId' in line)) return;
     if (line.create && !this.tickets.has(line.ticketId)) {
       this.add({ row: { ...line.create }, messages: [], events: [], proposals: [] });
@@ -423,8 +469,9 @@ export class FileStore implements DeskStore {
     const [epoch, seen] = cursor.split(':');
     if (epoch !== this.epoch) return { cursor: here, rows: [], reset: true };
     const now = new Date();
-    const ids = new Set(this.feed.slice(Number(seen) || 0));
-    return { cursor: here, rows: [...ids].map((id) => this.show(this.tickets.get(id)!.row, now)) };
+    const ids = [...new Set(this.feed.slice(Number(seen) || 0))];
+    const gone = ids.filter((id) => !this.tickets.has(id));
+    return { cursor: here, rows: ids.flatMap((id) => this.tickets.get(id)?.row ?? []).map((row) => this.show(row, now)), ...(gone.length ? { gone } : {}) };
   }
 
   // ---- writing ----
@@ -482,6 +529,38 @@ export class FileStore implements DeskStore {
   async receive(ref: string, body: string, at: Date): Promise<DeskThread | null> {
     const done = await this.transact(ref, (thread) => planReceived(thread, body, at));
     return 'thread' in done ? done.thread : null;
+  }
+
+  /** Returns how many messages came over, for each merge. */
+  merge(intoRef: string, fromRefs: string[], actor: Actor): Array<{ id: string; messageIds: string[]; tags: string[] }> {
+    return withLock(this.locate().log, () => {
+      const desk = this.refresh();
+      const into = this.find(intoRef);
+      const from = fromRefs.map((ref) => this.find(ref));
+      if (!into || from.some((t) => !t)) throw new Error('One of these tickets is not here.');
+      if (from.includes(into) || new Set(from).size < from.length) throw new Error('A ticket cannot be merged with itself.');
+      if ([into, ...from].some((t) => t!.row.outgoing)) throw new Error('An answer to one of these tickets is on its way. Try again in a moment.');
+      return from.map((t) => {
+        const id = newId();
+        this.write(desk, { merge: { id, at: new Date().toISOString(), into: into.row.id, from: t!.row.id, actor } });
+        return this.merges.get(id)!;
+      });
+    });
+  }
+
+  unmerge(id: string): void {
+    withLock(this.locate().log, () => {
+      const desk = this.refresh();
+      const merge = this.merges.get(id);
+      if (!merge || merge.undone) throw new Error('These tickets are apart already.');
+      if (!this.tickets.has(merge.into)) throw new Error('That ticket went into another one itself. Take that apart first.');
+      this.write(desk, { unmerge: id });
+    });
+  }
+
+  mergesOf(ticketId: string): Array<Merge & { messageIds: string[]; undone: boolean }> {
+    this.refresh();
+    return [...this.merges.values()].filter((m) => m.into === ticketId);
   }
 
   private append(line: LogLine): void {

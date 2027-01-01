@@ -105,7 +105,17 @@ export class Memory {
   }
 
   get form(): TicketForm { return { ...NOTHING_WRITTEN, ...this.read<TicketForm>('form') }; }
-  set form(form: TicketForm) { this.write('form', form.who || form.subject || form.body ? form : null); }
+  keepForm(form: TicketForm): void { this.write('form', form.who || form.subject || form.body ? form : null); }
+
+  /** Searches this person wants to have beside the views. */
+  get searches(): string[] { return this.read<string[]>('searches') ?? []; }
+  keepSearch(query: string, keep: boolean): void {
+    const others = this.searches.filter((q) => q !== query);
+    this.write('searches', keep ? [...others, query].slice(-12) : others);
+  }
+
+  get newestFirst(): boolean { return this.read<boolean>('newest') ?? false; }
+  set newestFirst(on: boolean) { this.write('newest', on || null); }
 
   get folded(): boolean { return this.read<boolean>('fold') ?? false; }
   set folded(fold: boolean) { this.write('fold', fold || null); }

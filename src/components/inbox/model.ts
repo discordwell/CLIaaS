@@ -233,11 +233,12 @@ export class InboxModel {
 
   layout(): Layout {
     const { desk } = this;
-    const base = `${desk.version}|${this.view}|${Math.floor(this.now / 20_000)}`;
+    const { newestFirst } = this;
+    const base = `${desk.version}|${this.view}|${newestFirst}|${Math.floor(this.now / 20_000)}`;
     const key = `${base}|${this.handledVersion}|${this.query}`;
     if (this.cache?.key === key) return this.cache.layout;
     const test = matcher(this.query, desk.me, this.now);
-    if (this.grouped?.key !== base) this.grouped = { key: base, groups: groupsOf(this.view, desk.all(), desk.me, this.now) };
+    if (this.grouped?.key !== base) this.grouped = { key: base, groups: groupsOf(this.view, desk.all(), desk.me, this.now, newestFirst) };
     const { groups } = this.grouped;
     const items: Item[] = [];
     const ids: string[] = [];
@@ -356,6 +357,24 @@ export class InboxModel {
     this.address('push');
     this.wantsFocus = 'list';
     this.settle();
+  }
+
+  private newest: boolean | null = null;
+  get newestFirst(): boolean { return (this.newest ??= this.desk.memory.newestFirst); }
+  sort(newestFirst: boolean): void {
+    this.newest = this.desk.memory.newestFirst = newestFirst;
+    this.wantsFocus = 'list';
+    this.settle();
+  }
+
+  private kept: string[] | null = null;
+  /** Searches that stand beside the views. */
+  get searches(): string[] { return (this.kept ??= this.desk.memory.searches); }
+  keepSearch(keep: boolean): void {
+    this.desk.memory.keepSearch(this.query.trim(), keep);
+    this.kept = null;
+    this.wantsFocus = 'list';
+    this.draw();
   }
 
   search(query: string): void {
@@ -806,7 +825,7 @@ export class InboxModel {
       { group, name: 'Unfold older messages', keys: 'O', can: !!row, run: () => this.unfold('*') },
       { group, name: 'Show or fold the customer', keys: ']', can: !!row, run: () => this.toggleSide() },
       { group, name: 'Copy link', can: !!row, run: () => void navigator.clipboard?.writeText(`${location.origin}/tickets/${desk.refOf(row!)}`).then(() => desk.say({ text: 'Link copied.', tone: 'plain' })) },
-      ...(desk.sample ? [] : [{ group, name: 'Merge, split, side conversations, issues', can: !!row, run: () => this.navigate(`/tickets/${encodeURIComponent(row!.id)}/more`) }]),
+      ...(desk.sample ? [] : [{ group, name: desk.me.id ? 'Merge, split, side conversations, issues' : 'Merge with another ticket, issues', can: !!row, run: () => this.navigate(`/tickets/${encodeURIComponent(row!.id)}/more`) }]),
       { group: 'List', name: 'Next ticket', keys: 'J', can: true, run: () => this.move(1) },
       { group: 'List', name: 'Previous ticket', keys: 'K', can: true, run: () => this.move(-1) },
       { group: 'List', name: 'Read the open ticket', keys: 'Enter', can: !!row, run: () => { this.wantsFocus = 'ticket'; this.opened = true; this.address('push'); this.settle(); } },
@@ -814,6 +833,8 @@ export class InboxModel {
       { group: 'List', name: 'Select more', keys: 'Shift J', can: !!row, run: () => this.move(1, true) },
       { group: 'List', name: 'Select all', keys: 'Ctrl A', can: true, run: () => this.selectAll() },
       { group: 'List', name: 'Search', keys: '/', can: true, run: () => { this.menu = null; this.wantsFocus = 'search'; this.draw(); } },
+      { group: 'List', name: this.newestFirst ? 'Most urgent first' : 'Newest first', can: true, run: () => this.sort(!this.newestFirst) },
+      ...(this.query.trim() ? [{ group: 'List' as const, name: this.searches.includes(this.query.trim()) ? 'Forget this search' : 'Keep this search as a view', can: true, run: () => this.keepSearch(!this.searches.includes(this.query.trim())) }] : []),
       { group: 'Desk', name: 'Take the last thing back', keys: 'Z', can: true, run: () => this.undo() },
       { group: 'Desk', name: 'New ticket', keys: 'C', can: true, run: () => this.open('new') },
       { group: 'Desk', name: 'What agents may do', can: true, run: () => this.open('policy') },

@@ -51,7 +51,10 @@ export class RemoteDesk implements DeskClient {
     else {
       const news = await this.changes(this.cursor);
       if (news.reset) await this.load();
-      else for (const row of news.rows) this.list.set(row.id, row);
+      else {
+        for (const row of news.rows) this.list.set(row.id, row);
+        for (const id of news.gone ?? []) this.list.delete(id);
+      }
       this.cursor = news.reset ? this.cursor : news.cursor;
     }
     const now = new Date();

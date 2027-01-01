@@ -117,6 +117,8 @@ export type EventType =
   | 'claim' | 'release' | 'handoff'
   /** An answer is on its way, was taken back by its author, or could not go any more. `messageId` is its id. */
   | 'hold' | 'withdraw' | 'held_back'
+  /** `to` names the ticket whose messages came here. */
+  | 'merge'
   | 'delivery_failed' | 'undo';
 
 /** One line of a ticket's history: who, what, and why. */

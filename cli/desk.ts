@@ -188,6 +188,7 @@ export function eventText(e: DeskEvent): string | null {
     case 'handoff': return `handed it over to a person${why}`;
     case 'delivery_failed': return `could not deliver${why}`;
     case 'held_back': return `kept an answer back${why}`;
+    case 'merge': return `merged ${e.to} into it`;
     default: return null;
   }
 }
