@@ -48,9 +48,9 @@ export default function Inbox() {
         <div className="none first-day">
           <h1>No tickets yet</h1>
           <div className="act first">
-            <Link className="yes" href="/import">Import tickets</Link>
+            {!desk.readOnly && <Link className="yes" href="/import">Import tickets</Link>}
             <Link href="/try">Try the sample desk</Link>
-            <button onClick={() => m.open("new")}>New ticket<kbd>C</kbd></button>
+            {!desk.readOnly && <button onClick={() => m.open("new")}>New ticket<kbd>C</kbd></button>}
           </div>
         </div>
       ) : (

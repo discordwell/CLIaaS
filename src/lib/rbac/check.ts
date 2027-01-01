@@ -41,7 +41,7 @@ export async function requirePerm(
   const { user } = auth;
   if (user.role === 'collaborator' && !options.singleTickets) return no('You may only see the tickets you were added to.');
   if (!(await may(user, permission))) return no(refusal(user.role, permission));
-  if (await closedHere(request)) return no('This part cannot keep several companies apart yet, so it is closed on this installation.');
+  if (await closedHere(request, user.workspaceId)) return no('This part cannot keep several companies apart yet, so it is closed for your desk on this installation.');
   if (user.authType === 'api-key' && !keyCovers(user.scopes ?? [], permission)) return no(`This API key was not made for that (${permission}).`);
   return auth;
 }

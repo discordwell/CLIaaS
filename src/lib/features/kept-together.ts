@@ -5,10 +5,14 @@
  * switched on uses them.
  */
 
+import { holdsConnectors } from '../workspace-in-hand';
+
 const PARTS = [
   '/api/agents', '/api/ai/qa', '/api/ai/route', '/api/automations', '/api/business-hours', '/api/channels', '/api/chat', '/api/chat/sessions',
   '/api/custom-fields', '/api/custom-forms', '/api/groups', '/api/holidays', '/api/push', '/api/routing', '/api/sandbox', '/api/time', '/api/wfm',
 ];
+/** What works with the keys of another helpdesk, which belong to one desk. */
+const CONNECTORS = ['/api/connectors', '/api/zendesk/sync'];
 /** Under one of them, but apart. */
 const NOT = ['/api/chat/suggest-articles'];
 
@@ -24,8 +28,9 @@ async function severalDesks(): Promise<boolean> {
   return several.yes;
 }
 
-export async function closedHere(request: Request): Promise<boolean> {
+export async function closedHere(request: Request, workspaceId: string): Promise<boolean> {
   if (!process.env.DATABASE_URL) return false;
   const { pathname } = new URL(request.url);
+  if (CONNECTORS.some((p) => under(pathname, p))) return !(await holdsConnectors(workspaceId));
   return PARTS.some((p) => under(pathname, p)) && !NOT.some((p) => under(pathname, p)) && severalDesks();
 }

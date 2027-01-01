@@ -6,6 +6,7 @@ import { mailStatus } from "@/lib/email/status";
 import { companyName } from "@/lib/company";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
 import { slugOfDesk } from "@/lib/portal/desk";
+import { holdsConnectors } from "@/lib/workspace-in-hand";
 import { listWebhooks } from "@/lib/webhooks";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
 import { UNFINISHED, unfinishedOn } from "@/lib/features/unfinished";
@@ -22,7 +23,8 @@ export default async function SettingsPage() {
   const team = people.filter((p) => p.kind === "person").length;
   const tags = new Set(rows.flatMap((r) => r.tags)).size;
   const hooks = admin ? listWebhooks(user.workspaceId).filter((w) => w.enabled).length : 0;
-  const helpdesks = admin ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
+  const connects = admin && (await holdsConnectors(user.workspaceId));
+  const helpdesks = connects ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
   const mail = mailStatus();
   const company = accounts ? await companyName(user.workspaceId) : "";
 
@@ -39,7 +41,7 @@ export default async function SettingsPage() {
       { href: "/settings/portal", name: "Customer portal", about: "Where customers read articles, write to you and follow their tickets", now: accounts ? `/portal/${await slugOfDesk(user.workspaceId)}` : undefined },
       admin && { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
       admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
-      admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
+      connects && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
     ]],
     ["For a technician", [
       accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },

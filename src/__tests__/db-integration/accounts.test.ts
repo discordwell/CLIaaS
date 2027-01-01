@@ -20,6 +20,9 @@ import * as userLink from '@/app/api/users/[id]/link/route';
 import * as users from '@/app/api/users/route';
 import * as keys from '@/app/api/api-keys/route';
 import * as desk from '@/app/api/desk/route';
+import * as workspace from '@/app/api/workspace/route';
+import { route } from '@/lib/desk/deliver';
+import type { DeskRow } from '@/lib/desk/types';
 
 vi.mock('next/headers', async () => (await import('@/__tests__/request-scope')).nextHeaders);
 const mails: Array<{ to: string; text?: string }> = [];
@@ -167,6 +170,21 @@ vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => {
     for (const [route, call] of [
       [keys.POST, { body: { name: 'Another' } }], [keys.GET, { method: 'GET' }], [users.GET, { method: 'GET' }], [invite.POST, { body: { name: 'x', email: `x@a.${at}` } }],
     ] as const) expect((await program.call(route, call)).status).toBe(403);
+  });
+
+  // The keys of a connected helpdesk stand in the environment. B imported tickets with the numbers of A's helpdesk, and B's answers went there.
+  it('of a second company do not reach the helpdesk that is connected to the first', async () => {
+    vi.stubEnv('ZENDESK_SUBDOMAIN', 'x').stubEnv('ZENDESK_EMAIL', 'x@x.example').stubEnv('ZENDESK_TOKEN', 'x');
+    const ticket = { source: 'zendesk', number: '1', requester: { name: 'x' } } as unknown as DeskRow;
+    const way = async (workspaceId: string) => (await route(ticket, { sample: false, workspaceId })).via;
+    expect([await way(spaces[0]), await way(spaces[1])]).toEqual(['here', 'here']); // several desks, and nobody said whose it is
+    const [{ slug }] = await db.select({ slug: schema.workspaces.slug }).from(schema.workspaces).where(eq(schema.workspaces.id, spaces[0]));
+    vi.stubEnv('CLIAAS_WORKSPACE', slug!);
+    expect([await way(spaces[0]), await way(spaces[1])]).toEqual(['helpdesk', 'here']);
+    // Taking the other's short name as one's own name does not help.
+    await b.call(workspace.PATCH, { method: 'PATCH', body: { name: slug } });
+    expect([await way(spaces[0]), await way(spaces[1])]).toEqual(['helpdesk', 'here']);
+    vi.unstubAllEnvs();
   });
 
   it('with a forgotten password get a mail that leads to the address the admins use, whatever the request claims', async () => {

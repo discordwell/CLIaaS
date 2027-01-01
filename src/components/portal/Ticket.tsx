@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { ago } from "@/lib/ago";
-import { toMarkdown } from "@/lib/article-text";
 import type { CustomerTicket } from "@/lib/portal/ticket";
 import { STATUS, call } from "./call";
 
@@ -49,7 +48,7 @@ export default function Ticket({ desk, company, ticketKey, first, justSent, mail
         {ticket.messages.map((m) => (
           <li key={m.id}>
             <p className="text-[13px]"><b className="font-semibold text-ink">{who(m)}</b> <span className="text-dim" suppressHydrationWarning>{ago(m.at)}</span></p>
-            <p className="mt-0.5 max-w-[66ch] whitespace-pre-wrap text-[15px] leading-[1.55] [overflow-wrap:anywhere]">{toMarkdown(m.body)}</p>
+            <p className="mt-0.5 max-w-[66ch] whitespace-pre-wrap text-[15px] leading-[1.55] [overflow-wrap:anywhere]">{m.body}</p>
           </li>
         ))}
       </ol>

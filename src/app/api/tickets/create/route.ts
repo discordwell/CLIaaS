@@ -10,6 +10,7 @@ import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { requirePerm } from '@/lib/rbac';
 import { withDesk } from '@/lib/desk/http';
 import type { Priority } from '@/lib/desk/types';
+import { holdsConnectors } from '@/lib/workspace-in-hand';
 import { checkQuota, incrementUsage } from '@/lib/billing/usage';
 
 export async function POST(request: NextRequest) {
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Invalid source: ${source}` }, { status: 400 });
   }
 
-  const auth = getAuth(source);
+  const auth = (await holdsConnectors(authResult.user.workspaceId)) ? getAuth(source) : null;
   if (!auth) {
     return NextResponse.json({ error: `${source} not configured` }, { status: 400 });
   }

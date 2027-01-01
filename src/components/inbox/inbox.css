@@ -438,6 +438,7 @@
     .to b { font-size: 15px; }
     .to button { min-height: 32px; }
     .comp textarea { font-size: 16px; line-height: 24px; min-height: 96px; }
+    .first-day .act { flex-wrap: wrap; border: 0; padding-left: 0; }
     .comp .act { border: 0; flex-wrap: wrap; }
     .idle { padding: 6px 4px; }
     .idle button { height: 46px; font-size: 15px; }

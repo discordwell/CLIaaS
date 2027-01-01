@@ -4,6 +4,7 @@
  */
 
 import { AsyncLocalStorage } from 'async_hooks';
+import type { AppDb } from '@/db';
 
 declare global {
   var __cliaasActingFor: AsyncLocalStorage<string> | undefined;
@@ -12,8 +13,6 @@ const acting = (global.__cliaasActingFor ??= new AsyncLocalStorage<string>());
 
 /** For work on a desk at which nobody is signed in: a customer's page, an event, a mail that came in. Everything inside belongs to this workspace. */
 export const actingFor = <T>(workspaceId: string | undefined, run: () => T): T => (workspaceId ? acting.run(workspaceId, run) : run());
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Nobody has said which desk. */
 export class WhichDesk extends Error {}
@@ -26,6 +25,31 @@ async function requestHeaders(): Promise<Headers | null> {
   } catch {
     return null;
   }
+}
+
+interface Desk { id: string; name: string; slug: string | null }
+
+const desks = async (db: Pick<AppDb, 'select'>): Promise<Desk[]> => {
+  const { workspaces: w } = await import('@/db/schema');
+  return db.select({ id: w.id, name: w.name, slug: w.slug }).from(w).orderBy(w.createdAt);
+};
+
+/** The desk somebody means in CLIAAS_WORKSPACE. Ids and short names are one of a kind; of the same name, which anybody may give their company, the oldest. */
+const called = (all: Desk[], word: string): Desk | undefined => all.find((w) => w.id === word) ?? all.find((w) => w.slug === word) ?? all.find((w) => w.name === word);
+
+/**
+ * Keys of another helpdesk (ZENDESK_... and so on) stand in the environment, once for
+ * the whole installation. They belong to one desk: the one named in CLIAAS_WORKSPACE,
+ * or the only one. Another company must not read or answer there.
+ */
+export async function holdsConnectors(workspaceId: string | undefined): Promise<boolean> {
+  if (!workspaceId || !process.env.DATABASE_URL) return true;
+  const { getDb } = await import('@/db');
+  const db = getDb();
+  if (!db) return false;
+  const all = await desks(db);
+  const word = process.env.CLIAAS_WORKSPACE?.trim();
+  return (word ? called(all, word) : all.length === 1 ? all[0] : undefined)?.id === workspaceId;
 }
 
 /** In a web request the desk of whoever asks. At the command line the one named in CLIAAS_WORKSPACE, or the only one there is. */
@@ -41,14 +65,14 @@ export async function workspaceInHand(): Promise<string> {
   }
   if (process.env.NEXT_RUNTIME) throw new WhichDesk('This runs for no request: say which workspace it is for.');
 
-  const [{ getDb }, { workspaces }] = await Promise.all([import('@/db'), import('@/db/schema')]);
+  const { getDb } = await import('@/db');
   const db = getDb();
   if (!db) throw new WhichDesk('The database cannot be reached.');
-  const all = await db.select({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug }).from(workspaces).orderBy(workspaces.createdAt).limit(200);
-  const named = process.env.CLIAAS_WORKSPACE?.trim();
-  if (named) {
-    const found = all.find((w) => (UUID.test(named) ? w.id === named : w.slug === named || w.name === named));
-    if (!found) throw new WhichDesk(`There is no workspace called ${named} (CLIAAS_WORKSPACE).`);
+  const all = await desks(db);
+  const word = process.env.CLIAAS_WORKSPACE?.trim();
+  if (word) {
+    const found = called(all, word);
+    if (!found) throw new WhichDesk(`There is no workspace called ${word} (CLIAAS_WORKSPACE).`);
     return found.id;
   }
   if (!all.length) throw new WhichDesk('The database has no workspace yet. Sign up in the web app first.');

@@ -1,5 +1,6 @@
 /** Carrying a stored reply further: to the helpdesk the ticket lives in, or by e-mail. */
 
+import { holdsConnectors } from '../workspace-in-hand';
 import type { Delivery, DeskRow, Edits } from './types';
 
 /** Names reserved for examples and tests (RFC 2606). Mail to them would only bounce. */
@@ -12,8 +13,8 @@ export interface Way {
   workspaceId?: string;
 }
 
-async function helpdesk(ticket: DeskRow) {
-  if (!ticket.source) return null;
+async function helpdesk(ticket: DeskRow, way: Way) {
+  if (!ticket.source || !(await holdsConnectors(way.workspaceId))) return null;
   const { resolveConnectorAuth } = await import('@cli/sync/auth');
   const auth = resolveConnectorAuth(ticket.source);
   if (!auth) return null;
@@ -28,7 +29,7 @@ async function mails(): Promise<boolean> {
 
 export async function route(ticket: DeskRow, way: Way): Promise<Pick<Delivery, 'via' | 'to'>> {
   if (way.sample) return { via: 'here' };
-  if (await helpdesk(ticket)) return { via: 'helpdesk', to: ticket.source! };
+  if (await helpdesk(ticket, way)) return { via: 'helpdesk', to: ticket.source! };
   const { email } = ticket.requester;
   if (email && !NOWHERE.test(email) && await mails()) return { via: 'email', to: email };
   return { via: 'here' };
@@ -76,7 +77,7 @@ async function upstream(
   ticket: DeskRow, operation: 'create_reply' | 'create_note' | 'update_ticket', payload: Record<string, unknown>, way: Way,
   direct: (desk: Adapter) => Promise<unknown>,
 ): Promise<void> {
-  const desk = await helpdesk(ticket);
+  const desk = await helpdesk(ticket, way);
   if (!desk) return;
   if (way.workspaceId) {
     const { enqueueUpstream } = await import('@cli/sync/upstream');
