@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { loadCustomers, loadOrganizations } from '@/lib/data';
+import { searchable, searchWords } from '@/lib/desk/searchable';
 import { requirePerm } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest) {
   if ('error' in auth) return auth.error;
 
   const { searchParams } = new URL(request.url);
-  const q = searchParams.get('q')?.toLowerCase();
+  const words = searchWords(searchParams.get('q') ?? '');
   const source = searchParams.get('source');
 
   let customers = await loadCustomers();
@@ -20,12 +21,11 @@ export async function GET(request: NextRequest) {
     customers = customers.filter(c => c.source === source);
   }
 
-  if (q) {
-    customers = customers.filter(
-      c =>
-        c.name?.toLowerCase().includes(q) ||
-        c.email?.toLowerCase().includes(q),
-    );
+  if (words.length) {
+    customers = customers.filter(c => {
+      const text = searchable(`${c.name ?? ''}\n${c.email ?? ''}`);
+      return words.every(w => text.includes(w));
+    });
   }
 
   return NextResponse.json({ customers, organizations });

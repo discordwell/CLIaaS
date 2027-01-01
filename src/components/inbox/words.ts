@@ -78,6 +78,7 @@ export function did(e: DeskEvent, me: Actor): string | null {
     case 'undo': return 'took the handover back';
     case 'delivery_failed': return 'could not deliver';
     case 'resent': return 'sent it again';
+    case 'imported': return 'brought it in closed';
     default: return null;
   }
 }

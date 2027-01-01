@@ -81,7 +81,7 @@ async function* fromLines(text: AsyncIterable<string>, report: Report, file: str
     try {
       value = JSON.parse(line);
     } catch {
-      report.add(last ? 'truncated' : 'broken_line', `${where}: ${line.slice(0, 120)}`);
+      report.add(last ? 'truncated' : 'broken_line', { where, text: line.slice(0, 200) });
       return;
     }
     yield* explode(value, '', where);
@@ -141,7 +141,7 @@ async function* fromStream(text: AsyncIterable<string>, report: Report, file: st
     return !lost;
   };
   const broken = (): void => {
-    report.add('broken_line', `${file} line ${startLine}: ${buf.slice(start, start + 120)}`);
+    report.add('broken_line', { where: `${file} line ${startLine}`, text: buf.slice(start, start + 200) });
     start = -1;
     open = false;
     inside = [];
@@ -224,7 +224,7 @@ async function* fromStream(text: AsyncIterable<string>, report: Report, file: st
           try {
             value = JSON.parse(raw);
           } catch {
-            report.add('broken_line', `${where}: ${raw.slice(0, 120)}`);
+            report.add('broken_line', { where, text: raw.slice(0, 200) });
             at++;
             continue;
           }
@@ -250,5 +250,5 @@ async function* fromStream(text: AsyncIterable<string>, report: Report, file: st
     else buf += value;
     newline = buf.indexOf('\n', at);
   }
-  if (start >= 0 || around.length) report.add('truncated', `${file} line ${startLine}: ${buf.slice(Math.max(start, 0), Math.max(start, 0) + 120)}`);
+  if (start >= 0 || around.length) report.add('truncated', { where: `${file} line ${startLine}`, text: buf.slice(Math.max(start, 0), Math.max(start, 0) + 200) });
 }

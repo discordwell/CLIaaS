@@ -1,6 +1,7 @@
 /** Which tickets a view shows, in which groups and order, and what a search finds. No React, no network. */
 
 import { byUrgency, dueFor, needsReply, type Due } from '@/lib/desk/due';
+import { searchable } from '@/lib/desk/searchable';
 import { PRIORITIES, STATUSES, type Actor, type DeskRow, type Policy } from '@/lib/desk/types';
 import { isMe } from './words';
 
@@ -62,7 +63,7 @@ export function groupsOf(id: ViewId, all: readonly DeskRow[], me: Actor, now: nu
   const rows = all.filter((t) => inView(id, t, me));
   switch (id) {
     case 'reply':
-      return split(rows, ['Late', 'Due within the hour', 'Later'], (t) => ({ late: 0, soon: 1, later: 2 })[dueHere(t, now)!.state])
+      return split(rows, ['Late', 'Due within the hour', 'Later', 'Came in old with the import'], (t) => ({ late: 0, soon: 1, later: 2, old: 3 })[dueHere(t, now)!.state])
         .map((g) => (g.name === 'Late' ? { ...g, tone: 'late' as const } : g));
     case 'approval':
       return split(rows, ['Drafts', 'Handed over'], (t) => (t.proposal ? 0 : 1));
@@ -91,10 +92,21 @@ function haystack(t: DeskRow): string {
   let hay = haystacks.get(t);
   if (hay === undefined) {
     const { name, email = '', company = '' } = t.requester;
-    hay = `#${t.number}\n${t.subject}\n${name}\n${email}\n${company}\n${t.tags.join('\n')}\n${t.snippet}`.toLowerCase();
+    hay = searchable(`#${t.number}\n${t.subject}\n${name}\n${email}\n${company}\n${t.tags.join('\n')}\n${t.snippet}`);
     haystacks.set(t, hay);
   }
   return hay;
+}
+
+/** Gets ten thousand rows ready while nobody waits, so that the first letter is as quick as the next. */
+export function readyToSearch(rows: readonly DeskRow[]): void {
+  if (typeof requestIdleCallback === 'undefined') return;
+  let at = 0;
+  const some = (idle: IdleDeadline): void => {
+    while (at < rows.length && idle.timeRemaining() > 2) for (const end = Math.min(rows.length, at + 50); at < end; at++) haystack(rows[at]);
+    if (at < rows.length) requestIdleCallback(some);
+  };
+  requestIdleCallback(some);
 }
 
 type Test = (t: DeskRow) => boolean;
@@ -112,9 +124,9 @@ function testFor(word: string, me: Actor, now: number): Test {
   const [, key, value] = /^(tag|from|to|is|has|on):(.*)$/.exec(word) ?? [];
   if (!key || !value) return (t) => haystack(t).includes(word);
   switch (key) {
-    case 'tag': return (t) => t.tags.some((tag) => tag.toLowerCase().startsWith(value));
-    case 'from': return ({ requester: r }) => `${r.name}\n${r.email ?? ''}\n${r.company ?? ''}`.toLowerCase().includes(value);
-    case 'to': return (t) => (value === 'me' ? isMe(t.assignee, me) : value === 'nobody' ? !t.assignee : !!t.assignee?.name.toLowerCase().includes(value));
+    case 'tag': return (t) => t.tags.some((tag) => searchable(tag).startsWith(value));
+    case 'from': return ({ requester: r }) => searchable(`${r.name}\n${r.email ?? ''}\n${r.company ?? ''}`).includes(value);
+    case 'to': return (t) => (value === 'me' ? isMe(t.assignee, me) : value === 'nobody' ? !t.assignee : searchable(t.assignee?.name ?? '').includes(value) && !!t.assignee);
     case 'has': return (t) => ('draft'.startsWith(value) ? t.proposal !== null : 'handover'.startsWith(value) ? t.handoff !== null : false);
     case 'on': return (t) => (t.source ?? 'cliaas').startsWith(value) || t.channel.startsWith(value);
     default: {
@@ -127,7 +139,7 @@ function testFor(word: string, me: Actor, now: number): Test {
 
 /** Words in quotes stay together; every word has to fit. */
 export function matcher(query: string, me: Actor, now: number): Test | null {
-  const words = [...query.toLowerCase().matchAll(/((?:tag|from|to|is|has|on):)?(?:"([^"]*)"?|(\S+))/g)]
+  const words = [...searchable(query.replace(/[“”„«»]/g, '"')).matchAll(/((?:tag|from|to|is|has|on):)?(?:"([^"]*)"?|(\S+))/g)]
     .map((m) => (m[1] ?? '') + (m[2] ?? m[3] ?? '')).filter(Boolean);
   if (!words.length) return null;
   const tests = words.map((w) => testFor(w, me, now));

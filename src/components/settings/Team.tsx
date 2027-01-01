@@ -50,7 +50,14 @@ export default function Team({ me }: { me: string }) {
                     {!ROLES[m.role] && <option value={m.role}>{m.role.replace(/_/g, " ")}</option>}
                     {Object.entries(ROLES).map(([role, words]) => <option key={role} value={role}>{words}</option>)}
                   </select>
-                  {m.status === "invited" && <button className="btn btn-bare" onClick={() => act(async () => show(m.name, (await call<{ invite: string }>(`/api/users/${m.id}/invite`, "POST")).invite))}>Link</button>}
+                  {m.status === "invited" && (m.email
+                    ? <button className="btn btn-bare" onClick={() => act(async () => show(m.name, (await call<{ invite: string }>(`/api/users/${m.id}/invite`, "POST")).invite))}>Link</button>
+                    : (
+                      // An import can know somebody by name only.
+                      <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); const email = new FormData(e.currentTarget).get("email"); void act(async () => show(m.name, (await call<{ invite: string }>(`/api/users/${m.id}/invite`, "POST", { email })).invite)); }}>
+                        <input className="input !h-[30px] !w-44" type="email" name="email" required placeholder="E-mail to sign in with" aria-label={`E-mail of ${m.name}`} /><button className="btn btn-bare">Link</button>
+                      </form>
+                    ))}
                   {m.status === "disabled" ? <button className="btn btn-bare" onClick={() => act(() => call(`/api/users/${m.id}`, "PATCH", { status: "active" }))}>Let in again</button>
                     : asked === m.id ? <><button className="btn !border-late !text-late" autoFocus onClick={() => act(() => call(`/api/users/${m.id}`, "DELETE"))}>Shut out</button><button className="btn btn-bare" onClick={() => setAsked(null)}>Keep</button></>
                     : <button className="btn btn-bare btn-bad" onClick={() => setAsked(m.id)}>Shut out</button>}

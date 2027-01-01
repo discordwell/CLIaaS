@@ -45,7 +45,7 @@ export async function* xmlRecords(text: AsyncIterable<string>, report: Report, f
       const cut = open ? again : end < 0 ? buf.length : end + close.length;
       const raw = buf.slice(begin.index, cut);
       if (open || end < 0 || XMLValidator.validate(raw) !== true) {
-        report.add(!open && end < 0 ? 'truncated' : 'broken_line', `${where}: ${raw.slice(0, 160)}`);
+        report.add(!open && end < 0 ? 'truncated' : 'broken_line', { where, text: raw.slice(0, 200) });
       } else {
         const parsed = plain(parser.parse(raw)) as Record<string, unknown>;
         const [key, value] = Object.entries(parsed)[0];

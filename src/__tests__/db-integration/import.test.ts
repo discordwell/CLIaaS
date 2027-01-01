@@ -2,26 +2,37 @@
 
 import { randomUUID } from 'crypto';
 import { sql } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { getDb, getPool } from '@/db';
 import { DbStore } from '@/lib/desk/db-store';
 import { Desk } from '@/lib/desk/desk';
-import { importLife } from '@/lib/import/__tests__/life';
+import { importAgain, importLife } from '@/lib/import/__tests__/life';
 import { databaseImporter } from '@/lib/import/write-db';
 import { seedWorkspaceWithSampleData } from '@/lib/onboarding/seed-sample-data';
 import { ensureZendeskContext } from '@/lib/zendesk/ingest';
+
+const told = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/events/dispatcher', () => ({ dispatch: told }));
 
 describe.skipIf(!process.env.DATABASE_URL)('import into Postgres', () => {
   afterAll(async () => { await getPool()?.end(); });
 
   const desk = async () => {
     const { workspaceId } = await ensureZendeskContext({ tenant: `import-${randomUUID()}`, workspace: 'w' });
-    return { workspaceId, db: getDb()!, desk: new Desk(new DbStore(getDb()!, workspaceId), { me: { kind: 'person', name: 'You' }, sample: true }) };
+    return { workspaceId, db: getDb()!, desk: new Desk(new DbStore(getDb()!, workspaceId), { me: { kind: 'person', name: 'You' }, sample: true, announce: true }) };
   };
 
   it('comes in once, takes news, keeps work done here and goes out again', async () => {
     const { workspaceId, db, desk: mine } = await desk();
     await importLife(databaseImporter(db, workspaceId), mine);
+  }, 60_000);
+
+  it('keeps what was decided, tells nobody, and knows people again', async () => {
+    const { workspaceId, db, desk: mine } = await desk();
+    await importAgain(databaseImporter(db, workspaceId), mine, told);
+    // Whoever worked on a ticket that stays is still in the team; invited, so that an admin can pass them their link.
+    const { rows } = await db.execute<{ name: string; status: string }>(sql`select name, status from users where workspace_id = ${workspaceId}`);
+    expect(rows).toEqual([{ name: 'Omar Desk', status: 'invited' }]);
   }, 60_000);
 
   it('brings nothing at all when one record cannot be written', async () => {
