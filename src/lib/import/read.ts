@@ -193,7 +193,7 @@ function whyNothing(files: SeenFile[], tables: Table[], report: Report): string 
   if (!files.length) return report.count('locked') ? 'This archive is protected by a password. Unpack it and drop what is in it.' : 'This archive is empty.';
   if (files.every((f) => f.what === 'Empty')) return files.length === 1 ? 'This file is empty.' : 'These files are empty.';
   const [list] = tables.filter((t) => t.lacks);
-  if (list) return `This looks like a list without ${list.lacks}. Its columns are: ${list.headers.slice(0, 8).map((h) => h || '(no title)').join(', ')}. If one of them is the subject, say so below.`;
+  if (list) return `This looks like a list without ${list.lacks}. Its columns are: ${list.headers.slice(0, 8).map((h) => h || '(no title)').join(', ')}.`;
   if (tables.length) return 'This list has titles and no lines below them.';
   if (report.count('unknown_record')) return 'These are records, but no tickets, customers or articles of a helpdesk.';
   if (report.count('truncated') || report.count('broken_line')) return 'This file is broken. Download it again.';

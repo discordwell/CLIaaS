@@ -3,7 +3,7 @@
 import {
   ago, articlesFor, eventText, isFree, isRule, overviewOf, sameHour, since, statusWord, type News,
 } from '../desk.js';
-import { byUrgency, waitsSince } from '@/lib/desk';
+import { byUrgency, cameOld, waitsSince } from '@/lib/desk';
 import type { Actor, Article, DeskMessage, DeskRow, DeskThread, Edits, Policy } from '@/lib/desk';
 
 const FULL_ARTICLES = 3;
@@ -58,7 +58,7 @@ export function overviewText(rows: DeskRow[], policy: Policy, me: Actor): string
   return [
     `You are ${me.name}. ${policyText(policy)}`,
     '',
-    `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.map(waitsSince).reduce((a, b) => (a < b ? a : b)))}.` : '.'}`,
+    `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.map(waitsSince).reduce((a, b) => (a < b ? a : b)))}.` : '.'}${o.toAnswer.some(cameOld) ? ` ${o.toAnswer.filter(cameOld).length} came in old with an import: they are last in line, and what you write on them always waits for a person.` : ''}`,
     `Drafts waiting for a person: ${o.drafts.length}. Handed over to people: ${o.handedOver.length}. Waiting for the customer: ${o.pending}. On hold: ${o.onHold}. Done: ${o.solved}.`,
     ...(mine.length ? [`You hold: ${mine.map((t) => `#${t.number}`).join(', ')}. Finish these first: read_ticket shows them again.`] : []),
     ...(others.length ? [`Others at work: ${others.map((t) => `${called(t.claim!.actor, me)} on #${t.number}`).join(', ')}.`] : []),

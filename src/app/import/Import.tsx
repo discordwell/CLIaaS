@@ -186,7 +186,7 @@ export default function Import({ sample, replies }: { sample: 'home' | 'visitor'
               {summary.oldest && summary.newest && <span>, {day(summary.oldest)} to {day(summary.newest)}</span>}
               <span className="mono block truncate text-dim">{files.map((f) => f.name).slice(0, 4).join(', ')}{files.length > 4 ? ` and ${files.length - 4} more` : ''}</span>
             </p>
-            {summary.nothing ? <p role="alert" className="mt-5 max-w-[68ch] border-l-2 border-late pl-3 text-[16px] text-ink">{summary.nothing}</p> : (
+            {summary.nothing ? <p role="alert" className="mt-5 max-w-[68ch] border-l-2 border-late pl-3 text-[16px] text-ink">{summary.nothing}{summary.tables.some((t) => t.lacks) && ' If one of them is the subject, say so below.'}</p> : (
               <>
                 <Numbers counts={chosen?.counts ?? summary.counts} />
                 <OnlyTheList summary={summary} />
