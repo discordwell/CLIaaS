@@ -263,15 +263,19 @@ export function registerEverydayCommands(program: Command): void {
   program.command('reject <ticket> [why...]').description('a draft is not sent; the agent reads why')
     .action((ref: string, why: string[]) => step(ref, { type: 'reject', why: why.join(' ') || undefined }, (done) => `Rejected. #${done.ticket.number} needs a reply again.`));
 
-  program.command('undo <ticket>').description('take back your last change (not a reply)')
+  program.command('undo <ticket>').description('take back your last change or handover (not a reply)')
     .action((ref: string) => step(ref, { type: 'undo' }, (done) => `Taken back. ${changes(done)}`));
 
   program.command('release <ticket>').description('leave a ticket you took to somebody else')
     .action((ref: string) => step(ref, { type: 'release' }, (done) => (done.ticket.claim ? `${done.ticket.claim.actor.name} holds #${done.ticket.number}, not you. Nothing changed.`
       : done.events.length ? `#${done.ticket.number} is free again.` : `Nobody had #${done.ticket.number} in hand.`)));
 
-  program.command('handover <ticket> <why...>').description('a person has to take over (for agents)')
-    .action((ref: string, why: string[]) => step(ref, { type: 'handoff', why: why.join(' ') }, (done) => `#${done.ticket.number} is with the people now.`));
+  program.command('handover <ticket> <why...>').description('a person has to take over (for agents)').option('--to <name>', 'who, where that is known')
+    .action(async (ref: string, why: string[], o: { to?: string }) => {
+      const desk = await openHere();
+      const to = o.to ? await personCalled(desk, o.to) : null;
+      await step(ref, { type: 'handoff', why: why.join(' '), ...(to ? { to } : {}) }, (done) => `#${done.ticket.number} is with ${to ? to.name : 'the people'} now.`, desk);
+    });
 
   program.command('new <subject> [text...]').description('open a ticket for a customer').requiredOption('--from <customer>', 'name or e-mail').option('--priority <priority>', PRIORITIES.join(', ')).option('--tag <tags>', 'tags', list)
     .action(async (subject: string, words: string[], o: { from: string; priority?: string; tag?: string[] }) => {
