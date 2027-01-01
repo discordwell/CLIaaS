@@ -200,7 +200,8 @@ export async function middleware(request: NextRequest) {
       rateLimitKey = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
         || request.headers.get('x-real-ip')
         || 'unknown';
-      if (!isPublic(pathname)) {
+      // All the mails of a provider come from the same few addresses.
+      if (!isPublic(pathname) || pathname.startsWith('/api/email/inbound/')) {
         rateLimitKey = `work:${rateLimitKey}`;
         rateLimitConfig = WORK_RATE_LIMIT;
       }

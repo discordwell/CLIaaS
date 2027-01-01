@@ -1,4 +1,4 @@
--- Migration 0033: Accounts and the customer's side: an address for each desk, sessions that can be ended, links that open once
+-- Migration 0035: Accounts and the customer's side: an address for each desk, sessions that can be ended, links that open once
 
 ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS slug TEXT;
 ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS former_slugs TEXT[] NOT NULL DEFAULT '{}';

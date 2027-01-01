@@ -137,7 +137,7 @@ const GroupName = ({ item }: { item: Item }) => item.kind === "group" && (
 /** One word on what goes on in a ticket, the most urgent first. */
 function labelFor(m: InboxModel, row: DeskRow): string {
   const { desk } = m;
-  if (desk.outgoingFor(row.id)) return "go:sending";
+  if (row.outgoing) return "go:on its way";
   if (m.asking.has(row.id)) return "agent:asked";
   const claim = row.claim && Date.parse(row.claim.until) > m.now && !isMe(row.claim.actor, desk.me) ? row.claim : null;
   if (claim) return `${claim.actor.kind === "agent" ? "agent" : "person"}:writing`;
@@ -164,7 +164,7 @@ interface RowProps {
 const Row = memo(function Row({ row, y, minute, current, selected, done, fresh, label, owner, position, size }: RowProps) {
   const now = minute * 60_000 + 30_000;
   const due = dueHere(row, now);
-  const [tone, word] = done ? ["go", done] : label.split(":");
+  const [tone, word] = done && !row.outgoing ? ["go", done] : label.split(":");
   const [whose, who] = owner.split(":");
   const wait = due ? due.waited : (now - Date.parse(row.lastAt)) / 60_000;
   const spoken = [

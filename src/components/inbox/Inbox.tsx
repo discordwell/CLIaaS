@@ -72,6 +72,7 @@ export default function Inbox() {
 function Top({ m }: { m: InboxModel }) {
   const ready = m.desk.state === "ready";
   const counts = ready ? m.counts() : null;
+  const own = ready && m.view === "all" && m.searches.includes(m.query);
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = bar.current?.querySelector<HTMLElement>("[aria-current]");
@@ -82,10 +83,11 @@ function Top({ m }: { m: InboxModel }) {
     <div className="top">
       <nav className="views" ref={bar} aria-label="Views">
         {VIEWS.map((v, i) => (
-          <button key={v.id} aria-current={v.id === m.view ? "page" : undefined} title={`${v.name} (${i + 1})`} onClick={() => m.goView(v.id)}>
+          <button key={v.id} aria-current={v.id === m.view && !own ? "page" : undefined} title={`${v.name} (${i + 1})`} onClick={() => m.goView(v.id)}>
             {v.name}<span className={tone(v.id)}>{counts ? count(counts[v.id]) : ""}</span>
           </button>
         ))}
+        {ready && m.searches.map((q) => <button key={q} aria-current={own && q === m.query ? "page" : undefined} onClick={() => m.goView("all", q)}>{q}</button>)}
       </nav>
       <Search m={m} />
     </div>
@@ -108,7 +110,9 @@ function Search({ m }: { m: InboxModel }) {
           }
         }}
       />
-      {!m.query && <kbd>/</kbd>}
+      {!m.query ? <kbd>/</kbd> : m.desk.state === "ready" && m.query.trim() && (
+        <button type="button" onClick={(e) => { e.preventDefault(); m.keepSearch(!m.searches.includes(m.query.trim())); }}>{m.searches.includes(m.query.trim()) ? "Forget" : "Keep"}</button>
+      )}
     </label>
   );
 }
@@ -149,6 +153,7 @@ function Foot({ m }: { m: InboxModel }) {
       {writing.length > 0 && (
         <button className="who-writes" onClick={() => m.goView("all", "is:writing")}><span className="ag">{names.size === 1 ? [...names][0] : `${names.size} agents`}</span> {names.size === 1 ? "works" : "work"} on {many(writing.length, "ticket")}</button>
       )}
+      {ready && m.view !== "all" && desk.all().length > 0 && <button className="not-phone" onClick={() => m.sort(!m.newestFirst)}>{m.newestFirst ? "Newest first" : "Most urgent first"}</button>}
       {ready && <button className="policy" data-menu="policy" onClick={(e) => m.open("policy", e.currentTarget.getBoundingClientRect())}>{policy.mode === "send" ? `Agents send above ${Math.round(policy.minConfidence * 100)}%` : "Agents ask first"}</button>}
       {ready && queue && <span className="togo">{done.length > 0 && <>{count(done.length)} done, </>}{count(togo)} to go</span>}
       <button className="only-phone" onClick={() => m.open("new")}>New</button>

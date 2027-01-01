@@ -40,7 +40,7 @@ export function registerMergeTools(server: McpServer): void {
       }
     });
 
-  server.tool('merge_tickets', 'Move the messages of duplicate tickets into the one that stays. Needs a database.',
+  server.tool('merge_tickets', 'Move the messages of duplicate tickets into the one that stays.',
     { keep: z.string().describe('Number of the ticket that stays'), merge: z.array(z.string()).min(1).describe('Numbers of its duplicates') },
     async ({ keep, merge }) => {
       try {

@@ -4,6 +4,7 @@ import Page from "@/components/Page";
 import { span } from "@/lib/ago";
 import { mailStatus } from "@/lib/email/status";
 import { companyName } from "@/lib/company";
+import { openMail } from "@/lib/mail/store";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
 import { slugOfDesk } from "@/lib/portal/desk";
 import { holdsConnectors } from "@/lib/workspace-in-hand";
@@ -27,6 +28,8 @@ export default async function SettingsPage() {
   const helpdesks = connects ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
   const mail = mailStatus();
   const company = accounts ? await companyName(user.workspaceId) : "";
+  const mailbox = admin ? (await (await openMail(accounts ? user.workspaceId : undefined)).box()) : null;
+  const mailNow = mailbox?.connection ? (mailbox.reading?.problem ? `${mailbox.connection.address}: does not answer` : mailbox.connection.address) : mail.out ? `goes out by ${mail.out}` : "not connected";
 
   const groups: Array<[string, Array<Line | false>]> = [
     ["You", [accounts && { href: "/settings/profile", name: "Name and password", about: "How you are called and how you sign in", now: desk.me.name }]],
@@ -39,8 +42,8 @@ export default async function SettingsPage() {
     ]],
     ["In and out", [
       { href: "/settings/portal", name: "Customer portal", about: "Where customers read articles, write to you and follow their tickets", now: accounts ? `/portal/${await slugOfDesk(user.workspaceId)}` : undefined },
+      admin && { href: "/settings/email", name: "E-mail", about: "Mails become tickets, answers go out", now: mailNow },
       admin && { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
-      admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
       connects && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
     ]],
     ["For a technician", [

@@ -21,6 +21,7 @@ const logger = createLogger('email:provider');
 
 export interface EmailMessage {
   to: string;
+  cc?: string[];
   subject: string;
   text?: string;
   html?: string;
@@ -63,6 +64,7 @@ function createResendProvider(apiKey: string): EmailProvider {
           body: JSON.stringify({
             from,
             to: [msg.to],
+            ...(msg.cc?.length ? { cc: msg.cc } : {}),
             subject: msg.subject,
             text: msg.text,
             html: msg.html,
@@ -104,7 +106,7 @@ function createSendGridProvider(apiKey: string): EmailProvider {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            personalizations: [{ to: [{ email: msg.to }] }],
+            personalizations: [{ to: [{ email: msg.to }], ...(msg.cc?.length ? { cc: msg.cc.map((email) => ({ email })) } : {}) }],
             from: parsedFrom,
             subject: msg.subject,
             content: [
@@ -163,6 +165,7 @@ function createSmtpProvider(): EmailProvider {
         const result = await transport.sendMail({
           from,
           to: msg.to,
+          cc: msg.cc,
           subject: msg.subject,
           text: msg.text,
           html: msg.html,

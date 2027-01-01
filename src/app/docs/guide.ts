@@ -25,6 +25,17 @@ export const GUIDE: Chapter[] = [
     also: "No drafts come? Somebody has to connect an agent first. Show them “Command line and agents” above.",
   },
   {
+    id: "mail", title: "Connect your mailbox",
+    about: "Then every mail to your support address is a ticket, and your answers go out from that address. An admin does this under Settings, E-mail.",
+    steps: [
+      "Type the address of your mailbox and its password. Some providers want a password made for programs: the page says where you get it.",
+      "Choose which mails become tickets: new ones from now on, or also the unanswered ones of the last days.",
+      "Reading and sending are both tried before anything is kept. Your mailbox stays as it is: nothing is deleted or moved.",
+      "On the same page you can write a signature, and a short mail that confirms every new ticket.",
+    ],
+    also: "Newsletters and automatic mails are left out. The page lists them, and you can turn one into a ticket after all.",
+  },
+  {
     id: "invite", title: "Invite your team",
     about: "An admin does this under Settings, Team.",
     steps: [

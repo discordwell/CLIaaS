@@ -584,8 +584,8 @@ describe('4.4 Input Validation', () => {
         '{{__proto__.constructor}}',
         { customer: { name: 'Test' } },
       );
-      // __proto__ is blocked, so the variable should resolve to empty string
-      expect(result).toBe('');
+      // __proto__ is blocked, so the placeholder stays as it is
+      expect(result).toBe('{{__proto__.constructor}}');
     });
 
     it('blocks constructor traversal', async () => {
@@ -595,7 +595,7 @@ describe('4.4 Input Validation', () => {
         '{{constructor.prototype}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{constructor.prototype}}');
     });
 
     it('blocks prototype traversal', async () => {
@@ -605,7 +605,7 @@ describe('4.4 Input Validation', () => {
         '{{customer.prototype}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{customer.prototype}}');
     });
 
     it('blocks __defineGetter__ traversal', async () => {
@@ -615,7 +615,7 @@ describe('4.4 Input Validation', () => {
         '{{customer.__defineGetter__}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{customer.__defineGetter__}}');
     });
 
     it('blocks __lookupGetter__ traversal', async () => {
@@ -625,7 +625,7 @@ describe('4.4 Input Validation', () => {
         '{{customer.__lookupGetter__}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{customer.__lookupGetter__}}');
     });
 
     it('allows legitimate variable paths', async () => {
@@ -641,14 +641,14 @@ describe('4.4 Input Validation', () => {
       expect(result).toBe('Hello Alice, your ticket T-123 has status open.');
     });
 
-    it('returns empty string for unknown variables', async () => {
+    it('leaves unknown variables as they are', async () => {
       const { resolveMergeVariables } = await import('@/lib/canned/merge');
 
       const result = resolveMergeVariables(
         '{{nonexistent.path}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{nonexistent.path}}');
     });
   });
 

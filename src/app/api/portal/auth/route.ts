@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { linkBase, urlOf } from '@/lib/auth/url';
 import { validateEmail } from '@/lib/email-validation';
-import { canMail } from '@/lib/notices';
+import { canSend } from '@/lib/mail/send';
 import { parseJsonBody } from '@/lib/parse-json-body';
 import { withPortal } from '@/lib/portal/desk';
 import { generateToken } from '@/lib/portal/magic-link';
@@ -30,11 +30,12 @@ export async function POST(request: NextRequest) {
   return withPortal(request, async (desk) => {
     // The link goes to an address we know, never to one the request claims. On one's own machine there is nobody to fool.
     const base = desk.workspaceId ? await linkBase(desk.workspaceId) : urlOf(request);
-    if (!base || !(await canMail(desk.workspaceId))) return NextResponse.json({ error: 'This desk cannot send mail yet.' }, { status: 503 });
+    if (!base || !(await canSend(desk.workspaceId))) return NextResponse.json({ error: 'This desk cannot send mail yet.' }, { status: 503 });
     const emailLimit = checkRateLimit(`magic-link:email:${email}`, EMAIL_RATE_LIMIT);
     if (!emailLimit.allowed) return tooMany(emailLimit, EMAIL_RATE_LIMIT);
     const { token } = generateToken(email);
-    await sendMagicLink(desk, email, `${base}/api/portal/auth/verify?token=${token}&desk=${desk.slug}`);
+    // Not waited for: how long it takes, and whether it worked, says something about the address.
+    void sendMagicLink(desk, email, `${base}/api/portal/auth/verify?token=${token}&desk=${desk.slug}`);
     return NextResponse.json({ ok: true, email });
   });
 }

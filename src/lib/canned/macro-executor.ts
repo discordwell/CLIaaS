@@ -4,7 +4,7 @@
  */
 
 import type { MacroAction } from './macro-store';
-import { resolveMergeVariables, type MergeContext } from './merge';
+import { resolveMergeVariables, unfilled, type MergeContext } from './merge';
 
 export interface MacroTicketContext {
   id: string;
@@ -100,12 +100,12 @@ function executeAction(
       break;
     }
     case 'add_reply': {
-      const resolved = mergeContext ? resolveMergeVariables(value, mergeContext) : value;
+      const resolved = filled(value, mergeContext);
       result.replies.push(resolved);
       break;
     }
     case 'add_note': {
-      const resolved = mergeContext ? resolveMergeVariables(value, mergeContext) : value;
+      const resolved = filled(value, mergeContext);
       result.notes.push(resolved);
       break;
     }
@@ -118,4 +118,13 @@ function executeAction(
     default:
       throw new Error(`Unknown action type: ${action.type}`);
   }
+}
+
+/** A macro may answer a customer by itself: it does not with a gap in the text. */
+function filled(text: string, context: MergeContext | undefined): string {
+  if (!context) return text;
+  const resolved = resolveMergeVariables(text, context);
+  const [gap] = unfilled(resolved);
+  if (gap) throw new Error(`Nothing is known for ${gap}`);
+  return resolved;
 }

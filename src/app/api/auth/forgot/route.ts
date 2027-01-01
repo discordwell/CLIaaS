@@ -14,7 +14,11 @@ export const dynamic = 'force-dynamic';
 const logger = createLogger('auth:forgot');
 const HOUR = 3_600_000;
 
-/** Mails a link to a new password. The answer is the same whether there is an account or not. */
+/**
+ * Mails a link to a new password, only by the mail of the installation: what goes out from
+ * the mailbox of a desk lies among its sent mails, and everybody with that mailbox could take the link.
+ * The answer is the same whether there is an account or not.
+ */
 export async function POST(request: Request) {
   const parsed = await parseJsonBody<{ email?: string }>(request);
   if ('error' in parsed) return parsed.error;

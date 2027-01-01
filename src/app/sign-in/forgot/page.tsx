@@ -15,7 +15,7 @@ export default function ForgotPage() {
       {mails ? <Forgot /> : (
         <>
           <p className="mt-3">Ask an admin of your team. Under Settings, Team they make a new sign-in link for you, and you choose a password.</p>
-          <p className="mt-3 text-dim">It cannot come by mail: this installation is not connected to a mail server.</p>
+          <p className="mt-3 text-dim">It cannot come by mail: this installation has no mail server of its own.</p>
         </>
       )}
       <section className="mt-8 border-t border-hair pt-4">

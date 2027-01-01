@@ -3,7 +3,7 @@
 import { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES } from '../sla-targets';
 import type { DeskRow } from './types';
 
-export const needsReply = (t: DeskRow): boolean => t.status === 'open' && t.waitingSince !== null;
+export const needsReply = (t: DeskRow): boolean => t.status === 'open' && t.waitingSince !== null && !t.outgoing;
 
 /** Since when the customer has been waiting; for a ticket that waits for nobody, since the last message. */
 export const waitsSince = (t: DeskRow): string => t.waitingSince ?? t.lastAt;

@@ -20,6 +20,8 @@ import * as userLink from '@/app/api/users/[id]/link/route';
 import * as users from '@/app/api/users/route';
 import * as keys from '@/app/api/api-keys/route';
 import * as desk from '@/app/api/desk/route';
+import * as resend from '@/app/api/desk/tickets/[ref]/resend/route';
+import * as mailbox from '@/app/api/email/mailbox/route';
 import * as workspace from '@/app/api/workspace/route';
 import { route } from '@/lib/desk/deliver';
 import type { DeskRow } from '@/lib/desk/types';
@@ -59,7 +61,7 @@ vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => {
     b = (await company('Birch & Bolt', `owner@b.${at}`)).owner;
   });
   afterAll(async () => {
-    for (const t of [schema.apiKeys, schema.aiAgentConfigs, schema.users]) await db.delete(t).where(inArray(t.workspaceId, spaces));
+    for (const t of [schema.mailboxes, schema.apiKeys, schema.aiAgentConfigs, schema.users]) await db.delete(t).where(inArray(t.workspaceId, spaces));
     const tenants = (await db.select({ id: schema.workspaces.tenantId }).from(schema.workspaces).where(inArray(schema.workspaces.id, spaces))).map((w) => w.id);
     await db.delete(schema.workspaces).where(inArray(schema.workspaces.id, spaces));
     await db.delete(schema.tenants).where(inArray(schema.tenants.id, tenants));
@@ -170,6 +172,17 @@ vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => {
     for (const [route, call] of [
       [keys.POST, { body: { name: 'Another' } }], [keys.GET, { method: 'GET' }], [users.GET, { method: 'GET' }], [invite.POST, { body: { name: 'x', email: `x@a.${at}` } }],
     ] as const) expect((await program.call(route, call)).status).toBe(403);
+  });
+
+  it('without the rights of an admin have nothing to do with the mailbox, and a key does not send a mail again', async () => {
+    const { who: agent } = await member(a, 'agent', `post@a.${at}`);
+    const made = await a.call(keys.POST, { body: { name: 'Claude Code' } });
+    const program = new Visitor({}, { authorization: `Bearer ${made.json.rawKey}` });
+    for (const who of [agent, program]) for (const [route, method] of [[mailbox.GET, 'GET'], [mailbox.POST, 'POST'], [mailbox.PATCH, 'PATCH'], [mailbox.DELETE, 'DELETE']] as const) {
+      expect((await who.call(route, { method, body: {} })).status).toBe(403);
+    }
+    expect((await program.call(resend.POST, { params: { ref: '1' }, body: { messageId: crypto.randomUUID() } })).status).toBe(403);
+    expect((await agent.call(resend.POST, { params: { ref: '1' }, body: { messageId: crypto.randomUUID() } })).status).toBe(404);
   });
 
   // The keys of a connected helpdesk stand in the environment. B imported tickets with the numbers of A's helpdesk, and B's answers went there.

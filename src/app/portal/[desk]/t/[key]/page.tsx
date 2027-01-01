@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Ticket from "@/components/portal/Ticket";
-import { canMail } from "@/lib/notices";
+import { canSend } from "@/lib/mail/send";
 import { portalDesk, type PortalDesk } from "@/lib/portal/desk";
 import { customerView } from "@/lib/portal/ticket";
 import { ticketOfKey } from "@/lib/portal/ticket-key";
@@ -17,5 +17,5 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
   const ticketId = ticketOfKey(desk, decodeURIComponent(key));
   const ticket = ticketId && (await actingFor(desk.workspaceId, () => customerView(desk, ticketId)));
   if (!ticket) notFound();
-  return <Ticket desk={desk.slug} company={desk.name} ticketKey={decodeURIComponent(key)} first={ticket} justSent={"sent" in (await searchParams)} mails={await canMail(desk.workspaceId)} />;
+  return <Ticket desk={desk.slug} company={desk.name} ticketKey={decodeURIComponent(key)} first={ticket} justSent={"sent" in (await searchParams)} mails={await canSend(desk.workspaceId)} />;
 }

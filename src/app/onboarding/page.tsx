@@ -29,6 +29,7 @@ export default function OnboardingPage() {
       <main className="mx-auto w-full max-w-xl px-6 py-16 sm:py-24">
         <h1 className="text-4xl font-bold leading-tight tracking-tight">How do you want to start?</h1>
         <div className="mt-8 border-t border-zinc-950">
+          <Choice name="Connect your mailbox" about="Mails to support@ become tickets, answers go out from there" onClick={() => router.push("/settings/email")} disabled={loading} />
           <Choice name="Import my tickets" about="An export of your helpdesk, or a CSV file" onClick={() => router.push("/import")} disabled={loading} />
           <Choice name={loading ? "Loading the sample tickets" : "With sample tickets"} about="To look around first" onClick={sampleTickets} disabled={loading} />
           <Choice name="Empty" about="You write the first ticket" onClick={() => router.push("/tickets")} disabled={loading} />

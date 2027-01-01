@@ -21,7 +21,7 @@ vi.mock('../../queue/dispatch', () => ({
   enqueueEmailSend: vi.fn().mockResolvedValue(false),
 }));
 
-import { sendEmail, sendTicketReply, sendNotification } from '../sender';
+import { sendEmail, sendNotification } from '../sender';
 import { enqueueEmailSend } from '../../queue/dispatch';
 
 beforeEach(() => {
@@ -101,55 +101,6 @@ describe('sendEmail', () => {
     const result = await sendEmail({ to: 'a@b.com', subject: 'Fail' }, true);
     expect(result.success).toBe(false);
     expect(result.error).toBe('Provider down');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// sendTicketReply
-// ---------------------------------------------------------------------------
-
-describe('sendTicketReply', () => {
-  it('sends a reply with threading headers', async () => {
-    const result = await sendTicketReply({
-      ticketId: 'tk-42',
-      customerEmail: 'customer@test.com',
-      subject: 'Help me',
-      body: 'We fixed it.',
-    });
-
-    expect(result.success).toBe(true);
-    expect(mockSend).toHaveBeenCalledOnce();
-
-    const msg = mockSend.mock.calls[0][0];
-    expect(msg.to).toBe('customer@test.com');
-    expect(msg.subject).toBe('Re: Help me');
-    expect(msg.headers?.['In-Reply-To']).toContain('ticket-tk-42@');
-    expect(msg.headers?.['References']).toContain('ticket-tk-42@');
-  });
-
-  it('preserves Re: prefix when already present', async () => {
-    await sendTicketReply({
-      ticketId: 'tk-1',
-      customerEmail: 'c@t.com',
-      subject: 'Re: Already there',
-      body: 'Ok',
-    });
-
-    const msg = mockSend.mock.calls[0][0];
-    expect(msg.subject).toBe('Re: Already there');
-  });
-
-  it('includes agent name in from when provided', async () => {
-    await sendTicketReply({
-      ticketId: 'tk-1',
-      customerEmail: 'c@t.com',
-      subject: 'Test',
-      body: 'Ok',
-      agentName: 'Alice',
-    });
-
-    const msg = mockSend.mock.calls[0][0];
-    expect(msg.from).toContain('Alice via CLIaaS');
   });
 });
 

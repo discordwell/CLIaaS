@@ -4,7 +4,7 @@ import { Unknown, openHere, threadOf } from '../desk.js';
 import { output } from '../output.js';
 
 export function registerMergeCommands(program: Command): void {
-  program.command('merge <keep> <duplicates...>').description('Move the messages of duplicates into the ticket that stays (needs a database)')
+  program.command('merge <keep> <duplicates...>').description('Move the messages of duplicates into the ticket that stays')
     .action(async (keep: string, duplicates: string[]) => {
       const desk = await openHere();
       const [stays, ...gone] = await Promise.all([keep, ...duplicates].map((ref) => threadOf(desk, ref)));

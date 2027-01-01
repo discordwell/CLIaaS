@@ -140,10 +140,8 @@ async function call(h: Handler, who: Visitor, of: Company, says: string): Promis
 
 /** Changes that a viewer may make: things of their own, which nobody else sees as theirs. */
 const OWN = [/^\/api\/auth\//, /^\/api\/notifications/, /^\/api\/presence/, /^\/api\/tickets\/\[id\]\/presence/, /^\/api\/push$/];
-/** Mails for everybody go to one address and to the first desk. src/lib/mail gives each desk an address with a secret of its own: then this line goes. */
-const IN_OTHER_HANDS = /^\/api\/email\/inbound$/;
 /** What an API key must leave alone, by the table it would change. */
-const NOT_FOR_KEYS = ['api_keys', 'users', 'workspaces', 'tenants', 'user_mfa', 'webhooks', 'rules', 'ai_agent_configs', 'sla_policies', 'business_hours', 'sso_providers', 'integrations', 'import_jobs', 'custom_roles', 'role_permissions', 'retention_policies', 'plugin_installations', 'survey_configs', 'brands', 'custom_fields'];
+const NOT_FOR_KEYS = ['api_keys', 'mailboxes', 'users', 'workspaces', 'tenants', 'user_mfa', 'webhooks', 'rules', 'ai_agent_configs', 'sla_policies', 'business_hours', 'sso_providers', 'integrations', 'import_jobs', 'custom_roles', 'role_permissions', 'retention_policies', 'plugin_installations', 'survey_configs', 'brands', 'custom_fields'];
 
 (URL_ ? describe : describe.skip)('two companies side by side', () => {
   let pool: Pool;
@@ -172,7 +170,7 @@ const NOT_FOR_KEYS = ['api_keys', 'users', 'workspaces', 'tenants', 'user_mfa', 
     const { createToken } = await import('@/lib/auth');
     for (const id of [OURS.id, OTHER.id, VIEWER]) session.set(id, await createToken({ id }));
     // ONLY=/api/tickets tries a part of them.
-    all = (await handlers()).filter((h) => h.path.includes(process.env.ONLY ?? '') && !IN_OTHER_HANDS.test(h.path));
+    all = (await handlers()).filter((h) => h.path.includes(process.env.ONLY ?? ''));
   }, 300_000);
 
   afterAll(async () => {

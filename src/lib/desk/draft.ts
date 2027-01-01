@@ -152,6 +152,13 @@ async function answerOne(desk: Desk, ref: string, { onItsOwn = false, wait = fal
   }
 }
 
+/** Tickets that came in all at once: an agent drafts for the most urgent ones and sends nothing by itself. */
+export async function draftWaiting(desk: Desk, most: number): Promise<void> {
+  const { getAgentConfig } = await import('../ai/store');
+  if (!(await getAgentConfig(workspaceOf(desk))).enabled) return;
+  for (let i = 0; i < most; i++) if (!(await draft(desk, undefined, { onItsOwn: true, wait: true })).ok) return;
+}
+
 /** How many replies went out by themselves this hour, by workspace. */
 const sentThisHour = new Map<string, { hour: number; count: number }>();
 

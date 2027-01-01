@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Found } from "@/app/api/desk/find/route";
+import { ENTRIES } from "@/components/shell/entries";
+import { unfilled } from "@/lib/canned/merge";
 import { searchable } from "@/lib/desk/searchable";
 import { PRIORITIES, STATUSES, type Policy } from "@/lib/desk/types";
 import { Body } from "./Body";
 import type { InboxModel } from "./model";
+import { NewTicket } from "./NewTicket";
+import { Sheet } from "./Sheet";
 import { matcher } from "./views";
 import { PRIORITY_WORD, STATUS_WORD, count, isMe } from "./words";
 
@@ -20,7 +25,7 @@ export default function Menus({ m }: { m: InboxModel }) {
 }
 
 interface Choice { id: string; label: string; hint?: string; on?: boolean; tone?: string; pick: () => void }
-interface Choices { label: string; choices: Choice[]; filter?: string; /** Offer what was typed as a new one. */ create?: (text: string) => Choice | null; wide?: boolean }
+interface Choices { label: string; choices: Choice[]; filter?: string; /** Offer what was typed as a new one. */ create?: (text: string) => Choice | null; /** Always last, whatever was typed. */ also?: Choice; wide?: boolean }
 
 function choices(m: InboxModel): Choices {
   const { desk } = m;
@@ -53,6 +58,7 @@ function choices(m: InboxModel): Choices {
       return {
         label: "Canned responses", filter: "Canned response", wide: true,
         choices: m.canned.map((c) => ({ id: c.id, label: c.title, hint: c.body.replace(/\s+/g, " ").slice(0, 60), pick: () => insert(m, m.fill(c.body)) })),
+        also: { id: "make", label: m.canned.length ? "Write or change canned responses" : "Write the first canned response", pick: () => { m.close(); m.navigate("/automation/replies"); } },
       };
     case "mention":
       return {
@@ -76,18 +82,28 @@ function choices(m: InboxModel): Choices {
 /** Into the text field, where the cursor stands. */
 function insert(m: InboxModel, text: string) {
   m.close("composer");
+  const gaps = unfilled(text);
+  if (gaps.length) m.desk.say({ text: `Nothing is known for ${gaps.join(" and ")}. Fill it in yourself.`, tone: "bad" }, 0);
   window.dispatchEvent(new CustomEvent("inbox-insert", { detail: text }));
 }
 
 /** A short list to choose from with arrows, digits, typing or a finger. */
-function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxModel }) {
+function Pick({ m, label, choices, filter, create, also, wide }: Choices & { m: InboxModel }) {
   const [text, setText] = useState("");
   const [active, setActive] = useState(() => Math.max(0, filter ? 0 : choices.findIndex((c) => c.on)));
   const box = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<React.CSSProperties>({ opacity: 0 });
   const typed = searchable(text.trim());
   const made = typed && create ? create(text.trim().toLowerCase()) : null;
-  const shown = [...choices.filter((c) => !typed || searchable(c.label).includes(typed)).slice(0, 60), ...(made ? [made] : [])];
+  const shown = [...choices.filter((c) => !typed || searchable(c.label).includes(typed)).slice(0, 60), ...(made ? [made] : []), ...(also ? [also] : [])];
+  // Without a field to type into, letters still go to the choice they name.
+  const letters = useRef({ text: "", at: 0 });
+  const jump = (key: string) => {
+    const now = Date.now();
+    letters.current = { text: (now - letters.current.at < 1_000 ? letters.current.text : "") + searchable(key), at: now };
+    const { text: wanted } = letters.current;
+    setActive(shown.findIndex((c) => searchable(c.label).split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(wanted)) || c.id.startsWith(wanted)));
+  };
 
   useLayoutEffect(() => {
     const el = box.current!;
@@ -110,10 +126,11 @@ function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxM
         ref={box} className={`menu${wide ? " wide" : ""}`} role={filter ? "dialog" : "menu"} aria-label={label} tabIndex={-1} style={spot} aria-activedescendant={filter ? undefined : `pick-${active}`}
         onKeyDown={(e) => {
           const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-          if (step) { e.preventDefault(); setActive((a) => (a + step + shown.length) % Math.max(1, shown.length)); }
-          else if (e.key === "Enter") { e.preventDefault(); shown[active]?.pick(); setText(""); }
+          if (step) { e.preventDefault(); setActive((a) => (Math.max(a, step < 0 ? 0 : -1) + step + shown.length) % Math.max(1, shown.length)); }
+          else if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) { shown[active]?.pick(); setText(""); } }
           else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); m.close(); }
           else if (!filter && /^[1-9]$/.test(e.key)) { e.preventDefault(); shown[Number(e.key) - 1]?.pick(); }
+          else if (!filter && /^[\p{L} ]$/u.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); jump(e.key); }
         }}
       >
         <div className="title">{label}</div>
@@ -126,7 +143,7 @@ function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxM
               {!filter && <kbd>{i + 1}</kbd>}
             </button>
           ))}
-          {!shown.length && <p>{m.menu === "canned" ? "No canned responses yet." : "Nothing found."}</p>}
+          {!shown.length && <p>Nothing found.</p>}
         </div>
       </div>
     </>
@@ -144,6 +161,17 @@ function Palette({ m }: { m: InboxModel }) {
 
   const typed = searchable(text.trim());
   const { extras } = m;
+  // Customers and articles are not in the browser: the desk looks for them.
+  const [others, setOthers] = useState<{ for: string; customers: Found["customers"]; articles: Found["articles"] }>({ for: "", customers: [], articles: [] });
+  useEffect(() => {
+    if (typed.length < 2) return;
+    let here = true;
+    const timer = setTimeout(async () => {
+      const res = await fetch(`/api/desk/find?q=${encodeURIComponent(typed)}`).catch(() => null);
+      if (here && res?.ok) setOthers({ for: typed, ...((await res.json()) as Found) });
+    }, 120);
+    return () => { here = false; clearTimeout(timer); };
+  }, [typed]);
   const found = useMemo(() => {
     const words = typed.split(/\s+/);
     const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && !(m.narrow && (c.group === "List" || c.name === "All keys")) && words.every((w) => searchable(c.name).includes(w)))
@@ -152,9 +180,15 @@ function Palette({ m }: { m: InboxModel }) {
     const test = typed.length > 1 ? matcher(typed, m.desk.me, m.now) : null;
     const tickets = test ? m.desk.all().filter(test).slice(0, 8)
       .map((t) => ({ id: t.id, name: `${t.subject}, ${t.requester.name}`, group: "Tickets", keys: `#${t.number}`, run: () => m.openTicket(t.id) })) : [];
-    return typed ? [...commands.slice(0, 8), ...tickets] : commands;
+    // Under what was found for fewer letters nothing moves while the new answer is on its way.
+    const { customers, articles } = typed.length > 1 && typed.startsWith(others.for) ? others : { customers: [], articles: [] };
+    return typed ? [
+      ...commands.slice(0, 8), ...tickets,
+      ...customers.map((c) => ({ id: c.ref, name: [c.name, c.company ?? c.email].filter(Boolean).join(", "), group: "Customers", keys: undefined, run: () => m.navigate(`/customers/${encodeURIComponent(c.ref)}`) })),
+      ...articles.map((a) => ({ id: a.id, name: a.title, group: "Articles", keys: undefined, run: () => m.navigate(`/kb/${encodeURIComponent(a.id)}`) })),
+    ] : commands;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `extras` counts up when macros have arrived
-  }, [m, typed, extras]);
+  }, [m, typed, extras, others]);
 
   const run = (i: number) => {
     const chosen = found[i];
@@ -167,7 +201,7 @@ function Palette({ m }: { m: InboxModel }) {
       <div className="veil dim" onMouseDown={() => m.close()} />
       <div className="pal" role="dialog" aria-modal aria-label="All commands">
         <input
-          ref={input} value={text} placeholder="Do something or find a ticket" aria-label="Do something or find a ticket" role="combobox" aria-expanded aria-controls="ib-pal" aria-activedescendant={found[active] ? `p-${active}` : undefined}
+          ref={input} value={text} placeholder="Do something, or find a ticket, a customer, an article" aria-label="Do something, or find a ticket, a customer, an article" role="combobox" aria-expanded aria-controls="ib-pal" aria-activedescendant={found[active] ? `p-${active}` : undefined}
           onChange={(e) => { setText(e.target.value); setActive(0); }}
           onKeyDown={(e) => {
             const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -192,30 +226,6 @@ function Palette({ m }: { m: InboxModel }) {
   );
 }
 
-/** A window over the page. Escape and a click beside it close it. */
-function Sheet({ m, title, children }: { m: InboxModel; title: string; children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!box.current!.contains(document.activeElement)) box.current!.focus(); }, []);
-  return (
-    <>
-      <div className="veil dim" onMouseDown={() => m.close()} />
-      <div
-        ref={box} className="sheet" role="dialog" aria-modal aria-label={title} tabIndex={-1}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" || (e.key === "?" && m.menu === "help")) { e.preventDefault(); m.close(); }
-          if (e.key !== "Tab") return;
-          const inside = [...box.current!.querySelectorAll<HTMLElement>("button, input, textarea, select, a")];
-          const edge = e.shiftKey ? inside[0] : inside.at(-1);
-          if (document.activeElement === edge || document.activeElement === box.current) { e.preventDefault(); (e.shiftKey ? inside.at(-1) : inside[0])?.focus(); }
-        }}
-      >
-        <header><h1>{title}</h1><button onClick={() => m.close()}>Close<kbd>Esc</kbd></button></header>
-        {children}
-      </div>
-    </>
-  );
-}
-
 const FINDS = [
   ["tag:billing", "has this tag"], ["from:lena", "asked by a person or company"], ["to:me", "who has it; also a name or nobody"],
   ["is:urgent", "also high, open, solved, late, writing"], ["has:draft", "also has:handover"], ["“two words”", "exactly these"],
@@ -235,6 +245,10 @@ function Help({ m }: { m: InboxModel }) {
           </section>
         ))}
         <section>
+          <h2>Go to</h2>
+          {ENTRIES.filter((e) => e.sample || !m.desk.sample).map((e) => <div key={e.href}><span>{e.name}</span><kbd>G {e.key.toUpperCase()}</kbd></div>)}
+        </section>
+        <section>
           <h2>Search finds</h2>
           {FINDS.map(([word, what]) => <div key={word}><span>{what}</span><kbd>{word}</kbd></div>)}
         </section>
@@ -251,55 +265,6 @@ function Article({ m }: { m: InboxModel }) {
         {source.quote && <blockquote>{source.quote}</blockquote>}
         {article && <Body text={article.body} markdown />}
       </div>
-    </Sheet>
-  );
-}
-
-function NewTicket({ m }: { m: InboxModel }) {
-  const [who, setWho] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current!.focus(), []);
-  const typed = searchable(who.trim());
-  const known = useMemo(() => {
-    const seen = new Map<string, string>();
-    if (typed.length < 2) return seen;
-    for (const { requester: r } of m.desk.all()) {
-      if (r.email && !seen.has(r.email) && searchable(`${r.name} ${r.email} ${r.company ?? ""}`).includes(typed)) seen.set(r.email, r.name);
-      if (seen.size === 8) break;
-    }
-    return seen;
-  }, [m, typed]);
-
-  async function create() {
-    const data = new FormData(form.current!);
-    const from = String(data.get("from")).trim();
-    const [, name, address] = /^(.*?)<([^>]+)>$/.exec(from) ?? [];
-    const email = address?.trim() ?? (from.includes("@") ? from : undefined);
-    setBusy(true);
-    const made = await m.desk.create({
-      subject: String(data.get("subject")), body: String(data.get("body")), priority: data.get("priority") as "normal", channel: "manual",
-      requester: { ...(email ? { email } : {}), ...(name?.trim() || !email ? { name: name?.trim() || from } : known.get(email) ? { name: known.get(email) } : {}) },
-    });
-    setBusy(false);
-    if (made.row) m.openNew(made.row.id); else setError(made.error ?? "That did not work.");
-  }
-  return (
-    <Sheet m={m} title="New ticket">
-      <form
-        ref={form} className="new-ticket" onSubmit={(e) => { e.preventDefault(); void create(); }}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.current!.requestSubmit(); } }}
-      >
-        <label>Who asks<input ref={first} name="from" required list="ib-known" autoComplete="off" placeholder="Name or e-mail address" value={who} onChange={(e) => setWho(e.target.value)} /></label>
-        <datalist id="ib-known">{[...known].map(([email, name]) => <option key={email} value={email}>{name}</option>)}</datalist>
-        <label>Subject<input name="subject" required autoComplete="off" /></label>
-        <label>What they need<textarea name="body" required rows={7} /></label>
-        <label>Priority<select name="priority" defaultValue="normal">{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORD[p]}</option>)}</select></label>
-        {error && <p className="late" role="alert">{error}</p>}
-        <button className="yes" disabled={busy}>Create<kbd>Ctrl Enter</kbd></button>
-      </form>
     </Sheet>
   );
 }
