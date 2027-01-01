@@ -25,6 +25,7 @@ export interface Requester {
   id?: string;
   name: string;
   email?: string;
+  phone?: string;
   company?: string;
   plan?: string;
 }
@@ -252,7 +253,8 @@ export type ActResult =
 export interface NewTicket {
   subject: string;
   body: string;
-  requester: { name?: string; email?: string };
+  /** With an `id` it is the customer we know by it, and the rest only adds what we did not know. */
+  requester: { id?: string; name?: string; email?: string; phone?: string };
   priority?: Priority;
   tags?: string[];
   channel?: string;

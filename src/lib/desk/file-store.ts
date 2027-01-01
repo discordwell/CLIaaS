@@ -46,7 +46,7 @@ interface RawTicket {
   createdAt?: string; updatedAt?: string; mergedIntoTicketId?: string;
 }
 interface RawMessage { id: string; ticketId: string; author?: string; body?: string; type?: string; createdAt?: string; approvedBy?: string; attachments?: DeskMessage['attachments'] }
-interface RawPerson { id: string; externalId?: string; name?: string; email?: string; orgId?: string; plan?: string }
+interface RawPerson { id: string; externalId?: string; name?: string; email?: string; phone?: string; orgId?: string; plan?: string }
 interface RawOrg { id: string; externalId?: string; name?: string }
 interface RawArticle { id: string; title?: string; body?: string; categoryPath?: string[]; status?: string; visibility?: Article['visibility']; updatedAt?: string }
 
@@ -199,6 +199,7 @@ export class FileStore implements DeskStore {
       const requester: Requester = {
         id: c.id, name: c.name?.trim() || c.email || c.id,
         ...(c.email ? { email: c.email } : {}),
+        ...(c.phone ? { phone: c.phone } : {}),
         ...(c.orgId && orgs.get(c.orgId) ? { company: orgs.get(c.orgId) } : {}),
         ...(c.plan ? { plan: c.plan } : {}),
       };
@@ -455,9 +456,10 @@ export class FileStore implements DeskStore {
       const desk = this.refresh();
       const iso = at.toISOString();
       const highest = [...this.byNumber.keys()].reduce((max, n) => (/^\d{1,12}$/.test(n) ? Math.max(max, Number(n)) : max), 1000);
-      const known = this.requesters.find((r) => r.email && r.email === input.requester.email);
-      const name = input.requester.name?.trim() || known?.name || input.requester.email || 'Unknown';
-      const requester: Requester = known ?? { name, ...(input.requester.email ? { email: input.requester.email } : {}) };
+      const { id: knownId, email, phone } = input.requester;
+      const known = this.requesters.find((r) => (knownId ? r.id === knownId : email && r.email?.toLowerCase() === email.toLowerCase()));
+      const name = input.requester.name?.trim() || email || 'Unknown';
+      const requester: Requester = { ...(phone ? { phone } : {}), ...(known ?? { name, ...(email ? { email } : {}) }) };
       const id = newId();
       const message: DeskMessage = {
         id: newId(), ticketId: id, at: iso, kind: 'reply', body: input.body.trim(),

@@ -24,7 +24,7 @@ interface RowRecord extends Record<string, unknown> {
   id: string; subject: string; status: Status; priority: Priority; source: string | null; number: number | null; external: string | null;
   created_at: string; updated_at: string; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null; outgoing: Outgoing | null;
   user_id: string | null; user_name: string | null; user_email: string | null;
-  customer_id: string | null; customer_name: string | null; customer_email: string | null; company: string | null; plan: string | null;
+  customer_id: string | null; customer_name: string | null; customer_email: string | null; phone: string | null; company: string | null; plan: string | null;
   tags: string[] | null; channel: string | null; messages: number;
   last_body: string | null; last_at: string | null; last_author: string | null; waiting_since: string | null;
   proposal_id: string | null; confidence: number | null; proposal_detail: ProposalDetail | null;
@@ -60,6 +60,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
       ...(r.customer_id ? { id: r.customer_id } : {}),
       name: r.customer_name?.trim() || r.customer_email || 'Unknown',
       ...(r.customer_email ? { email: r.customer_email } : {}),
+      ...(r.phone ? { phone: r.phone } : {}),
       ...(r.company ? { company: r.company } : {}),
       ...(r.plan ? { plan: r.plan } : {}),
     },
@@ -128,7 +129,7 @@ export class DbStore implements DeskStore {
       select t.id, t.subject, t.status, t.priority, t.source, t.number, t.created_at, t.updated_at, t.agent_assignee, t.claim, t.handoff, t.outgoing,
         eo.external_id as external,
         u.id as user_id, u.name as user_name, u.email as user_email,
-        c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.plan, o.name as company,
+        c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.phone, c.plan, o.name as company,
         tg.tags, cv.channel_type as channel, coalesce(mc.n, 0)::int as messages,
         lm.body as last_body, lm.created_at as last_at, lm.author_type as last_author,
         case when lm.author_type is null then t.created_at when lm.author_type = 'customer' then greatest(
@@ -350,14 +351,16 @@ export class DbStore implements DeskStore {
     return this.db.transaction(async (tx) => {
       // One at a time per workspace, so that no number is given twice.
       await tx.execute(sql`select 1 from workspaces where id = ${this.workspaceId} for update`);
-      const email = input.requester.email?.trim().toLowerCase() || null;
-      const [known] = email
-        ? await tx.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers)
-          .where(and(eq(schema.customers.workspaceId, this.workspaceId), sql`lower(${schema.customers.email}) = ${email}`)).limit(1)
-        : [];
+      const c = schema.customers;
+      const { id: knownId } = input.requester;
+      const phone = input.requester.phone?.trim() || null;
+      const given = input.requester.email?.trim().toLowerCase() || null;
+      const who = knownId && UUID.test(knownId) ? eq(c.id, knownId) : given ? sql`lower(${c.email}) = ${given}` : null;
+      const [known] = who ? await tx.select({ id: c.id, name: c.name, email: c.email, phone: c.phone }).from(c).where(and(eq(c.workspaceId, this.workspaceId), who)).limit(1) : [];
+      const email = known?.email ?? given;
       const name = input.requester.name?.trim() || known?.name || email || 'Unknown';
-      const customerId = known?.id ?? (await tx.insert(schema.customers)
-        .values({ workspaceId: this.workspaceId, name, email }).returning({ id: schema.customers.id }))[0].id;
+      const customerId = known?.id ?? (await tx.insert(c).values({ workspaceId: this.workspaceId, name, email, phone }).returning({ id: c.id }))[0].id;
+      if (known && phone && !known.phone) await tx.update(c).set({ phone }).where(eq(c.id, known.id));
       const numbered = await tx.execute<{ next: number }>(sql`
         select greatest(1000, coalesce((select max(number) from tickets where workspace_id = ${this.workspaceId}), 0),
           coalesce((select max(external_id::bigint) from external_objects where workspace_id = ${this.workspaceId} and object_type = 'ticket' and external_id ~ '^[0-9]{1,9}$'), 0))::int + 1 as next`);
@@ -426,11 +429,11 @@ export class DbStore implements DeskStore {
 
   async customers(): Promise<Requester[]> {
     const t = schema.customers;
-    const rows = await this.db.select({ id: t.id, name: t.name, email: t.email, plan: t.plan, company: schema.organizations.name })
+    const rows = await this.db.select({ id: t.id, name: t.name, email: t.email, phone: t.phone, plan: t.plan, company: schema.organizations.name })
       .from(t).leftJoin(schema.organizations, eq(schema.organizations.id, t.orgId)).where(eq(t.workspaceId, this.workspaceId));
     return rows.map((c): Requester => ({
-      id: c.id, name: c.name || c.email || 'Unknown',
-      ...(c.email ? { email: c.email } : {}), ...(c.company ? { company: c.company } : {}), ...(c.plan ? { plan: c.plan } : {}),
+      id: c.id, name: c.name.trim() || c.email || 'Unknown',
+      ...(c.email ? { email: c.email } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.company ? { company: c.company } : {}), ...(c.plan ? { plan: c.plan } : {}),
     }));
   }
 

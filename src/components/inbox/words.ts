@@ -6,7 +6,7 @@ export const STATUS_WORD: Record<Status, string> = {
   open: 'Open', pending: 'Waiting for customer', on_hold: 'On hold', solved: 'Solved', closed: 'Closed',
 };
 export const PRIORITY_WORD: Record<Priority, string> = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
-export const CHANNEL_WORD: Record<string, string> = { email: 'e-mail', form: 'form', web: 'form' };
+export const CHANNEL_WORD: Record<string, string> = { email: 'e-mail', form: 'form', web: 'form', phone: 'by phone' };
 
 /** "5h10", "44m", "3d": how long something has lasted. */
 export function span(minutes: number): string {
@@ -47,13 +47,6 @@ export function dayOf(iso: string, now: number): string {
 
 /** How to call somebody in a button: "Ingrid". What is no name of two words stays whole, without the comma of "You, as a customer". */
 export const firstName = (name: string): string => name.trim().split(/[\s,;]+/)[0] || 'the customer';
-
-const TITLE = /^(?:mr|mrs|ms|miss|dr|prof|herr|frau|unknown|customer)\.?$/i;
-/** How a letter to them begins. Without a name that looks like one: just "Hi,". */
-export function greeting(name: string): string {
-  const [, first] = /^(\p{L}[\p{L}\p{M}'’-]+)(?:\s+[^\s,].*)?$/u.exec(name.trim()) ?? [];
-  return first && !TITLE.test(first) ? `Hi ${first},` : 'Hi,';
-}
 
 /** `me` is "You"; a desk without accounts has a person who is really called so. */
 export const nameFor = (actor: Actor, me: Actor): string => (isMe(actor, me) ? 'You' : actor.name);

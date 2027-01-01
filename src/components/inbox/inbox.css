@@ -339,7 +339,13 @@
   .new-ticket input, .new-ticket textarea, .new-ticket select { border-bottom: 1px solid var(--faint); padding: 6px 0; font-size: 15px; color: var(--ink); resize: vertical; }
   .new-ticket :is(input, textarea, select):focus { border-color: var(--ink); }
   .new-ticket select { width: max-content; padding-right: 8px; }
-  .new-ticket .yes { justify-self: start; height: 34px; padding: 0 14px; }
+  .new-ticket .act { padding: 0; }
+  .new-ticket .two { display: grid; grid-template-columns: max-content 1fr 1fr; gap: 20px; }
+  .who-asks .opts { border: 1px solid var(--line); border-top: 0; max-height: none; }
+  .known { display: flex; flex-wrap: wrap; gap: 0 10px; padding-top: 6px; color: var(--dim); }
+  .known b { color: var(--ink); font-weight: 600; }
+  .known button { text-decoration: underline; text-underline-offset: 3px; }
+  .sh h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
   @media (max-width: 1180px) and (min-width: 761px) {
     .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
@@ -468,7 +474,8 @@
     .pal input { height: 56px; }
     .sheet header button { min-height: 44px; font-size: 15px; }
     .keys { columns: 1; }
-    .new-ticket .yes { height: 46px; justify-self: stretch; text-align: center; font-size: 15px; }
+    .new-ticket .two { grid-template-columns: 1fr 1fr; gap: 14px; }
+    .new-ticket .act { flex-wrap: wrap; }
     .new-ticket input, .new-ticket textarea { font-size: 16px; }
   }
 

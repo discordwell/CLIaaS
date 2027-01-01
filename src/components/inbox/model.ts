@@ -3,7 +3,7 @@
  * tickets themselves are in `desk` (desk-client.ts).
  */
 
-import { resolveMergeVariables } from '@/lib/canned/merge';
+import { resolveMergeVariables, unfilled } from '@/lib/canned/merge';
 import type { MacroAction } from '@/lib/canned/macro-store';
 import type { Actor, Article, DeskRow, DeskThread, Edits, Priority, Proposal, Source, Status } from '@/lib/desk/types';
 import { DeskClient } from './desk-client';
@@ -54,8 +54,8 @@ export const draftOf = (thread: DeskThread | undefined): Proposal | undefined =>
 
 export class InboxModel {
   readonly desk = new DeskClient(() => this.settle(), (ids) => { if (this.cur && this.mode === 'read' && ids.includes(this.cur)) this.mode = this.restMode(this.cur); });
-  /** To another page of the program. */
-  constructor(private readonly navigate: (href: string) => void) {}
+  /** `navigate`: to another page of the program. */
+  constructor(readonly navigate: (href: string) => void) {}
 
   version = 0;
 
@@ -329,11 +329,11 @@ export class InboxModel {
     this.settle();
   }
 
-  /** A ticket made just now is in no view for sure but this one. */
-  openNew(id: string): void {
-    this.view = 'all';
-    this.forget();
-    this.openTicket(id);
+  /** Somebody stays where they are in their work, unless they want to go on with the new ticket. */
+  made(row: DeskRow, open: boolean): void {
+    this.close();
+    if (open) this.openTicket(row.id);
+    else this.desk.say({ text: `#${row.number} is made for ${row.requester.name}.`, tone: 'plain', ticketId: row.id });
   }
 
   /** On a phone: from the ticket to the list. */
@@ -599,6 +599,11 @@ export class InboxModel {
       this.wantsFocus = 'list';
       return;
     }
+    const gaps = unfilled(body);
+    if (gaps.length) {
+      this.desk.say({ text: `Not sent: ${gaps.join(' and ')} ${gaps.length > 1 ? 'are' : 'is'} not filled in.`, tone: 'bad' }, 0);
+      return;
+    }
     const seen = thread.messages.at(-1)?.id;
     if (this.mode === 'edit') {
       const draft = draftOf(thread);
@@ -713,6 +718,7 @@ export class InboxModel {
 
   close(focus: Place = this.cameFrom): void {
     if (this.menu === 'new' && location.pathname === '/tickets/new') this.address('replace');
+    if (this.menu === 'new' && this.desk.memory.form.who + this.desk.memory.form.subject + this.desk.memory.form.body) this.desk.say({ text: 'The new ticket is kept. C opens it again.', tone: 'plain' });
     this.menu = null;
     this.wantsFocus = focus;
     this.settle();
@@ -748,7 +754,7 @@ export class InboxModel {
     const row = this.desk.row(this.cur);
     if (!row) return template;
     return resolveMergeVariables(template, {
-      customer: { name: row.requester.name, email: row.requester.email },
+      customer: { name: row.requester.name, email: row.requester.email, phone: row.requester.phone },
       ticket: { id: row.number, externalId: row.number, subject: row.subject, status: row.status, priority: row.priority, createdAt: row.createdAt },
       agent: { name: this.desk.me.name },
     });
@@ -791,6 +797,7 @@ export class InboxModel {
       { group, name: 'Reject the draft', keys: 'Del', can: draft, run: () => this.write('reject') },
       { group, name: 'Reply', keys: 'R', can: !!row, run: () => this.write('reply') },
       { group, name: 'Write a note', keys: 'N', can: !!row, run: () => this.write('note') },
+      ...(desk.sample ? [] : [{ group, name: 'Canned response', can: !!row && !row.outgoing, run: () => { this.write('reply'); this.open('canned'); } }]),
       { group, name: 'Ask an agent for a draft', keys: 'D', can: !!row && !row.proposal, run: () => void this.askAgent() },
       { group, name: 'Set status', keys: 'S', can: some, run: () => this.open('status') },
       { group, name: 'Set priority', keys: 'P', can: some, run: () => this.open('priority') },
@@ -814,7 +821,7 @@ export class InboxModel {
       { group: 'Desk', name: 'All keys', keys: '?', can: true, run: () => this.open('help') },
       ...VIEWS.map((v, i): Command => ({ group: 'Views', name: v.name, keys: String(i + 1), can: true, run: () => this.goView(v.id) })),
       ...(row ? this.macros : []).map((m): Command => ({ group: 'Macros', name: `Macro: ${m.name}`, can: true, run: () => this.runMacro(m) })),
-      go('Customers', '/customers'), go('Articles', '/kb'), go('Rules', '/rules'), go('Reports', '/reports'), go('Import tickets', '/import'), go('Settings', '/settings'),
+      go('Customers', '/customers'), go('Articles', '/kb'), go('Rules', '/rules'), go('Canned responses and macros', '/automation/replies'), go('Reports', '/reports'), go('Import tickets', '/import'), go('Settings', '/settings'),
     ];
   }
 
@@ -861,6 +868,8 @@ export class InboxModel {
     const moves: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, j: 1, k: -1, J: 1, K: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity };
     if (e.key in moves) { mine(); return this.move(moves[e.key], e.shiftKey); }
     if (e.key === 'Escape') {
+      // News or the account is open beside the inbox: that closes first.
+      if (document.querySelector('.pop')) return;
       mine();
       if (this.selected.size) this.select(new Set());
       else if (this.mode !== 'read') this.leaveText();

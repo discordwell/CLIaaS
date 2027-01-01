@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveMergeVariables, type MergeContext } from '../merge';
+import { resolveMergeVariables, unfilled, type MergeContext } from '../merge';
 
 describe('resolveMergeVariables', () => {
   const fullContext: MergeContext = {
@@ -38,15 +38,13 @@ describe('resolveMergeVariables', () => {
     );
   });
 
-  it('replaces unknown variables with empty string', () => {
-    expect(resolveMergeVariables('Hi {{customer.name}}', {})).toBe('Hi ');
-    expect(resolveMergeVariables('{{unknown.var}}', fullContext)).toBe('');
-    expect(resolveMergeVariables('{{deeply.nested.path}}', fullContext)).toBe('');
+  it('leaves what it does not know in sight, so that nobody sends "Hi ,"', () => {
+    for (const text of ['Hi {{customer.name}},', 'Hi {{customer.nickname}},']) expect(resolveMergeVariables(text, { customer: {} })).toBe(text);
+    expect(unfilled('Hi {{customer.nickname}}, write {{ x }} or {{customer.nickname}}')).toEqual(['{{customer.nickname}}']);
   });
 
-  it('handles missing optional fields gracefully', () => {
-    const partial: MergeContext = { customer: { name: 'Test' } };
-    expect(resolveMergeVariables('{{customer.name}} / {{customer.email}}', partial)).toBe('Test / ');
+  it.each([['Sara Ito', 'Hi Sara,'], ['José', 'Hi José,'], ['You, as a customer', 'Hi {{customer.first_name}},'], ['jo@example.com', 'Hi {{customer.first_name}},'], ['Dr. Weiss', 'Hi {{customer.first_name}},']])('calls %s by the first name, if there is one', (name, text) => {
+    expect(resolveMergeVariables('Hi {{customer.first_name}},', { customer: { name } })).toBe(text);
   });
 
   it('leaves non-variable text unchanged', () => {
@@ -64,9 +62,9 @@ describe('resolveMergeVariables', () => {
   });
 
   it('blocks prototype-chain property access', () => {
-    expect(resolveMergeVariables('{{constructor.name}}', fullContext)).toBe('');
-    expect(resolveMergeVariables('{{__proto__}}', fullContext)).toBe('');
-    expect(resolveMergeVariables('{{prototype}}', fullContext)).toBe('');
-    expect(resolveMergeVariables('{{toString}}', fullContext)).toBe('');
+    expect(resolveMergeVariables('{{constructor.name}}', fullContext)).toBe('{{constructor.name}}');
+    expect(resolveMergeVariables('{{__proto__}}', fullContext)).toBe('{{__proto__}}');
+    expect(resolveMergeVariables('{{prototype}}', fullContext)).toBe('{{prototype}}');
+    expect(resolveMergeVariables('{{toString}}', fullContext)).toBe('{{toString}}');
   });
 });

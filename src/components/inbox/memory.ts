@@ -1,6 +1,6 @@
 /** What this browser remembers of a desk: unsent text, what was read, and how the screen was left. */
 
-import type { Outgoing } from '@/lib/desk/types';
+import type { Outgoing, Priority } from '@/lib/desk/types';
 
 export type TextKind = 'reply' | 'note' | 'edit';
 interface Unsent { text: string; /** The customer's last message when the writing began. */ since: string }
@@ -13,6 +13,11 @@ export interface Decision {
   at: number;
   undone: boolean;
 }
+
+/** What is typed into the window for a new ticket. */
+export interface TicketForm { who: string; email: string; phone: string; way: string; subject: string; body: string; priority: Priority }
+/** Whoever writes a ticket by hand has most often been phoned. */
+export const NOTHING_WRITTEN: TicketForm = { who: '', email: '', phone: '', way: 'phone', subject: '', body: '', priority: 'normal' };
 
 export class Memory {
   private readonly prefix: string;
@@ -98,6 +103,9 @@ export class Memory {
     this.write('seen', this.seen);
     return true;
   }
+
+  get form(): TicketForm { return { ...NOTHING_WRITTEN, ...this.read<TicketForm>('form') }; }
+  set form(form: TicketForm) { this.write('form', form.who || form.subject || form.body ? form : null); }
 
   get folded(): boolean { return this.read<boolean>('fold') ?? false; }
   set folded(fold: boolean) { this.write('fold', fold || null); }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DeskRow, DeskThread, Proposal } from "@/lib/desk/types";
 import type { InboxModel } from "./model";
 import { Then } from "./Ticket";
-import { greeting, staysHere } from "./words";
+import { firstName, staysHere } from "./words";
 import { Way } from "./Way";
 
 interface Props { m: InboxModel; row: DeskRow; thread?: DeskThread; kind: "reply" | "note" | "edit"; draft?: Proposal }
@@ -45,7 +45,7 @@ export function Composer({ m, row, thread, kind, draft }: Props) {
       {crossedBy && <p className="crossed">{crossedBy} wrote while you were writing. Read it before you send.</p>}
       <textarea
         ref={area} defaultValue={start} data-place="composer" rows={kind === "edit" ? 12 : 5}
-        aria-label={kind === "note" ? "Note" : "Reply"} placeholder={kind === "note" ? "What should the others know?" : greeting(row.requester.name)}
+        aria-label={kind === "note" ? "Note" : "Reply"} placeholder={kind === "note" ? "What should the others know?" : `Your answer to ${firstName(row.requester.name)}`}
         onInput={(e) => { const { value } = e.currentTarget; setEmpty(!value.trim()); m.typed(row.id, kind, value); }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!e.repeat) send(e.shiftKey && kind === "reply"); }

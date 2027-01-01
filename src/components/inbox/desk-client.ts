@@ -258,6 +258,7 @@ export class DeskClient {
       if (!res.ok) throw new Error(String(res.status));
       this.take((await res.json()) as Changes);
       this.listen();
+      if (this.watching) void this.loadThread(this.watching);
     } catch {
       this.lost();
     }
@@ -300,10 +301,15 @@ export class DeskClient {
     if (running) return running;
     if (known) known.stale = false;
     const run = (async () => {
+      let again = 300;
       try {
         const res = await fetch(`/api/desk/tickets/${encodeURIComponent(id)}`);
         if (res.status === 401) return this.endSession();
-        if (!res.ok) return;
+        if (!res.ok) {
+          // A ticket that is gone does not come back; a desk that stumbled does.
+          again = res.status === 404 ? 0 : 2_000;
+          return;
+        }
         const thread = (await res.json()) as DeskThread;
         this.threads.delete(id);
         this.threads.set(id, { thread, stale: false });
@@ -314,10 +320,12 @@ export class DeskClient {
         else if (!row) this.rows.set(id, thread.ticket);
         this.touch(!row);
       } catch {
-        if (known) known.stale = true;
+        again = 2_000;
       } finally {
         this.fetching.delete(id);
-        if (this.watching === id && this.threads.get(id)?.stale) setTimeout(() => { if (this.watching === id) void this.loadThread(id); }, 300);
+        const now = this.threads.get(id);
+        if (now && now === known && again !== 300) now.stale = true;
+        if (again && this.watching === id && (!now || now.stale)) setTimeout(() => { if (this.watching === id) void this.loadThread(id); }, again);
       }
     })();
     this.fetching.set(id, run);
