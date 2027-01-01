@@ -36,8 +36,9 @@ Your own tickets: open `/import` and drop the export of Zendesk, Freshdesk, Inte
 | **Command line** | The same desk in the terminal |
 | **MCP server** | 15 tools with which an agent clears the queue |
 | **Your mailbox** | Enter support@yourfirm.com and its password: mails become tickets, answers go out from there |
+| **Mailbox** | Enter support@yourfirm.com and its password: mails become tickets, answers go out from the same address into the same thread |
 | **Import and sync** | Files of every common helpdesk; ten connectors keep a desk in step with Zendesk, Freshdesk, Groove, HelpCrunch, Kayako, Kayako Classic, Intercom, Help Scout, Zoho Desk or HubSpot |
-| **Customer portal** | Customers write, follow their ticket, read the articles |
+| **Customer portal** | An address of its own for every company. Customers read articles, write without an account, follow their ticket by a private link, rate the answer |
 
 More exists in the code and is switched off until it is finished: campaigns, chat, workflows, shift planning, quality reviews, compliance, single sign-on and others. [docs/pages.md](docs/pages.md) says for each page how far it is. `CLIAAS_UNFINISHED=1` shows them all.
 
