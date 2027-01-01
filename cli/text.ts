@@ -98,7 +98,7 @@ const labelled = (label: string, texts: string[], color = dim): string[] =>
 export function draftLines(p: Proposal): string {
   const then = editsText(p.edits);
   return [
-    right(`${nameOf(p.actor)}${waiting(', draft')}`, cells(clean(p.actor.name)) + 7, `${Math.round(p.confidence * 100)} % sure, ${ago(p.at)}`),
+    right(`${nameOf(p.actor)}${waiting(', draft')}`, cells(clean(p.actor.name)) + 7, `${p.confidence ? `${Math.round(p.confidence * 100)} % sure, ` : ''}${ago(p.at)}`),
     wrap(p.body),
     '',
     ...labelled('Why', p.reasons),

@@ -6,7 +6,7 @@ export const STATUS_WORD: Record<Status, string> = {
   open: 'Open', pending: 'Waiting for customer', on_hold: 'On hold', solved: 'Solved', closed: 'Closed',
 };
 export const PRIORITY_WORD: Record<Priority, string> = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
-export const CHANNEL_WORD: Record<string, string> = { email: 'e-mail', form: 'form', web: 'form' };
+export const CHANNEL_WORD: Record<string, string> = { email: 'e-mail', form: 'form', web: 'form', manual: 'by hand' };
 
 /** "5h10", "44m", "3d": how long something has lasted. */
 export function span(minutes: number): string {
@@ -115,3 +115,5 @@ export const sendsTo = (sends: DeskThread['sends']): string =>
 const HELPDESK: Record<string, string> = {
   zendesk: 'Zendesk', freshdesk: 'Freshdesk', intercom: 'Intercom', helpscout: 'Help Scout', hubspot: 'HubSpot', groove: 'Groove', kayako: 'Kayako', zoho: 'Zoho Desk',
 };
+
+export const READ_ONLY = 'You may only read here. An admin can change that.';

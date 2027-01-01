@@ -279,7 +279,7 @@ function NewTicket({ m }: { m: InboxModel }) {
     const email = address?.trim() ?? (from.includes("@") ? from : undefined);
     setBusy(true);
     const made = await m.desk.create({
-      subject: String(data.get("subject")), body: String(data.get("body")), priority: data.get("priority") as "normal", channel: "email",
+      subject: String(data.get("subject")), body: String(data.get("body")), priority: data.get("priority") as "normal", channel: "manual",
       requester: { ...(email ? { email } : {}), ...(name?.trim() || !email ? { name: name?.trim() || from } : known.get(email) ? { name: known.get(email) } : {}) },
     });
     setBusy(false);

@@ -240,7 +240,7 @@ export async function middleware(request: NextRequest) {
     if (!isUnder(pathname, api ? SAMPLE_API : SAMPLE_PAGES)) {
       const response = api
         ? NextResponse.json({ error: 'Not part of the sample desk.' }, { status: 403 })
-        : NextResponse.redirect(new URL('/tickets', request.url));
+        : NextResponse.rewrite(new URL('/try/not-here', request.url));
       applySecurityHeaders(response);
       return response;
     }

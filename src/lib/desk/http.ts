@@ -1,17 +1,18 @@
 /** Shared by the /api/desk routes: who asks, which desk, and answers with the right status. */
 
 import { NextResponse, type NextRequest } from 'next/server';
+import type { AuthUser } from '../api-auth';
 import { requirePerm, type PermissionKey } from '../rbac';
 import { DeskFull } from './file-store';
 import { deskFor } from './open';
 import type { Desk } from './desk';
 import type { Action, ActResult } from './types';
 
-export async function withDesk(request: NextRequest, permission: PermissionKey, run: (desk: Desk) => Promise<Response>): Promise<Response> {
+export async function withDesk(request: NextRequest, permission: PermissionKey, run: (desk: Desk, user: AuthUser) => Promise<Response>): Promise<Response> {
   const auth = await requirePerm(request, permission);
   if ('error' in auth) return auth.error;
   try {
-    return await run(await deskFor(auth.user, request.headers));
+    return await run(await deskFor(auth.user, request.headers), auth.user);
   } catch (err) {
     if (err instanceof DeskFull) return NextResponse.json({ ok: false, error: err.message }, { status: 507 });
     console.error('[desk]', err);

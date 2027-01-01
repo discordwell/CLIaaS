@@ -104,7 +104,7 @@ describe('auth enforcement', () => {
       const res = await GET(req);
       expect(res.status).toBe(403);
       const body = await res.json();
-      expect(body.error).toMatch(/insufficient permissions/i);
+      expect(body.error).toMatch(/only an admin/i);
     });
   });
 
@@ -182,7 +182,7 @@ describe('auth enforcement', () => {
       const res = await GET(req);
       expect(res.status).toBe(403);
       const body = await res.json();
-      expect(body.error).toMatch(/insufficient permissions/i);
+      expect(body.error).toMatch(/only an admin/i);
     });
 
     it('GET /api/surveys/responses returns 401 without auth', async () => {

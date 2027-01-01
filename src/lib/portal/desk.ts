@@ -7,7 +7,7 @@
 import { eq } from 'drizzle-orm';
 import { NextResponse, type NextRequest } from 'next/server';
 import { actingFor } from '../workspace-in-hand';
-import { freeSlug } from './slug';
+import { freeSlug, hasSlug } from './slug';
 
 export interface PortalDesk {
   slug: string;
@@ -25,7 +25,7 @@ export async function portalDesk(slug?: string | null): Promise<PortalDesk | nul
   const [{ db }, { workspaces: w }] = await Promise.all([import('@/db'), import('@/db/schema')]);
   const columns = { workspaceId: w.id, name: w.name, slug: w.slug };
   if (slug) {
-    const [found] = await db.select(columns).from(w).where(eq(w.slug, slug.toLowerCase())).limit(1);
+    const [found] = await db.select(columns).from(w).where(hasSlug(slug.toLowerCase())).limit(1);
     return found ? { ...found, slug: found.slug! } : null;
   }
   const some = await db.select(columns).from(w).limit(2);

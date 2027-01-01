@@ -17,7 +17,8 @@ async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> 
 
 const PLACEHOLDERS = "{{customer.name}}, {{ticket.subject}} and {{agent.name}} are filled in.";
 
-export default function Replies({ choices }: { choices: Choices }) {
+/** `macros`: may change them, too. A macro belongs to the whole desk. */
+export default function Replies({ choices, macros: mayMacros }: { choices: Choices; macros: boolean }) {
   const [canned, setCanned] = useState<Canned[] | null>(null);
   const [macros, setMacros] = useState<Macro[] | null>(null);
   const [error, setError] = useState("");
@@ -63,12 +64,12 @@ export default function Replies({ choices }: { choices: Choices }) {
               ))}
             </ul>
           </section>
-          <section>
+          <section className={mayMacros ? undefined : "reads"}>
             <div className="flex items-center justify-between gap-3">
               <h2>Macros</h2>
               {!(form && "macro" in form && !form.macro.id) && <button className="btn" onClick={() => setForm({ macro: { id: "", name: "", actions: [] } })}>New macro</button>}
             </div>
-            <p className="hint max-w-[68ch]">Several steps at once. In the inbox press Ctrl K and type its name. A reply is put into the reply box, you send it yourself.</p>
+            <p className="hint max-w-[68ch]">Several steps at once. In the inbox press Ctrl K and type its name. A reply is put into the reply box, you send it yourself.{!mayMacros && " Only admins change them."}</p>
             {form && "macro" in form && !form.macro.id && <MacroForm start={form.macro} choices={choices} act={act} close={() => setForm(null)} />}
             <ul className={macros.length ? "list" : undefined}>
               {macros.map((m) => (

@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { loadKBArticles } from '@/lib/data';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
-import { requirePerm } from '@/lib/rbac';
+import { ONLY_ADMINS } from '@/lib/desk/articles';
+import { HOUSE_RULES } from '@/lib/desk/types';
+import { may, requirePerm } from '@/lib/rbac';
 import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
@@ -113,6 +115,8 @@ export async function GET(
   }
 }
 
+const isHouseRule = async (id: string): Promise<boolean> => (await loadKBArticles()).some((a) => a.id === id && a.categoryPath[0] === HOUSE_RULES);
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -146,6 +150,7 @@ export async function PATCH(
     }>(request);
     if ('error' in parsed) return parsed.error;
     const d = parsed.data;
+    if (!(await may(auth.user, 'automation:edit')) && (d.categoryPath?.[0] === HOUSE_RULES || (await isHouseRule(id)))) return NextResponse.json({ error: ONLY_ADMINS }, { status: 403 });
 
     if (!d.title && !d.body && !d.categoryPath && !d.status && !d.locale
         && !d.visibility && !d.slug && d.metaTitle === undefined
@@ -216,6 +221,7 @@ export async function DELETE(
       );
     }
 
+    if (!(await may(auth.user, 'automation:edit')) && (await isHouseRule(id))) return NextResponse.json({ error: ONLY_ADMINS }, { status: 403 });
     const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');

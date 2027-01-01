@@ -142,7 +142,7 @@ function labelFor(m: InboxModel, row: DeskRow): string {
   const claim = row.claim && Date.parse(row.claim.until) > m.now && !isMe(row.claim.actor, desk.me) ? row.claim : null;
   if (claim) return `${claim.actor.kind === "agent" ? "agent" : "person"}:writing`;
   if (desk.memory.unsent(row.id)) return "soon:unsent";
-  if (row.proposal) return m.view === "approval" ? `agent:${Math.round(row.proposal.confidence * 100)}%` : "agent:draft";
+  if (row.proposal) return m.view === "approval" && row.proposal.confidence ? `agent:${Math.round(row.proposal.confidence * 100)}%` : "agent:draft";
   // Whose name follows is the one who is asked.
   if (row.handoff) return row.assignee?.kind === "person" && !isMe(row.assignee, desk.me) ? "ask:asks" : "ask:asks you";
   if (row.status === "open" || m.view === "waiting" || m.view === "hold" || m.view === "solved") return "";

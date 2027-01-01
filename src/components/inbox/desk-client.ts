@@ -67,6 +67,8 @@ export class DeskClient {
   signedOut = false;
   me: Actor = { kind: 'person', name: 'You' };
   sample = false;
+  /** A viewer: sees everything here and changes nothing. */
+  readOnly = false;
   people: Actor[] = [];
   policy: Policy = { mode: 'propose', minConfidence: 0.9 };
   memory!: Memory;
@@ -165,7 +167,7 @@ export class DeskClient {
       const res = await fetch('/api/desk', { credentials: 'same-origin' });
       if (res.status === 401) return this.endSession();
       if (!res.ok) throw new Error(res.status === 403 ? 'You may not see tickets here.' : 'The tickets could not be loaded.');
-      const body = (await res.json()) as { me: Actor; sample: boolean; people: Actor[]; policy: Policy; rows: DeskRow[]; cursor: string };
+      const body = (await res.json()) as { me: Actor; sample: boolean; readOnly?: boolean; people: Actor[]; policy: Policy; rows: DeskRow[]; cursor: string };
       if (this.stopped) return;
       const date = Date.parse(res.headers.get('date') ?? '');
       // The header has whole seconds only.
@@ -173,6 +175,7 @@ export class DeskClient {
       this.rows = new Map(body.rows.sort(newest).map((r) => [r.id, r]));
       this.me = body.me;
       this.sample = body.sample;
+      this.readOnly = !!body.readOnly;
       this.people = body.people;
       this.policy = body.policy;
       keepReplyTimes(body.policy.replyWithin);

@@ -3,7 +3,9 @@ import Link from "next/link";
 import Page from "@/components/Page";
 import { span } from "@/lib/ago";
 import { mailStatus } from "@/lib/email/status";
+import { companyName } from "@/lib/company";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
+import { slugOfDesk } from "@/lib/portal/desk";
 import { listWebhooks } from "@/lib/webhooks";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
 import { UNFINISHED, unfinishedOn } from "@/lib/features/unfinished";
@@ -22,24 +24,26 @@ export default async function SettingsPage() {
   const hooks = admin ? listWebhooks(user.workspaceId).filter((w) => w.enabled).length : 0;
   const helpdesks = admin ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
   const mail = mailStatus();
+  const company = accounts ? await companyName(user.workspaceId) : "";
 
   const groups: Array<[string, Array<Line | false>]> = [
     ["You", [accounts && { href: "/settings/profile", name: "Name and password", about: "How you are called and how you sign in", now: desk.me.name }]],
     ["The desk", [
+      accounts && admin && { href: "/settings/company", name: "Company", about: "What customers and teammates read", now: company },
       accounts && admin && { href: "/settings/team", name: "Team", about: "Who works here and what they may do", now: `${team} ${team === 1 ? "person" : "people"}` },
       { href: "/settings/reply-times", name: "Reply times", about: "When a ticket is late", now: policy.replyWithin && `urgent ${span(policy.replyWithin.urgent)}, normal ${span(policy.replyWithin.normal)}` },
       { href: "/settings/tags", name: "Tags", about: "Rename them, put two together, throw one away", now: tags ? String(tags) : "none yet" },
       accounts && user.role === "owner" && { href: "/billing", name: "Plan and billing", about: "What you pay and what you use" },
     ]],
     ["In and out", [
-      { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
+      { href: "/settings/portal", name: "Customer portal", about: "Where customers read articles, write to you and follow their tickets", now: accounts ? `/portal/${await slugOfDesk(user.workspaceId)}` : undefined },
+      admin && { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
       admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
       admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
       admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
       accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },
     ]],
     ["More", [
-      { href: "/portal", name: "Customer portal", about: "Where customers see their tickets and read articles" },
       { href: "/docs", name: "Documentation", about: "Command line, agents, API" },
     ]],
   ];

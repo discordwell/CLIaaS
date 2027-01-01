@@ -5,13 +5,19 @@
  */
 
 import { NextResponse } from 'next/server';
-import { requireAuth, type AuthError, type AuthSuccess, type AuthUser } from '@/lib/api-auth';
+import { requireAuth, type AuthError, type AuthSuccess, type AuthUser, type Role } from '@/lib/api-auth';
 import { closedHere } from '@/lib/features/kept-together';
 import { BUILTIN_ROLE_MATRIX, type PermissionKey } from './constants';
 import { isRbacEnabled } from './feature-flag';
 import { resolveUserPermissions } from './permissions';
 
 const no = (error: string): AuthError => ({ error: NextResponse.json({ error }, { status: 403 }) });
+
+/** What to tell a person, who may not know that there are roles. */
+function refusal(role: Role, permission: PermissionKey): string {
+  if (!BUILTIN_ROLE_MATRIX.admin.includes(permission)) return 'Only the owner may do that.';
+  return role === 'viewer' && BUILTIN_ROLE_MATRIX.agent.includes(permission) ? 'You may only read here. An admin can change that.' : 'Only an admin may do that.';
+}
 
 /** A key made for a part of the desk does that part. One without any limit does what an agent may. */
 function keyCovers(scopes: string[], permission: PermissionKey): boolean {
@@ -34,7 +40,7 @@ export async function requirePerm(
   if ('error' in auth) return auth;
   const { user } = auth;
   if (user.role === 'collaborator' && !options.singleTickets) return no('You may only see the tickets you were added to.');
-  if (!(await may(user, permission))) return no('Insufficient permissions');
+  if (!(await may(user, permission))) return no(refusal(user.role, permission));
   if (await closedHere(request)) return no('This part cannot keep several companies apart yet, so it is closed on this installation.');
   if (user.authType === 'api-key' && !keyCovers(user.scopes ?? [], permission)) return no(`This API key was not made for that (${permission}).`);
   return auth;

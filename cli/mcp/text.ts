@@ -108,14 +108,14 @@ export function ticketText(thread: DeskThread, articles: Article[], options: { m
   const rules = articles.filter(isRule);
   return [
     `#${t.number} ${t.subject}`,
-    `${statusWord(t.status)}, priority ${t.priority}, ${t.assignee ? `assigned to ${called(t.assignee)}` : 'assigned to nobody'}, by ${t.channel}, ${t.tags.length ? `tags ${t.tags.join(', ')}` : 'no tags'}`,
+    `${statusWord(t.status)}, priority ${t.priority}, ${t.assignee ? `assigned to ${called(t.assignee)}` : 'assigned to nobody'}, by ${t.channel === 'manual' ? 'hand' : t.channel}, ${t.tags.length ? `tags ${t.tags.join(', ')}` : 'no tags'}`,
     `Customer: ${t.requester.name}${t.requester.email && t.requester.email !== t.requester.name ? ` <${t.requester.email}>` : ''}${t.requester.company ? `, ${t.requester.company}` : ''}${t.requester.plan ? `, plan ${t.requester.plan}` : ''}`,
     ...(claim ? [claim] : []),
     ...(t.handoff ? [`Handed over by ${t.handoff.actor.name}, a person has to take it: ${t.handoff.why}`] : []),
     '',
     '## Conversation',
     conversation(thread, options.full ?? false),
-    ...(waiting ? ['', `## Draft by ${waiting.actor.name}, waits for a person (${percent(waiting.confidence)} sure)`, quoted(waiting.body)] : []),
+    ...(waiting ? ['', `## Draft by ${waiting.actor.name}, waits for a person${waiting.confidence ? ` (${percent(waiting.confidence)} sure)` : ''}`, quoted(waiting.body)] : []),
     ...rejected.flatMap((p) => ['', `## Rejected draft by ${p.actor.name}: ${p.rejectedBecause ?? 'no reason given'} (${p.decidedBy ? called(p.decidedBy) : 'a person'}). Do not send this again:`, quoted(cut(p.body, 600, 'cut'))]),
     ...(others.length ? ['', '## Other tickets of this customer', ...others.slice(0, 8).map((o) => `#${o.number} ${statusWord(o.status)}, ${ago(o.createdAt)}: ${o.subject}`)] : []),
     ...(near.length ? ['', '## Others who wrote within the same hour', ...near.map((o) => `#${o.number} ${o.requester.name}: ${o.subject}`)] : []),

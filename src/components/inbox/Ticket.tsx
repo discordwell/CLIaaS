@@ -9,7 +9,7 @@ import { Notice } from "./Notice";
 import Side from "./Side";
 import { ANSWER_MYSELF, draftOf, type InboxModel } from "./model";
 import { dueHere, viewName, VIEWS } from "./views";
-import { CHANNEL_WORD, count, firstName, isMe, many, sendsTo, span, spanWords, STATUS_WORD, ticksOf, time } from "./words";
+import { CHANNEL_WORD, count, firstName, isMe, many, READ_ONLY, sendsTo, span, spanWords, STATUS_WORD, ticksOf, time } from "./words";
 
 export default function Ticket({ m }: { m: InboxModel }) {
   if (m.selected.size > 1 && (m.opened || !m.narrow)) return <Several m={m} />;
@@ -114,6 +114,7 @@ function isAtEnd(el: HTMLElement): boolean {
 }
 
 function Sure({ confidence }: { confidence: number }) {
+  if (!confidence) return null; // It was not asked, or did not say.
   const percent = Math.round(confidence * 100);
   return (
     <span className="m sure"><i aria-hidden>{Array.from({ length: 10 }, (_, i) => <u key={i} className={i < Math.round(percent / 10) ? "on" : ""} />)}</i>{percent}% sure</span>
@@ -189,6 +190,7 @@ export function Then({ m, draft }: { m: InboxModel; draft: Proposal }) {
 
 function Foot({ m, row, thread, draft, held }: { m: InboxModel; row: DeskRow; thread?: DeskThread; draft?: Proposal; held: boolean }) {
   const { mode } = m;
+  if (m.desk.readOnly) return <div className="idle"><p className="m">{READ_ONLY}</p></div>;
   if (mode === "reply" || mode === "note" || mode === "edit") {
     const waiting = mode !== "edit" && draft ? `${draft.actor.name}’s draft` : null;
     return (
@@ -267,7 +269,7 @@ function Several({ m }: { m: InboxModel }) {
         <h1>{many(m.selected.size, "ticket")} selected</h1>
         <div className="m facts">
           <span>{drafts.length ? many(drafts.length, "draft") : "no drafts"}</span>
-          {least && drafts.length > 1 && <span>least sure: {least.requester.name}, {Math.round(least.proposal!.confidence * 100)}%</span>}
+          {!!least?.proposal!.confidence && drafts.length > 1 && <span>least sure: {least.requester.name}, {Math.round(least.proposal!.confidence * 100)}%</span>}
         </div>
       </header>
       <div className="scroll ib-scroll" tabIndex={0} data-place="ticket" aria-label="Drafts">

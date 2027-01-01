@@ -80,6 +80,7 @@ export const channelTypeEnum = pgEnum('channel_type', [
   'teams',
   'telegram',
   'sdk',
+  'manual',
   'other',
 ]);
 
@@ -189,6 +190,8 @@ export const workspaces = pgTable(
     name: text('name').notNull(),
     /** The address of its customer pages: /portal/<slug> */
     slug: text('slug'),
+    /** Addresses it had before. They still lead here: customers keep the links to their tickets. */
+    formerSlugs: text('former_slugs').array().notNull().default([]),
     /** How its admins reach the program. For links in mails: a request may claim any host, and a link must not follow that. */
     url: text('url'),
     timezone: text('timezone').notNull().default('UTC'),

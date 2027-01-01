@@ -9,7 +9,7 @@ import type { Actor, Article, DeskRow, DeskThread, Edits, Priority, Proposal, So
 import { DeskClient, type Step } from './desk-client';
 import type { TextKind } from './memory';
 import { countsOf, groupsOf, inView, isQueue, isView, matcher, viewName, VIEWS, type Counts, type Group, type ViewId } from './views';
-import { PRIORITY_WORD, STATUS_WORD, firstName, many, withoutTicks } from './words';
+import { PRIORITY_WORD, READ_ONLY, STATUS_WORD, firstName, many, withoutTicks } from './words';
 
 export type Item =
   | { kind: 'group'; name: string; count: number; tone?: 'late' }
@@ -438,7 +438,14 @@ export class InboxModel {
 
   // ---- doing ----
 
+  /** A viewer hears why nothing happens. */
+  private stays(): boolean {
+    if (this.desk.readOnly) this.desk.say({ text: READ_ONLY, tone: 'plain' });
+    return this.desk.readOnly;
+  }
+
   set(edits: Edits, label: string): void {
+    if (this.stays()) return;
     const ids = this.targets().filter((id) => this.desk.row(id));
     if (!ids.length) return;
     const what = edits.status ? STATUS_WORD[edits.status].toLowerCase() : edits.assignee ? `to ${firstName(edits.assignee.name)}` : 'changed';
@@ -466,6 +473,7 @@ export class InboxModel {
   }
 
   approve(): void {
+    if (this.stays()) return;
     if (this.selected.size > 1) return this.approveSelected();
     const id = this.targets()[0];
     const thread = id ? this.desk.thread(id) : undefined;
@@ -502,6 +510,7 @@ export class InboxModel {
   }
 
   write(mode: 'reply' | 'note' | 'edit' | 'reject'): void {
+    if (this.stays()) return;
     const row = this.desk.row(this.cur);
     if (!row || this.desk.outgoingFor(row.id)) return;
     if ((mode === 'edit' || mode === 'reject') && !draftOf(this.desk.thread(row.id))) return;
@@ -594,6 +603,7 @@ export class InboxModel {
   }
 
   async askAgent(): Promise<void> {
+    if (this.stays()) return;
     const id = this.cur;
     if (!id || this.asking.has(id) || this.desk.row(id)?.proposal) return;
     this.asking = new Set(this.asking).add(id);
@@ -631,6 +641,7 @@ export class InboxModel {
   open(menu: MenuKind, at: DOMRect | null = null): void {
     if (this.desk.state !== 'ready') return;
     const about = menu === 'status' || menu === 'priority' || menu === 'assign' || menu === 'tags';
+    if ((about || menu === 'new' || menu === 'canned') && this.stays()) return;
     if (about && !this.targets().length) return;
     if (menu === 'palette' || menu === 'canned') void this.loadExtras();
     this.menu = menu;

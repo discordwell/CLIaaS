@@ -57,10 +57,10 @@ export class Desk {
 
   /** How the desk did in the last days, counted in the calendar of whoever asks. */
   async stats(days: number, timeZone: string, now = new Date()): Promise<Stats> {
-    const [rows, policy, activity] = await Promise.all([
-      this.rows(), this.policy(), this.store.activity(new Date(now.getTime() - (days + 1) * 86_400_000)),
+    const [rows, policy, team, activity] = await Promise.all([
+      this.rows(), this.policy(), this.store.people(), this.store.activity(new Date(now.getTime() - (days + 1) * 86_400_000)),
     ]);
-    return countStats({ rows, activity, days, timeZone, now, replyWithin: policy.replyWithin });
+    return countStats({ rows, activity, days, timeZone, now, replyWithin: policy.replyWithin, team });
   }
 
   /** Teammates and agents, the one asking first. */

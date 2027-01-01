@@ -6,16 +6,16 @@ import ArticleText from "@/components/ArticleText";
 import Page from "@/components/Page";
 import DeleteArticle from "@/components/articles/DeleteArticle";
 import { day, daysAgo } from "@/lib/ago";
-import { deskOfPage } from "@/lib/desk/page";
+import { deskAndRight } from "@/lib/desk/page";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ id: string }> };
 
 const load = cache(async (id: string) => {
-  const desk = await deskOfPage();
+  const { desk, mayChange } = await deskAndRight("kb:edit");
   const article = (await desk.store.library()).find((a) => a.id === decodeURIComponent(id));
-  return article && { desk, article };
+  return article && { desk, article, mayChange };
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -28,18 +28,18 @@ const DAYS = 90;
 export default async function ArticlePage({ params }: Props) {
   const found = await load((await params).id);
   if (!found) notFound();
-  const { article, desk } = found;
+  const { article, desk, mayChange } = found;
   const [{ proposals }, rows] = await Promise.all([desk.store.activity(daysAgo(DAYS)), desk.rows()]);
   const answers = [...new Set(proposals.filter((p) => p.state === "sent" && p.sources.some((s) => s.id === article.id)).map((p) => p.ticketId))]
     .flatMap((id) => rows.find((r) => r.id === id) ?? []);
 
   return (
-    <Page title={article.title} back={{ href: "/kb", name: "Articles" }} actions={
+    <Page title={article.title} back={{ href: "/kb", name: "Articles" }} actions={mayChange && (
       <>
         <Link className="btn" href={`/kb/${encodeURIComponent(article.id)}/edit`}>Edit</Link>
         <DeleteArticle id={article.id} title={article.title} />
       </>
-    }>
+    )}>
       <p className="mt-1 text-dim">
         {article.category && `${article.category}. `}{READERS[article.visibility ?? "public"]}.{article.updatedAt && ` Changed ${day(article.updatedAt)}.`}
       </p>
