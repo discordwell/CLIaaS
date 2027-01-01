@@ -872,7 +872,8 @@ export class InboxModel {
   }
 
   private key(e: KeyboardEvent): void {
-    const mine = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    // Nobody else on the page moves by arrows, except a certain sequence of them that opens something (src/EasterEgg).
+    const mine = () => { e.preventDefault(); if (!e.key.startsWith('Arrow')) e.stopImmediatePropagation(); };
     const target = e.target instanceof HTMLElement ? e.target : document.body;
     const typing = target.matches('textarea, select, [contenteditable=true], input:not([type=checkbox]):not([type=radio])');
     const command = e.metaKey || e.ctrlKey;
