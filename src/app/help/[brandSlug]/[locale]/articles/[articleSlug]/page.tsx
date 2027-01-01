@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getBrandBySubdomain } from "@/lib/brands";
+import { brandAt } from "@/lib/help-brand";
+import { wholeDb } from "@/lib/store-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -20,35 +22,13 @@ interface ArticleDetail {
   updatedAt: Date;
 }
 
-async function getDbBrand(slug: string) {
-  try {
-    const { tryDb, getDefaultWorkspaceId } = await import("@/lib/store-helpers");
-    const conn = await tryDb();
-    if (!conn) return null;
-
-    const { eq, and } = await import("drizzle-orm");
-    const wsId = await getDefaultWorkspaceId(conn.db, conn.schema);
-
-    const [row] = await conn.db
-      .select()
-      .from(conn.schema.brands)
-      .where(and(eq(conn.schema.brands.subdomain, slug), eq(conn.schema.brands.workspaceId, wsId)))
-      .limit(1);
-
-    return row ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function getArticle(
   brandId: string,
   locale: string,
   articleSlug: string,
 ): Promise<ArticleDetail | null> {
   try {
-    const { tryDb } = await import("@/lib/store-helpers");
-    const conn = await tryDb();
+    const conn = await wholeDb(); // narrowed by the brand
     if (!conn) return null;
 
     const { eq, and, or, sql } = await import("drizzle-orm");
@@ -96,7 +76,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { brandSlug, locale, articleSlug } = await params;
 
-  const brand = await getDbBrand(brandSlug);
+  const brand = await brandAt(brandSlug);
   const jsonlBrand = !brand ? getBrandBySubdomain(brandSlug) : null;
   const brandId = brand?.id ?? jsonlBrand?.id;
   const brandTitle =
@@ -134,7 +114,7 @@ export default async function ArticleDetailPage({
 }) {
   const { brandSlug, locale, articleSlug } = await params;
 
-  const brand = await getDbBrand(brandSlug);
+  const brand = await brandAt(brandSlug);
   let brandName = brand?.name ?? "";
   let brandTitle =
     ((brand as Record<string, unknown>)?.help_center_title as string) ?? "";
