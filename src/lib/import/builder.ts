@@ -514,7 +514,7 @@ export class Builder {
       });
     }
     // Of a full export one ticket may be without a word. Where none has any, the file is only the list.
-    for (const cases of silent.values()) for (const c of cases ?? []) report.add('no_messages', c);
+    for (const [{ label }, cases] of silent) for (const c of cases ?? []) report.add('no_messages', c, label);
     const zones = [...new Set([...this.tickets.values()].map((t) => t.intake).filter((i) => i.naive).map((i) => i.zone.name))];
     report.explain('no_zone', zones.length > 1 ? 'Each list is read in the time zone chosen for it.' : `Read in the time of ${zones[0]}.`);
     report.explain('unknown_status', (report.values('unknown_status').slice(0, 5)).map((said) => `“${said}” comes in as ${STATUS_NAME[this.options.statuses?.[said] ?? 'open']}.`).join(' '));

@@ -33,10 +33,11 @@ export function Numbers({ counts }: { counts: Counts }) {
 export function OnlyTheList({ summary }: { summary: Summary }) {
   const silent = summary.problems.find((p) => p.kind === 'no_messages');
   if (!silent) return null;
-  const from = HELPDESKS.find((h) => summary.from.includes(h.name));
+  const from = HELPDESKS.find((h) => silent.values?.[0][0] === h.name);
+  const file = summary.cases.no_messages[0]?.where?.replace(/ line \d+$/, '');
   return (
     <p className="mt-4 max-w-[68ch] border-l-2 border-wait pl-3 text-ink">
-      <span className="font-semibold">{silent.count === summary.counts.tickets ? 'This is only the list.' : `For ${plural(silent.count, 'ticket')} this is only the list.`}</span> The tickets come in with subject and customer, without what was written.
+      <span className="font-semibold">{silent.count === summary.counts.tickets ? 'This is only the list.' : `${file ?? 'One of the files'} is only the list of ${plural(silent.count, 'ticket')}.`}</span> They come in with subject and customer, without what was written.
       {from && <> Whole conversations: {from.how} <a href={from.url} target="_blank" rel="noreferrer" className="link">Help page</a></>}
     </p>
   );

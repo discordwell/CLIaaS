@@ -1,6 +1,6 @@
 /** The desk in Postgres: one workspace of a hosted or self-run installation. */
 
-import { and, asc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AppDb } from '@/db';
 import * as schema from '@/db/schema';
 import { DEFAULT_POLICY } from './file-store';
@@ -164,13 +164,30 @@ export class DbStore implements DeskStore {
 
   async search(words: string[]): Promise<DeskRow[]> {
     if (!words.length) return [];
-    // First who and what it is about, in one text; the mails are read only where that does not say it.
-    const about = searchableSql(sql`concat_ws(E'\n', t.subject, t.number, eo.external_id, c.name, coalesce(c.email, t.customer_email), o.name, array_to_string(tg.tags, E'\n'))`);
-    const every = words.map((word) => {
-      const like = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
-      return sql`(${about} like ${like} or exists (select 1 from messages m where m.conversation_id = cv.id and ${searchableSql(sql`m.body`)} like ${like}))`;
-    });
-    return this.select(this.db, sql`and ${sql.join(every, sql` and `)}`, 200);
+    const likes = words.map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`);
+    const each = (say: (like: string, i: number) => SQL, between: SQL): SQL => sql.join(likes.map(say), between);
+    // Every mail is made searchable once, however many words there are. And first only which tickets: asked for the
+    // newest 200 at once, Postgres goes through them one by one and takes ten times as long where few are found.
+    const { rows } = await this.db.execute<{ id: string }>(sql`
+      with mails as materialized (
+        select conversation_id, array[${each((like) => sql`bool_or(text like ${like})`, sql`, `)}] as says
+        from (select m.conversation_id, ${searchableSql(sql`m.body`)} as text from messages m where m.workspace_id = ${this.workspaceId}) m
+        group by conversation_id having ${each((like) => sql`bool_or(text like ${like})`, sql` or `)}),
+      about as materialized (
+        select t.id, t.updated_at, concat_ws(E'\\n', t.subject, t.number, eo.names, c.name, coalesce(c.email, t.customer_email), o.name, tg.names) as text
+        from tickets t
+          left join customers c on c.id = t.requester_id
+          left join organizations o on o.id = c.org_id
+          left join (select internal_id, string_agg(external_id, E'\\n') as names from external_objects where workspace_id = ${this.workspaceId} and object_type = 'ticket' group by internal_id) eo on eo.internal_id = t.id
+          left join (select tt.ticket_id, string_agg(g.name, E'\\n') as names from ticket_tags tt join tags g on g.id = tt.tag_id where g.workspace_id = ${this.workspaceId} group by tt.ticket_id) tg on tg.ticket_id = t.id
+        where t.workspace_id = ${this.workspaceId} and t.merged_into_ticket_id is null),
+      found as materialized (
+        select distinct a.id, a.updated_at from (select id, updated_at, ${searchableSql(sql`text`)} as text from about) a
+          left join conversations cv on cv.ticket_id = a.id and cv.kind = 'primary'
+          left join mails on mails.conversation_id = cv.id
+        where ${each((like, i) => sql`(a.text like ${like} or mails.says[${sql.raw(String(i + 1))}])`, sql` and `)})
+      select id from found order by updated_at desc limit 200`);
+    return rows.length ? this.select(this.db, sql`and t.id in ${rows.map((r) => r.id)}`, 200) : [];
   }
 
   private async resolve(db: Db, ref: string): Promise<string | null> {

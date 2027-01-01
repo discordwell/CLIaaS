@@ -162,7 +162,7 @@ export function importName(from: string, at: Date, newest = ''): string {
   while (stamp(time) <= newest.slice(0, 17)) time += 1_000;
   return `${stamp(time)}-${from.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'import'}`;
 }
-export const isImportName = (name: string): boolean => /^\d{4}-\d{2}-\d{2}-\d{6}-[a-z0-9-]{1,60}$/.test(name);
+export const isImportName = (name: string): boolean => /^\d{4}-\d{2}-\d{2}-(\d{4}|\d{6})-[a-z0-9-]{1,60}$/.test(name);
 
 /** In the history of a ticket that came in closed although it is not finished in the helpdesk it comes from. */
 export const closedQuietly = (t: Ticket, from: string): Pick<DeskEvent, 'type' | 'why'> =>

@@ -281,7 +281,7 @@ function Go({ sample, step, chosen, onGo }: { sample: 'home' | 'visitor' | null;
   if (news && !busy && counts && counts.tickets + counts.customers + counts.articles > 0 && news.added + news.changed + news.people + news.articles === 0) {
     return <Link href="/tickets" className="btn btn-main max-sm:w-full">Open the inbox</Link>;
   }
-  const what = !counts ? '' : news?.unchanged && news.added + news.changed ? [news.changed && `${number(news.changed)} changed`, news.added && `${number(news.added)} new`].filter(Boolean).join(' and ')
+  const what = !counts ? '' : news?.unchanged && news.added + news.changed ? !news.changed ? plural(news.added, 'new ticket') : !news.added ? plural(news.changed, 'changed ticket') : `${number(news.changed)} changed and ${number(news.added)} new`
     : news && counts.tickets && !news.added && !news.changed ? plural(news.people || news.articles, news.people ? 'new person' : 'article', news.people ? 'new people' : 'articles')
       : counts.tickets ? plural(counts.tickets, 'ticket') : counts.customers ? plural(counts.customers, 'customer') : counts.articles ? plural(counts.articles, 'article') : '';
   return (
@@ -296,7 +296,7 @@ function Done({ done: { import: r, waiting, old = 0 }, replies, accounts, source
   const { counts } = r;
   const fresh = (waiting ?? 0) - old;
   const title = !r.name ? 'Nothing new came in' : r.added + r.updated
-    ? [r.added && `${plural(r.added, r.updated ? 'new ticket' : 'ticket')} ${r.added === 1 ? 'is' : 'are'} in`, r.updated && `${number(r.updated)} ${r.updated === 1 ? 'is' : 'are'} up to date`].filter(Boolean).join(', ')
+    ? [r.added && `${plural(r.added, r.updated ? 'new ticket' : 'ticket')} ${r.added === 1 ? 'is' : 'are'} in`, r.updated && `${r.added ? `${number(r.updated)} changed ${r.updated === 1 ? 'one is' : 'ones are'}` : plural(r.updated, 'ticket is', 'tickets are')} up to date`].filter(Boolean).join(', ')
     : `${counts.customers ? plural(counts.customers, 'customer') : plural(counts.articles, 'article')} ${counts.customers + counts.articles === 1 ? 'is' : 'are'} in`;
   const along = [[counts.messages, 'message', 'messages'], [counts.customers, 'customer', 'customers'], [counts.organizations, 'company', 'companies'], [counts.articles, 'article', 'articles']] as const;
   const step = 'grid gap-x-6 gap-y-0.5 py-2.5 sm:grid-cols-[13rem_1fr]';
@@ -351,7 +351,11 @@ function Earlier() {
     setRefused(result.ok ? null : { name: r.name, result: { ...result, error: result.error ?? 'That did not work. Nothing was changed.' } });
     if (!result.ok) return;
     const kept = result.kept.length ? ` ${plural(result.kept.length, 'ticket', 'tickets')} you worked on stayed: ${numbers(result.kept)}.` : '';
-    setSaid(`${r.added ? `${r.from} is out again, with the customers and companies that no other ticket needs.` : `${plural(r.updated, 'ticket is', 'tickets are')} as before that import.`}${kept}`);
+    const gone = Math.max(0, r.added - result.kept.length);
+    setSaid(`${[
+      r.added > 0 && `${plural(gone, 'ticket is', 'tickets are')} out again, with the customers and companies that no other ticket needs.`,
+      r.updated > 0 && `${plural(r.updated, 'ticket is', 'tickets are')} as before that import.`, !r.added && !r.updated && 'That import is out again.',
+    ].filter(Boolean).join(' ')}${kept}`);
     await load();
   };
 
