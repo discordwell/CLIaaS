@@ -9,7 +9,7 @@ const policy: Policy = { mode: 'send', minConfidence: 0.9 };
 const thread = (ticket: Partial<DeskThread['ticket']> = {}): DeskThread => ({
   ticket: {
     id: 't1', number: '1001', subject: 'Export stops', status: 'open', priority: 'normal', assignee: null, requester: { name: 'Mina' }, tags: [], source: null, channel: 'email',
-    createdAt: now.toISOString(), updatedAt: now.toISOString(), lastAt: now.toISOString(), lastFrom: 'customer', waitingSince: now.toISOString(), snippet: '', messages: 0, proposal: null, claim: null, handoff: null, ...ticket,
+    createdAt: now.toISOString(), updatedAt: now.toISOString(), lastAt: now.toISOString(), lastFrom: 'customer', waitingSince: now.toISOString(), snippet: '', messages: 0, proposal: null, claim: null, handoff: null, outgoing: null, ...ticket,
   },
   messages: [], events: [], proposals: [], others: [],
 });

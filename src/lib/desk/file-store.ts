@@ -197,7 +197,7 @@ export class FileStore implements DeskStore {
     const customers = new Map<string, Requester>();
     for (const c of readLines<RawPerson>(join(dir, 'customers.jsonl'))) {
       const requester: Requester = {
-        id: c.id, name: c.name || c.email || c.id,
+        id: c.id, name: c.name?.trim() || c.email || c.id,
         ...(c.email ? { email: c.email } : {}),
         ...(c.orgId && orgs.get(c.orgId) ? { company: orgs.get(c.orgId) } : {}),
         ...(c.plan ? { plan: c.plan } : {}),
@@ -237,7 +237,7 @@ export class FileStore implements DeskStore {
         status: (t.status as Status) ?? 'open', priority: (t.priority as Priority) ?? 'normal',
         assignee, requester, tags: t.tags ?? [], source: t.source ?? null, channel: t.channel ?? 'email',
         createdAt, updatedAt: t.updatedAt ?? createdAt,
-        lastAt: createdAt, lastFrom: null, waitingSince: createdAt, snippet: '', messages: 0, proposal: null, claim: null, handoff: null,
+        lastAt: createdAt, lastFrom: null, waitingSince: createdAt, snippet: '', messages: 0, proposal: null, claim: null, handoff: null, outgoing: null,
       };
       this.add({ row, messages: [], events: [], proposals: [] });
     }
@@ -467,7 +467,7 @@ export class FileStore implements DeskStore {
         id, number: String(highest + 1), subject: input.subject.trim(), status: 'open', priority: input.priority ?? 'normal',
         assignee: input.assignee ?? null, requester, tags: input.tags ?? [], source: null, channel: input.channel ?? 'form',
         createdAt: iso, updatedAt: iso, lastAt: iso, lastFrom: 'customer', waitingSince: iso, snippet: '', messages: 0,
-        proposal: null, claim: null, handoff: null,
+        proposal: null, claim: null, handoff: null, outgoing: null,
       };
       this.write(desk, {
         id: newId(), ticketId: id, at: iso, create: row, message,

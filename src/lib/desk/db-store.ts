@@ -5,12 +5,12 @@ import type { AppDb } from '@/db';
 import * as schema from '@/db/schema';
 import { DEFAULT_POLICY } from './file-store';
 import { snippetOf } from './fold';
-import { liveClaim, newId, planReceived } from './plan';
+import { isNews, liveClaim, newId, planReceived } from './plan';
 import type { Rule } from '../automation/engine';
 import { HOUSE_RULES, PRIORITIES } from './types';
 import type {
-  ActResult, Activity, Actor, Article, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
-  NewTicket, Policy, Priority, Proposal, Requester, Source, Status,
+  ActResult, Activity, Actor, Article, Change, Changes, Claim, Delivery, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
+  NewTicket, Outgoing, Policy, Priority, Proposal, Requester, Source, Status,
 } from './types';
 
 type Tx = Parameters<Parameters<AppDb['transaction']>[0]>[0];
@@ -22,7 +22,7 @@ const iso = (value: string | Date): string => (value instanceof Date ? value : n
 
 interface RowRecord extends Record<string, unknown> {
   id: string; subject: string; status: Status; priority: Priority; source: string | null; number: number | null; external: string | null;
-  created_at: string; updated_at: string; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null;
+  created_at: string; updated_at: string; agent_assignee: string | null; claim: Claim | null; handoff: Handoff | null; outgoing: Outgoing | null;
   user_id: string | null; user_name: string | null; user_email: string | null;
   customer_id: string | null; customer_name: string | null; customer_email: string | null; company: string | null; plan: string | null;
   tags: string[] | null; channel: string | null; messages: number;
@@ -58,7 +58,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
       : r.user_id ? { kind: 'person', id: r.user_id, name: r.user_name || r.user_email || 'Teammate' } : null,
     requester: {
       ...(r.customer_id ? { id: r.customer_id } : {}),
-      name: r.customer_name || r.customer_email || 'Unknown',
+      name: r.customer_name?.trim() || r.customer_email || 'Unknown',
       ...(r.customer_email ? { email: r.customer_email } : {}),
       ...(r.company ? { company: r.company } : {}),
       ...(r.plan ? { plan: r.plan } : {}),
@@ -76,6 +76,7 @@ function toRow(r: RowRecord, now: Date): DeskRow {
     proposal: r.proposal_id ? { id: r.proposal_id, confidence: r.confidence ?? 0, actor: r.proposal_detail?.actor ?? DEFAULT_AGENT } : null,
     claim: liveClaim(r.claim, now),
     handoff: r.handoff,
+    outgoing: r.outgoing,
   };
 }
 
@@ -124,7 +125,7 @@ export class DbStore implements DeskStore {
 
   private async select(db: Db, where = sql``, limit = 20_000): Promise<DeskRow[]> {
     const result = await db.execute<RowRecord>(sql`
-      select t.id, t.subject, t.status, t.priority, t.source, t.number, t.created_at, t.updated_at, t.agent_assignee, t.claim, t.handoff,
+      select t.id, t.subject, t.status, t.priority, t.source, t.number, t.created_at, t.updated_at, t.agent_assignee, t.claim, t.handoff, t.outgoing,
         eo.external_id as external,
         u.id as user_id, u.name as user_name, u.email as user_email,
         c.id as customer_id, c.name as customer_name, coalesce(c.email, t.customer_email) as customer_email, c.plan, o.name as company,
@@ -188,7 +189,7 @@ export class DbStore implements DeskStore {
     // One after the other: a transaction has only one connection.
     const messages = await db.select({
       id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
-      authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
+      authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, delivery: schema.messages.delivery, body: schema.messages.body, visibility: schema.messages.visibility,
       attachments: sql<DeskMessage['attachments'] | null>`(select json_agg(json_strip_nulls(json_build_object('name', a.filename, 'url', a.storage_key, 'size', nullif(a.size, 0), 'type', a.content_type)) order by a.created_at)
         from attachments a where a.message_id = ${schema.messages.id})`,
       userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
@@ -214,6 +215,7 @@ export class DbStore implements DeskStore {
           id: m.id, ticketId: id, at: iso(m.at), from, body: m.body,
           kind: from.kind === 'system' ? 'system' : m.visibility === 'internal' ? 'note' : 'reply',
           ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
+          ...(m.delivery ? { delivery: m.delivery as Delivery } : {}),
           ...(m.attachments ? { attachments: m.attachments } : {}),
         };
       }),
@@ -253,7 +255,7 @@ export class DbStore implements DeskStore {
     const { ticketId, patch } = change;
     const at = new Date(change.at);
     const set: Partial<typeof schema.tickets.$inferInsert> = {};
-    if (change.message || change.events.some((e) => e.type !== 'claim' && e.type !== 'release')) set.updatedAt = at;
+    if (isNews(change)) set.updatedAt = at;
     if (patch?.status) {
       set.status = patch.status;
       set.closedAt = patch.status === 'closed' ? at : null;
@@ -266,9 +268,11 @@ export class DbStore implements DeskStore {
     }
     if (patch?.claim !== undefined) set.claim = patch.claim;
     if (patch?.handoff !== undefined) set.handoff = patch.handoff;
+    if (patch?.outgoing !== undefined) set.outgoing = patch.outgoing;
     if (Object.keys(set).length) await tx.update(schema.tickets).set(set).where(eq(schema.tickets.id, ticketId));
     if (patch?.tags) await this.setTags(tx, ticketId, before.ticket.tags, patch.tags);
     if (change.message) await this.addMessage(tx, change.message);
+    if (change.delivered) await tx.update(schema.messages).set({ delivery: change.delivered.delivery }).where(eq(schema.messages.id, change.delivered.messageId));
 
     for (const p of change.proposals ?? []) {
       const detail: ProposalDetail = {
@@ -322,6 +326,7 @@ export class DbStore implements DeskStore {
       authorId: from.kind === 'person' ? await this.userId(tx, from) : from.id && UUID.test(from.id) ? from.id : null,
       authorName: from.kind === 'agent' || from.kind === 'rule' ? from.name : null,
       approvedBy: message.approvedBy ?? null,
+      delivery: message.delivery ?? null,
       visibility: message.kind === 'note' ? 'internal' : 'public',
     });
   }

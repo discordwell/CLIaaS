@@ -378,8 +378,11 @@ export const tickets = pgTable(
     /** Who has it in hand, and an agent's request for a person: see Claim and Handoff in lib/desk/types. */
     claim: jsonb('claim'),
     handoff: jsonb('handoff'),
+    /** An answer that goes out in a moment: see Outgoing there. */
+    outgoing: jsonb('outgoing'),
   },
   table => ({
+    ticketsOutgoingIdx: index('tickets_outgoing_idx').on(table.workspaceId).where(sql`outgoing is not null`),
     ticketsWorkspaceUpdatedIdx: index('tickets_workspace_updated_idx').on(table.workspaceId, table.updatedAt),
     ticketsWorkspaceStatusIdx: index('tickets_workspace_status_idx').on(
       table.workspaceId,
@@ -430,6 +433,8 @@ export const messages = pgTable(
     authorName: text('author_name'),
     /** The person who released what an agent wrote. */
     approvedBy: text('approved_by'),
+    /** Where a reply went: see Delivery in lib/desk/types. */
+    delivery: jsonb('delivery'),
     body: text('body').notNull(),
     bodyHtml: text('body_html'),
     bodyRedacted: text('body_redacted'),

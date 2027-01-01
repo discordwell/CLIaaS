@@ -6,13 +6,24 @@
 import {
   PRIORITIES, STATUSES,
   type Action, type ActResult, type Actor, type Change, type DeskEvent, type DeskMessage,
-  type DeskThread, type Edits, type Policy, type Proposal,
+  type DeskThread, type Edits, type Hold, type Outgoing, type Policy, type Proposal,
 } from './types';
 
 const CLAIM_MINUTES = 10;
 const MAX_BODY = 60_000;
 
-export const newId = (): string => crypto.randomUUID();
+const MAX_HOLD_SECONDS = 60;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The inbox uses these rules too, and a browser knows no `randomUUID` on a desk reached over plain http. */
+export const newId = (): string => crypto.randomUUID?.()
+  ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
+
+const QUIET = new Set<DeskEvent['type']>(['claim', 'release', 'hold', 'withdraw']);
+/** Who has a ticket in hand, or may still think again, is no news about the ticket. */
+export const isNews = (c: Change): boolean => !!c.message || !!c.delivered || c.events.some((e) => !QUIET.has(e.type));
+
+export const isDue = (o: Outgoing, now: number): boolean => Date.parse(o.goesAt) <= now;
 
 const refuse = (code: 'invalid' | 'conflict', error: string, newer?: DeskMessage[]): ActResult =>
   ({ ok: false, code, error, ...(newer ? { newer } : {}) });
@@ -78,8 +89,13 @@ function arrivedSince(thread: DeskThread, seen: string | undefined): ActResult |
     : null;
 }
 
-export function planChange(thread: DeskThread, action: Action, actor: Actor, policy: Policy, now: Date): Change | ActResult {
+/** Everything else can go on while an answer is on its way. */
+const WAITS_FOR_ANSWER = new Set<Action['type']>(['reply', 'propose', 'approve', 'reject', 'claim', 'handoff']);
+
+export function planChange(thread: DeskThread, action: Action, actor: Actor, policy: Policy, now: Date, messageId = newId()): Change | ActResult {
   const { ticket } = thread;
+  if ((action.type === 'reply' || action.type === 'approve') && action.hold && actor.kind === 'person') return planHeld(thread, action, action.hold, actor, policy, now);
+  if (ticket.outgoing && WAITS_FOR_ANSWER.has(action.type)) return refuse('conflict', 'An answer to this ticket is on its way already.');
   const at = now.toISOString();
   const event = (e: Omit<DeskEvent, 'id' | 'ticketId' | 'at' | 'actor'>): DeskEvent =>
     ({ id: newId(), ticketId: ticket.id, at, actor, ...e });
@@ -102,7 +118,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
           confidence: action.confidence ?? 0, edits: action.edits,
         }, actor, policy, now);
       }
-      const message: DeskMessage = { id: newId(), ticketId: ticket.id, at, from: actor, kind: 'reply', body };
+      const message: DeskMessage = { id: messageId, ticketId: ticket.id, at, from: actor, kind: 'reply', body };
       const edits: Edits = { ...action.edits };
       if (edits.status === undefined && (ticket.status === 'open' || ticket.status === 'on_hold')) edits.status = 'pending';
       if (edits.assignee === undefined && !ticket.assignee && actor.kind === 'person') edits.assignee = actor;
@@ -165,10 +181,12 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
     case 'approve': {
       if (actor.kind === 'agent') return refuse('invalid', 'A person has to approve this.');
       if (!waiting) return refuse('conflict', thread.proposals.length ? 'This draft is no longer waiting: somebody has decided already.' : 'There is no draft on this ticket.');
+      const stale = arrivedSince(thread, action.seen);
+      if (stale) return stale;
       const text = body || waiting.body;
       const edited = text !== waiting.body;
       const message: DeskMessage = {
-        id: newId(), ticketId: ticket.id, at, from: waiting.actor, kind: 'reply', body: text, approvedBy: actor.name,
+        id: messageId, ticketId: ticket.id, at, from: waiting.actor, kind: 'reply', body: text, approvedBy: actor.name,
       };
       const edits: Edits = { ...waiting.edits, ...action.edits };
       if (edits.status === undefined && ticket.status === 'open') edits.status = 'pending';
@@ -219,6 +237,16 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
       });
     }
 
+    case 'withdraw': {
+      if (!UUID.test(action.id)) return refuse('invalid', 'Say which answer.');
+      if (thread.messages.some((m) => m.id === action.id)) return refuse('conflict', 'It has gone out already.');
+      if (endOf(thread, action.id)) return { ok: true, did: 'withdraw', ticket, events: [] };
+      const held = ticket.outgoing?.id === action.id ? ticket.outgoing : null;
+      if (held && !samePerson(held.actor, actor)) return refuse('invalid', `Only ${held.actor.name} can take this back.`);
+      // Written down also when nothing is held: the answer itself may still be on its way here.
+      return change({ events: [event({ type: 'withdraw', messageId: action.id })], ...(held ? { patch: { outgoing: null } } : {}) });
+    }
+
     case 'undo': {
       const undone = new Set(thread.events.flatMap((e) => (e.undoes ? [e.undoes] : [])));
       const reversible = new Set(['status', 'priority', 'assign', 'tags']);
@@ -241,16 +269,68 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
   }
 }
 
+const endOf = (thread: DeskThread, id: string): DeskEvent | undefined =>
+  thread.events.find((e) => e.messageId === id && (e.type === 'withdraw' || e.type === 'held_back'));
+
+/** An answer that waits for its time. Every further request with the same id only learns what became of it, or sends it when it is time. */
+function planHeld(thread: DeskThread, { hold: _, ...action }: Outgoing['action'], { id, seconds }: Hold, actor: Actor, policy: Policy, now: Date): Change | ActResult {
+  const { ticket } = thread;
+  if (!UUID.test(id) || !(seconds >= 0 && seconds <= MAX_HOLD_SECONDS)) return refuse('invalid', `An answer is held with a UUID and for at most ${MAX_HOLD_SECONDS} seconds.`);
+  const sent = thread.messages.find((m) => m.id === id);
+  if (sent) return { ok: true, did: action.type, ticket, events: [], message: sent, ...(sent.delivery ? { delivery: sent.delivery } : {}) };
+  const end = endOf(thread, id);
+  if (end) return refuse('conflict', end.why ?? 'Taken back.');
+
+  const held = ticket.outgoing?.id === id ? ticket.outgoing : null;
+  if (held && !isDue(held, now.getTime())) return { ok: true, did: 'hold', ticket, events: [] };
+  const free = held ? { ...thread, ticket: { ...ticket, outgoing: null } } : thread;
+  const planned = planChange(free, held?.action ?? action, held?.actor ?? actor, policy, now, id);
+  if ('ok' in planned) return planned;
+  if (held) return { ...planned, patch: { ...planned.patch, outgoing: null } };
+
+  const at = now.toISOString();
+  const { status, priority, assignee, tags } = planned.patch ?? {};
+  return {
+    id: newId(), ticketId: ticket.id, at,
+    events: [{ id: newId(), ticketId: ticket.id, at, actor, type: 'hold', messageId: id }],
+    patch: {
+      claim: null,
+      outgoing: {
+        id, at, goesAt: new Date(now.getTime() + seconds * 1_000).toISOString(), actor, action, body: planned.message!.body,
+        sets: { ...(status ? { status } : {}), ...(priority ? { priority } : {}), ...(assignee !== undefined ? { assignee } : {}), ...(tags ? { tags } : {}) },
+      },
+    },
+  };
+}
+
+/** It was time, and it could not go any more. Its author learns why. */
+export function planHeldBack({ ticket }: DeskThread, id: string, why: string, now: Date): Change | ActResult {
+  if (ticket.outgoing?.id !== id) return refuse('conflict', why);
+  const at = now.toISOString();
+  return {
+    id: newId(), ticketId: ticket.id, at, patch: { outgoing: null },
+    events: [{ id: newId(), ticketId: ticket.id, at, actor: { kind: 'system', name: 'CLIaaS' }, type: 'held_back', messageId: id, why }],
+  };
+}
+
 /** The customer writes on an existing ticket: it is ours to answer again. */
 export function planReceived({ ticket }: DeskThread, body: string, at: Date): Change {
   const when = at.toISOString();
   const from: Actor = { kind: 'customer', name: ticket.requester.name, ...(ticket.requester.id ? { id: ticket.requester.id } : {}) };
   const message: DeskMessage = { id: newId(), ticketId: ticket.id, at: when, from, kind: 'reply', body: body.trim() };
   const events: DeskEvent[] = [{ id: newId(), ticketId: ticket.id, at: when, actor: from, type: 'reply', messageId: message.id }];
-  if (ticket.status === 'open') return { id: newId(), ticketId: ticket.id, at: when, message, events };
+  const held = ticket.outgoing;
+  if (held) {
+    events.push({
+      id: newId(), ticketId: ticket.id, at: when, actor: { kind: 'system', name: 'CLIaaS' },
+      type: 'held_back', messageId: held.id, why: `${from.name} wrote again in that moment.`,
+    });
+  }
+  const unheld = held ? { outgoing: null } : {};
+  if (ticket.status === 'open') return { id: newId(), ticketId: ticket.id, at: when, message, events, patch: unheld };
   events.push({
     id: newId(), ticketId: ticket.id, at: when, actor: { kind: 'system', name: 'CLIaaS' },
     type: 'status', from: ticket.status, to: 'open', why: 'The customer wrote again.',
   });
-  return { id: newId(), ticketId: ticket.id, at: when, message, events, patch: { status: 'open' } };
+  return { id: newId(), ticketId: ticket.id, at: when, message, events, patch: { status: 'open', ...unheld } };
 }

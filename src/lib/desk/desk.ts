@@ -1,12 +1,15 @@
 /** The desk everybody works at: rules (plan.ts) + storage + what leaves the house (deliver.ts). */
 
 import { deliverReply, mirror, route, type Way } from './deliver';
-import { newId, planChange } from './plan';
+import { isDue, newId, planChange, planHeldBack } from './plan';
 import { runRules, type RuleMoment } from './rules';
 import { countStats, type Stats } from './stats';
 import type {
-  Action, ActResult, Actor, Article, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
+  Action, ActResult, Actor, Article, Changes, Delivery, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Outgoing, Policy, Status,
 } from './types';
+
+/** An answer still here so long after its time: the program that should have sent it is gone. */
+const LEFT_BEHIND_MS = 2_000;
 
 export interface DeskOptions extends Way {
   /** Who acts when nobody else is named. */
@@ -26,13 +29,50 @@ export class Desk {
     return this.options.sample;
   }
 
-  rows(): Promise<DeskRow[]> {
-    return this.store.rows();
+  async rows(): Promise<DeskRow[]> {
+    const rows = await this.store.rows();
+    return (await this.sendLeftBehind(rows)) ? this.store.rows() : rows;
   }
 
   async thread(ref: string): Promise<DeskThread | null> {
-    const thread = await this.store.thread(ref);
+    let thread = await this.store.thread(ref);
+    if (thread && await this.sendLeftBehind([thread.ticket])) thread = await this.store.thread(ref);
     return thread && { ...thread, sends: await route(thread.ticket, this.options) };
+  }
+
+  /** What another program took on and did not get to do. Whoever looks at the desk does it. */
+  private async sendLeftBehind(rows: DeskRow[]): Promise<boolean> {
+    const left = rows.filter((t) => t.outgoing && isDue(t.outgoing, Date.now() - LEFT_BEHIND_MS));
+    for (const t of left) {
+      try {
+        await this.send(t.id, t.outgoing!);
+      } catch (err) {
+        // The desk can be read all the same, and the next one who looks tries again.
+        console.error('[desk] an answer could not be sent yet', err);
+      }
+    }
+    return left.length > 0;
+  }
+
+  private sending: Promise<unknown> = Promise.resolve();
+
+  /** One after the other: forty approved drafts are not forty mails at the same moment. */
+  private sendLater(ticketId: string, out: Outgoing): void {
+    setTimeout(() => {
+      this.sending = this.sending.then(() => this.send(ticketId, out)).catch((err) => console.error('[desk] an answer could not be sent yet', err));
+    }, Math.max(0, Date.parse(out.goesAt) - Date.now()) + 5);
+  }
+
+  private send(ticketId: string, { id, action, actor }: Outgoing): Promise<ActResult> {
+    return this.act(ticketId, { ...action, hold: { id, seconds: 0 } }, actor);
+  }
+
+  /** Where an answer would go, known before it is stored: if the program is stopped in between, the message says so. */
+  private async way(ref: string): Promise<Delivery | undefined> {
+    const ticket = this.sample ? undefined : (await this.store.thread(ref))?.ticket;
+    if (!this.sample && !ticket) return undefined;
+    const to: Pick<Delivery, 'via' | 'to'> = ticket ? await route(ticket, this.options) : { via: 'here' };
+    return to.via === 'here' ? { ...to, ok: true } : to;
   }
 
   search(query: string): Promise<DeskRow[]> {
@@ -88,19 +128,32 @@ export class Desk {
   }
 
   async act(ref: string, action: Action, actor: Actor = this.me): Promise<ActResult> {
-    const policy = await this.store.policy();
-    const done = await this.store.transact(ref, (thread) => planChange(thread, action, actor, policy, new Date()));
-    if (!('change' in done)) return done;
+    const answers = action.type === 'reply' || action.type === 'approve';
+    const [policy, way] = await Promise.all([this.store.policy(), answers ? this.way(ref) : undefined]);
+    const done = await this.store.transact(ref, (thread) => {
+      const planned = planChange(thread, action, actor, policy, new Date());
+      if (way && 'message' in planned && planned.message?.kind === 'reply') planned.message.delivery ??= way;
+      return planned;
+    });
+    if (!('change' in done)) {
+      if (!done.ok && answers && action.hold) {
+        const { id } = action.hold;
+        await this.store.transact(ref, (thread) => planHeldBack(thread, id, done.error, new Date()));
+      }
+      return done;
+    }
 
     const { change, thread } = done;
     const { ticket } = thread;
     // An agent's reply becomes a proposal when a person has to look first.
     const proposal = change.proposals?.find((p) => p.state === 'waiting');
     const result: Extract<ActResult, { ok: true }> = {
-      ok: true, did: proposal ? 'propose' : action.type, ticket, events: change.events,
+      ok: true, did: proposal ? 'propose' : change.patch?.outgoing ? 'hold' : action.type, ticket, events: change.events,
       ...(change.message ? { message: change.message } : {}),
       ...(proposal ? { proposal } : {}),
     };
+
+    if (change.patch?.outgoing) this.sendLater(ticket.id, change.patch.outgoing);
 
     const moved = change.events.filter((e) => e.type === 'status' || e.type === 'priority' || e.type === 'tags' || e.type === 'assign');
     const edits: Edits = {
@@ -109,18 +162,21 @@ export class Desk {
       ...(change.patch?.tags ? { addTags: ticket.tags } : {}),
     };
     let failed: string | null = null;
-    if (change.message?.kind === 'reply') {
-      result.delivery = await deliverReply(ticket, change.message.body, change.message.from.name, this.options);
+    const sent = change.message?.delivery;
+    if (change.message && sent) {
+      result.delivery = sent.ok ? sent : await deliverReply(ticket, change.message.body, change.message.from.name, this.options);
       failed = result.delivery.ok ? null : result.delivery.error ?? 'It did not go out.';
     } else if (change.message?.kind === 'note') {
       failed = await mirror(ticket, { note: change.message.body }, this.options);
     }
     if (moved.length) failed = (await mirror(ticket, { edits }, this.options)) ?? failed;
-    if (failed) {
+    const outcome = result.delivery === sent ? undefined : result.delivery;
+    if (failed || outcome) {
       const why = failed;
       await this.store.transact(ticket.id, ({ ticket: t }) => ({
         id: newId(), ticketId: t.id, at: new Date().toISOString(),
-        events: [{ id: newId(), ticketId: t.id, at: new Date().toISOString(), actor: { kind: 'system', name: 'CLIaaS' }, type: 'delivery_failed', why }],
+        events: why ? [{ id: newId(), ticketId: t.id, at: new Date().toISOString(), actor: { kind: 'system', name: 'CLIaaS' }, type: 'delivery_failed', why }] : [],
+        ...(outcome ? { delivered: { messageId: change.message!.id, delivery: outcome } } : {}),
       }));
     }
 

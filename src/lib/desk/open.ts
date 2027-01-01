@@ -24,6 +24,14 @@ export async function openWorkspace(workspaceId?: string): Promise<Desk> {
   return new Desk(await databaseStore(workspaceId), { me, sample: false, workspaceId, announce: true });
 }
 
+/** Sends the answers whose time came while no program was running or the database was away: looking at a ticket is enough. */
+export async function catchUp(): Promise<void> {
+  if (!process.env.DATABASE_URL) return void await (await openWorkspace()).rows();
+  const [{ getDb }, { tickets }, { isNotNull }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+  const held = (await getDb()?.select({ id: tickets.id, workspaceId: tickets.workspaceId }).from(tickets).where(isNotNull(tickets.outgoing))) ?? [];
+  for (const { id, workspaceId } of held) await (await openWorkspace(workspaceId)).thread(id);
+}
+
 /** For the CLI and the MCP server. */
 export async function openDesk(options: { dir?: string; me?: Actor } = {}): Promise<Desk> {
   if (options.dir || !process.env.DATABASE_URL) {
