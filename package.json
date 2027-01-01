@@ -6,10 +6,10 @@
     "cliaas": "./packages/cliaas/dist/index.js"
   },
   "scripts": {
-    "dev": "next dev -H localhost",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build --webpack",
     "build:cli": "pnpm -C packages/cliaas build",
-    "start": "next start -H localhost",
+    "start": "next start -H 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm build",
