@@ -2,11 +2,12 @@
 
 import type { Desk } from './desk';
 import { liveClaim } from './plan';
+import type { Stats } from './stats';
 import type { Action, ActResult, Actor, Article, Changes, DeskRow, DeskThread, NewTicket, Policy } from './types';
 
 /** What a program needs of a desk, wherever the desk is. */
 export type DeskClient = Pick<Desk,
-  'me' | 'rows' | 'thread' | 'search' | 'articles' | 'policy' | 'setPolicy' | 'changes' | 'people' | 'create' | 'act'>;
+  'me' | 'rows' | 'thread' | 'search' | 'articles' | 'policy' | 'setPolicy' | 'changes' | 'people' | 'create' | 'act' | 'stats'>;
 
 export class RemoteDesk implements DeskClient {
   private list = new Map<string, DeskRow>();
@@ -84,6 +85,10 @@ export class RemoteDesk implements DeskClient {
   async people(): Promise<Actor[]> {
     if (!this.cursor) await this.load();
     return this.team;
+  }
+
+  stats(days: number, timeZone: string): Promise<Stats> {
+    return this.call(`/stats?days=${days}&tz=${encodeURIComponent(timeZone)}`);
   }
 
   policy(): Promise<Policy> {

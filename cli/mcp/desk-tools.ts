@@ -6,7 +6,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { PRIORITIES, STATUSES } from '@/lib/desk';
 import type { ActResult, Actor, DeskThread, Edits, Source } from '@/lib/desk';
-import { Newsreader, Unknown, changeText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient } from '../desk.js';
+import { Newsreader, Unknown, articleCalled, changeText, openHere, overviewOf, personCalled, placeOf, rankArticles, shortId, takeNext, threadOf, type DeskClient } from '../desk.js';
 import { articleText, called, editsText, findText, newsText, overviewText, ticketText } from './text.js';
 
 export const INSTRUCTIONS = `CLIaaS is a support desk that people and agents work at together. Your work shows up at once in the web inbox, under your name.
@@ -97,7 +97,10 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
       return r;
     }
     if (r.newer?.length) {
-      throw new Unknown(`Not stored. ${r.error} Read it and write the answer anew:\n\n${r.newer.map((m) => `${m.from.name}:\n> ${m.body.replace(/\n/g, '\n> ')}`).join('\n\n')}`);
+      // It stands in the refusal, so it has been read.
+      const last = r.newer[r.newer.length - 1];
+      seen.set(last.ticketId, last.id);
+      throw new Unknown(`Not stored. ${r.error} Here it is. Write the answer anew with it in mind and call this again:\n\n${r.newer.map((m) => `${m.from.name}:\n> ${m.body.replace(/\n/g, '\n> ')}`).join('\n\n')}`);
     }
     throw new Unknown(`Not done. ${r.error}`);
   };
@@ -120,7 +123,7 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
     const articles = await desk.articles();
     const plain = (s: string) => s.toLowerCase().replace(/[*_`#>"'“”‘’]/g, '').replace(/\s+/g, ' ').trim();
     return given.map(({ article, quote }) => {
-      const found = articles.find((a) => a.id === article.replace(/^\[|\]$/g, ''));
+      const found = articleCalled(articles, article);
       if (!found) throw new Unknown(`Not stored. There is no article ${article}. Use the ids from next_ticket or search_articles.`);
       if (quote && !plain(found.body).includes(plain(quote))) {
         throw new Unknown(`Not stored. The quote is not in article ${article}. Copy the sentence exactly, or leave quote out.`);
@@ -129,12 +132,20 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
     });
   };
 
+  /** Per cent are understood too, and said back. */
+  const sureness = (given: number): number => {
+    if (given >= 0 && given <= 1) return given;
+    if (given > 10 && given <= 100) return given / 100;
+    throw new Unknown(`Not stored. Confidence goes from 0 to 1, and ${given} is not in there${given > 1 && given <= 10 ? `: write ${given / 10} or ${given / 100}, whichever you mean` : ''}.`);
+  };
+  const readAs = (given: number): string => (given > 1 ? ` Your confidence of ${given} was read as ${given} %.` : '');
+
   /** The step both ways of answering share. */
   const answerOf = async (desk: DeskClient, input: Reply) => {
     if (!input.reasons.some((r) => r.trim())) throw new Unknown('Not stored. Give at least one reason: the person who approves reads it first.');
     return {
       body: input.body, reasons: input.reasons, doubt: input.doubt,
-      confidence: input.confidence > 1 && input.confidence <= 100 ? input.confidence / 100 : input.confidence,
+      confidence: sureness(input.confidence),
       sources: await sourcesOf(desk, input.sources), edits: await editsOf(desk, input.also), seen: await seenLast(desk, input.ticket),
     };
   };
@@ -157,9 +168,9 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
   };
 
   tool('desk_overview', 'What waits, who works on what, and whether your replies go out or wait for a person.', READS, {},
-    async (_, desk) => overviewText(await desk.rows(), await desk.policy(), desk.me));
+    async (_, desk) => overviewText(await desk.rows(), await desk.policy(), desk.me, await placeOf(desk)));
 
-  tool('next_ticket', 'Take the ticket that should be answered next. Returns the conversation, the customer, their other tickets, fitting articles in full and the house rules. It is yours for 10 minutes; no other agent gets it.', WRITES,
+  tool('next_ticket', 'Take the ticket that should be answered next. Returns the conversation, the customer, their other tickets, the articles that fit, titles of others and the house rules. It is yours for 10 minutes; no other agent gets it.', WRITES,
     { tag: z.string().optional().describe('Only tickets with this tag') },
     async (input, desk) => {
       const still = [...held.values()];
@@ -204,7 +215,7 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
     async (input: Reply, desk) => {
       const done = must(await desk.act(input.ticket, { type: 'propose', ...await answerOf(desk, input) }));
       const then = editsText(done.proposal?.edits);
-      return `Draft stored on #${done.ticket.number}. The customer has nothing yet; a person decides${then ? ` (then: ${then})` : ''}. ${await left(desk)}`;
+      return `Draft stored on #${done.ticket.number}. The customer has nothing yet; a person decides${then ? ` (then: ${then})` : ''}.${readAs(input.confidence)} ${await left(desk)}`;
     });
 
   tool('send_reply', 'Answer the customer directly. Goes out only where this desk allows it, otherwise it becomes a draft; the result says which. If desk_overview says a person approves every reply, use draft_reply.', WRITES, reply,
@@ -216,14 +227,26 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
         : !way?.ok ? `Stored as a reply on #${n}, but NOT delivered: ${way?.error ?? 'unknown reason'}. The ticket shows this to people.`
           : way.via === 'here' ? `Stored as a reply on #${n}. No e-mail and no helpdesk is connected, so it was not delivered to the customer.`
             : `Sent to ${way.to} by ${way.via === 'email' ? 'e-mail' : 'their helpdesk'}. #${n} is now ${done.ticket.status}.`;
-      return `${what} ${await left(desk)}`;
+      return `${what}${readAs(input.confidence)} ${await left(desk)}`;
     });
 
-  tool('hand_over', 'Give a ticket to a person because you should not answer it yourself.', WRITES,
-    { ticket, why: z.string().describe('What you found and what the person has to decide or do') },
+  tool('hand_over', 'Give a ticket to a person because you should not answer it yourself. undo takes it back.', WRITES,
+    {
+      ticket, why: z.string().describe('What you found and what the person has to decide or do'),
+      to: z.string().optional().describe('Name of the person, where the house rules or the ticket say who'),
+      same_cause: z.array(z.coerce.string()).optional().describe('Numbers of other tickets about the same thing, such as one outage: they go along'),
+    },
     async (input, desk) => {
-      const done = must(await desk.act(input.ticket, { type: 'handoff', why: input.why }));
-      return `#${done.ticket.number} is with the people now. ${await left(desk)}`;
+      const to = input.to?.trim() ? await personCalled(desk, input.to) : null;
+      if (to && to.kind !== 'person') throw new Unknown(`Not done. ${to.name} is an agent. Name a person, or leave \`to\` out.`);
+      const main = await threadOf(desk, input.ticket);
+      const rest = (await Promise.all((input.same_cause ?? []).map((n) => threadOf(desk, n)))).filter((t, i, all) => t.ticket.id !== main.ticket.id && all.findIndex((x) => x.ticket.id === t.ticket.id) === i);
+      const others = rest.filter(({ ticket: t }) => !t.claim || held.has(t.id));
+      const busy = rest.filter((t) => !others.includes(t));
+      const numbers = others.map((t) => `#${t.ticket.number}`).join(', ');
+      must(await desk.act(main.ticket.id, { type: 'handoff', why: `${input.why}${numbers ? `\n\nSame cause: ${numbers}.` : ''}`, ...(to ? { to } : {}) }));
+      for (const { ticket: t } of others) must(await desk.act(t.id, { type: 'handoff', why: `Same cause as #${main.ticket.number}: ${input.why}`, ...(to ? { to } : {}) }));
+      return `#${main.ticket.number}${numbers ? ` and ${numbers}` : ''} ${others.length ? 'are' : 'is'} with ${to ? to.name : 'the people'} now.${busy.map((t) => ` #${t.ticket.number} is in the hands of ${called(t.ticket.claim!.actor, desk.me)} and was left there.`).join('')} ${await left(desk)}`;
     });
 
   tool('release_ticket', 'Give a ticket back unanswered, for somebody else to take.', WRITES, { ticket },
@@ -252,9 +275,10 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
         : `#${done.ticket.number} is like that already, nothing changed.`;
     });
 
-  tool('undo', 'Take back your last change of status, priority, assignee or tags on a ticket. A sent reply stays sent.', WRITES, { ticket },
+  tool('undo', 'Take back your last handover or change of status, priority, assignee or tags on a ticket. A sent reply stays sent.', WRITES, { ticket },
     async (input, desk) => {
       const done = must(await desk.act(input.ticket, { type: 'undo' }));
+      if (done.events.some((e) => e.type === 'undo')) return `Taken back. #${done.ticket.number} waits for an answer again: read_ticket ${done.ticket.number}, or next_ticket gives it to somebody.`;
       return `Taken back. #${done.ticket.number}: ${done.events.map(changeText).join(', ') || 'it was so already'}.`;
     });
 
@@ -277,7 +301,7 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
     { words: z.string().describe('What it should be about. Empty: all titles') },
     async (input, desk) => {
       const all = await desk.articles();
-      const list = (some: typeof all) => some.map((a) => `[${a.id}] ${a.title}`).join('\n');
+      const list = (some: typeof all) => some.map((a) => `[${shortId(a.id)}] ${a.title}`).join('\n');
       if (!all.length) return 'This desk has no articles.';
       if (!input.words.trim()) return list(all);
       const found = rankArticles(all, [[input.words, 1]]);
@@ -287,7 +311,7 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
 
   tool('read_article', 'Read one article in full.', READS, { article: z.string().describe('Id, such as a3') },
     async (input, desk) => {
-      const found = (await desk.articles()).find((a) => a.id === input.article.replace(/^\[|\]$/g, ''));
+      const found = articleCalled(await desk.articles(), input.article);
       if (!found) throw new Unknown(`There is no article ${input.article}. search_articles gives the ids.`);
       return articleText(found);
     });

@@ -416,7 +416,7 @@ export default function AnalyticsPageContent() {
             <section className="mt-8 border-2 border-zinc-950 bg-white p-8 text-center">
               <p className="text-lg font-bold">No ticket data found</p>
               <p className="mt-2 text-sm text-zinc-600">
-                Generate demo data: <code className="bg-zinc-100 px-2 py-1 font-mono text-xs">cliaas demo generate</code>
+                Generate demo data: <code className="bg-zinc-100 px-2 py-1 font-mono text-xs">pnpm cliaas demo</code>
               </p>
             </section>
           )}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import './env.js';
+import { VERSION } from './env.js';
 import { Command, CommanderError } from 'commander';
 import { MORE, SETUP, UNFINISHED, commandGroup, registerDaily } from './commands/index.js';
 import { showDesk } from './commands/everyday.js';
@@ -45,7 +45,7 @@ async function main(argv: string[]): Promise<void> {
     setJsonMode(args.length > 0);
     return showDesk();
   }
-  const program = new Command('cliaas').version('0.1.0').option('--json', 'the answer as JSON').exitOverride()
+  const program = new Command('cliaas').version(VERSION).option('--json', 'the answer as JSON').exitOverride()
     .showHelpAfterError('cliaas --help lists all commands.');
   program.helpInformation = () => `${help(program)}\n`;
   program.hook('preAction', () => setJsonMode(!!program.opts<{ json?: boolean }>().json));

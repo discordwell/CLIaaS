@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { checkRateLimit } from '@/lib/security/rate-limiter';
 import { SAMPLE_COOKIE, isSampleId, newSampleId } from '@/lib/desk/sample';
 import { firstDraft, sampleDesk } from '@/lib/desk/visit';
+import { openLocalStore } from '@/lib/desk/open';
+import { importerFor } from '@/lib/import/open';
+import { sampleIn } from '@/lib/onboarding/seed-sample-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +18,15 @@ const NEW_DESKS = { windowMs: 3_600_000, maxRequests: 200 };
 export async function POST(request: NextRequest) {
   if (request.headers.get('sec-fetch-site') === 'cross-site') return NextResponse.json({ error: 'Open the sample desk from our own page.' }, { status: 403 });
   const form = await request.formData().catch(() => null);
+  const asked = (name: string) => String(form?.get(name) ?? '').match(/^\d{1,6}$/)?.[0];
+  const approve = asked('approve');
+  // After `cliaas demo` the sample company is the desk of this machine, and the command line and agents work there.
+  if (!process.env.DATABASE_URL && await sampleIn(await importerFor())) {
+    const ticket = approve ?? asked('ticket') ?? firstDraft(await openLocalStore().rows())?.number;
+    const response = new NextResponse(null, { status: 303, headers: { Location: ticket ? `/tickets/${ticket}` : '/tickets' } });
+    response.cookies.delete(SAMPLE_COOKIE);
+    return response;
+  }
   const again = form?.has('again');
   const known = request.cookies.get(SAMPLE_COOKIE)?.value;
   const returning = !again && isSampleId(known);
@@ -24,8 +36,6 @@ export async function POST(request: NextRequest) {
   }
   const id = returning ? known : newSampleId();
   const desk = sampleDesk(id);
-  const asked = (name: string) => String(form?.get(name) ?? '').match(/^\d{1,6}$/)?.[0];
-  const approve = asked('approve');
   if (approve) await desk.act(approve, { type: 'approve' });
   const ticket = asked('ticket') ?? (returning ? undefined : firstDraft(await desk.rows())?.number);
   const to = approve ? `/try/customer/${approve}` : ticket ? `/tickets/${ticket}` : '/tickets';

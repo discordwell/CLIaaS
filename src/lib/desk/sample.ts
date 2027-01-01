@@ -3,9 +3,9 @@
  * Its tickets are read only and shared; what a visitor does is a small file of their own.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'fs';
 import { dirname, join } from 'path';
-import { openFileStore, readLines, type FileDesk, type FileStore } from './file-store';
+import { openFileStore, type FileDesk, type FileStore } from './file-store';
 import { dataDir } from './paths';
 
 export { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from './sample-id';
@@ -69,14 +69,3 @@ export function locateSample(log: string): FileDesk {
 
 const anchorOf = (folder: string): number =>
   Date.parse((JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf-8')) as { anchor: string }).anchor);
-
-/** The sample company as a desk of one's own (`cliaas demo`), with today's dates. */
-export function copySample(to: string): void {
-  const folder = sampleFolder();
-  const shiftMs = Date.now() - anchorOf(folder);
-  mkdirSync(to, { recursive: true });
-  for (const name of ['customers', 'organizations', 'team', 'kb_articles', 'messages', 'desk', 'tickets']) {
-    const lines = readLines<object>(join(folder, `${name}.jsonl`), shiftMs);
-    writeFileSync(join(to, `${name}.jsonl`), lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
-  }
-}

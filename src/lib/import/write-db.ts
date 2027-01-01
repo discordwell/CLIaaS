@@ -9,6 +9,7 @@
 import { sql } from 'drizzle-orm';
 import type { AppDb } from '@/db';
 import { channelTypeEnum, providerEnum } from '@/db/schema';
+import { SAMPLE_COMPANY } from '../desk/sample-id';
 import { newId } from '../desk/plan';
 import type { DeskEvent, EventType } from '../desk/types';
 import { IMPORT_ACTOR, importName, isImportName, keptHere, messageMark, samePeople, sameTags, ticketNews, WORKED, type About, type Importer, type WorkedField } from './merge';
@@ -440,6 +441,7 @@ export function databaseImporter(db: AppDb, workspaceId: string): Importer {
             or exists (select 1 from ai_resolutions r where r.ticket_id = t.id::text and r.created_at > ${mine.at})
             or exists (select 1 from conversations c join messages m on m.conversation_id = c.id where c.ticket_id = t.id and m.created_at > ${mine.at} and not exists (select 1 from external_objects e where e.internal_id = m.id and e.object_type = 'message'))
           order by t.number`)).rows;
+        if (mine.from === SAMPLE_COMPANY) worked.length = 0;
         if (worked.length && !keepWorked) {
           return { ok: false, code: 'worked_on', error: `${worked.length === 1 ? '1 ticket' : `${worked.length} tickets`} of this import ${worked.length === 1 ? 'has' : 'have'} been worked on.`, tickets: worked.map((w) => w.number) };
         }

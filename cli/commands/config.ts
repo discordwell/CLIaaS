@@ -19,7 +19,7 @@ export function registerConfigCommand(program: Command): void {
       const cfg = loadConfig();
       if (isJsonMode()) return output({ path: getConfigPath(), ...maskConfig({ ...cfg }), ...(cfg.hostedApiKey ? { hostedApiKey: mask(cfg.hostedApiKey) } : {}) }, () => {});
       console.log(chalk.cyan('Config path:'), getConfigPath());
-      console.log(chalk.cyan('Active provider:'), cfg.provider);
+      console.log(chalk.cyan('Model for triage, summarize and sentiment:'), cfg.provider);
       if (cfg.mode) console.log(chalk.cyan('Data mode:'), cfg.mode);
       if (cfg.hostedApiUrl) console.log(chalk.cyan('Hosted API URL:'), cfg.hostedApiUrl);
       if (cfg.hostedApiKey) console.log(chalk.cyan('Hosted API key:'), mask(cfg.hostedApiKey));

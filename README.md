@@ -10,12 +10,21 @@
 
 ```bash
 pnpm install
-pnpm dev            # http://localhost:3000, press "Try it"
+pnpm cliaas demo    # an invented company with 46 tickets, in ~/.cliaas/data
+pnpm dev            # http://localhost:3000/tickets
 ```
 
-No database, no key, no account. "Try it" opens the desk of an invented company with 46 tickets. Nothing is sent.
+No database, no key, no account. Nothing is sent.
 
-Your own tickets: open `/import` and drop the export of Zendesk, Freshdesk, Intercom, Help Scout, Gorgias or Front, or a CSV or Excel file. You see what comes in and what is wrong with it before anything is written, and can take it out again.
+Keep the browser open and let Claude Code answer them, in a second terminal and the same folder:
+
+```bash
+claude              # allow the server "cliaas", then type /clear-queue
+```
+
+Its drafts appear in the browser as it writes them, each with its reasons. You approve, change or reject them there, or with `pnpm cliaas approve` in a terminal of your own. Nothing reaches a customer before that.
+
+Your own tickets: open `/import` and drop the export of Zendesk, Freshdesk, Intercom, Help Scout, Gorgias or Front, or a CSV or Excel file. You see what comes in and what is wrong with it before anything is written, and can take it out again. The invented company goes first: `pnpm cliaas demo --remove`.
 
 ## What there is
 
@@ -40,27 +49,22 @@ More exists in the code and is switched off until it is finished: campaigns, cha
 
 Agents use the same tools in every case.
 
-With a database (Docker):
+With a database (Docker, or a Postgres with pgvector in `DATABASE_URL`):
 
 ```bash
-pnpm db:setup       # starts Postgres and Redis, creates the tables, loads the invented company
+pnpm db:setup       # creates the tables, loads the invented company, prints an address and a login
 pnpm dev
 ```
+
+`pnpm cliaas` and Claude Code in this folder are then at the same desk: they read `.env.local` as the web app does.
+
+`pnpm dev` and `pnpm start` answer only on this machine, because a desk in files asks nobody who they are. `pnpm dev -H 0.0.0.0` opens it to your network, and then everybody there can read and answer everything. With Postgres people sign in.
 
 A model for drafts inside the web app is optional: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or an endpoint of your own (see `.env.example`). Without one, drafts come from your articles.
 
 ## CLI and MCP
 
-Try it with a made-up company, no database and no key needed:
-
-```bash
-pnpm cliaas demo       # 46 tickets, in ~/.cliaas/data
-pnpm cliaas            # the desk at a glance
-pnpm cliaas approve    # draft after draft: a approve, e edit, r reject, s skip, q quit
-pnpm cliaas --help     # every command
-```
-
-For the plain command `cliaas` in every folder:
+In this folder the command is `pnpm cliaas`. For the plain `cliaas` in every folder:
 
 ```bash
 pnpm build:cli
@@ -76,20 +80,20 @@ cliaas reply 1024 "It is under Company details."
 cliaas assign 1010 priya
 cliaas tag 1042 billing
 cliaas solve 1027
+cliaas approve                        # draft after draft: a approve, e edit, r reject, s skip, q quit
 cliaas watch                          # live: who does what
 ```
 
-`--json` gives every one of these answers as data.
+`--json` gives every one of these answers as data, `cliaas --help` lists the rest. On Postgres `CLIAAS_USER` says who you are where several people have an account, and `CLIAAS_WORKSPACE` which desk, where there are several.
 
-### Claude Code clears the queue
+### Claude Code in a folder of its own
 
 ```bash
-mkdir support && cd support
-cliaas init      # writes .mcp.json, the command /clear-queue, and house rules into CLAUDE.md
-claude           # allow the server "cliaas", then type /clear-queue
+cliaas init ~/support      # writes .mcp.json, the command /clear-queue, and house rules into CLAUDE.md
+cd ~/support && claude     # allow the server "cliaas", then type /clear-queue
 ```
 
-Claude Code takes one ticket after the other and writes drafts, with its reasons and the article it used. You see it live in the web inbox or with `cliaas watch`, and approve there or with `cliaas approve` in a second terminal. Nothing reaches a customer before that, unless you say so: `cliaas policy send 0.9` lets it send what it is at least 90 % sure of.
+Claude Code takes one ticket after the other and writes drafts, with its reasons and the article it used, or hands over to a person and says why. `cliaas policy send 0.9` lets it send what it is at least 90 % sure of; without that a person approves everything. An agent cannot approve, also not with the command line in its shell.
 
 Several sessions can work at once, no ticket is given out twice. [AGENTS.md](AGENTS.md) lists the tools.
 
@@ -101,7 +105,7 @@ export CLIAAS_API_KEY=cliaas_...
 cliaas
 ```
 
-`cliaas init` with these set writes the address into `.mcp.json`; the key stays in your environment. A key counts as an agent: what it writes waits for approval in the web inbox.
+`cliaas init` with these set writes the address into `.mcp.json`; the key stays in your environment. A key counts as an agent: what it writes waits for approval in the web inbox, and so does what you write with it.
 
 ## Quality Checks
 

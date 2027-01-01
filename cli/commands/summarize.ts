@@ -33,8 +33,10 @@ export function registerSummarizeCommand(program: Command): void {
         filtered = tickets.filter(t => new Date(t.updatedAt) >= oneWeekAgo);
       }
 
-      // If period filter yields nothing, use all tickets
-      if (filtered.length === 0) filtered = tickets;
+      if (filtered.length === 0) {
+        console.log(`No ticket moved in that time (${opts.period}).`);
+        return;
+      }
 
       console.log(chalk.cyan(`\nGenerating ${opts.period} summary for ${filtered.length} tickets...\n`));
 
