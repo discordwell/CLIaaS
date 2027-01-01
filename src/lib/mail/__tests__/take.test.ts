@@ -56,6 +56,22 @@ describe('mail to ticket', () => {
     expect((await bring(write('Lars <lars@werkhof.internal>', 'Re: Calendar', 'Only for you.', { References: id }))).did).toBe('note');
   });
 
+  it('takes an answer from the webmail, and what was only passed on as a note', async () => {
+    const id = `<${crypto.randomUUID()}@shop>`;
+    const begun = await bring(write('Ann <ann@shop.internal>', 'Bill', 'Where is it?', { 'Message-ID': id }));
+    const sent = async (to: string, text: string) => take(await parseMail(write(`Desk <${own}>`, 'Re: Bill', text, { References: id }).replace(`To: ${own}`, `To: ${to}`)), { desk, mail: await openMail(), own, sent: true });
+    expect((await sent('tax@adviser.internal', 'Do you have it?')).did).toBe('note');
+    expect((await ticket(begun)).ticket.status).toBe('open');
+    expect((await sent('ann@shop.internal', 'Here it is.')).did).toBe('reply');
+    expect((await ticket(begun)).ticket.status).toBe('pending');
+  });
+
+  it('loses no mail that came without a Message-ID', async () => {
+    const nameless = (from: string, text: string) => write(from, 'From a machine', text).replace(/Message-ID: .*\r\n/, '');
+    expect((await take(await parseMail(nameless(own, 'x')), { desk, mail: await openMail(), own, sent: true })).did).toBe('nothing');
+    expect([(await bring(nameless('a@scan.internal', 'One'))).did, (await bring(nameless('a@scan.internal', 'Two'))).did]).toEqual(['ticket', 'ticket']);
+  });
+
   it('leaves the ticket as it is when a program answers', async () => {
     const id = `<${crypto.randomUUID()}@shop>`;
     const begun = await bring(write('Ann <ann@shop.internal>', 'Login', 'Help', { 'Message-ID': id }));

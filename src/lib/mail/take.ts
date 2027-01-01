@@ -66,7 +66,7 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
   if (before && !(t.force && before.leftOut)) return { did: 'known' };
   // What we sent ourselves lies in the folder of sent mails, or comes back through a list. Some servers give it a new Message-ID.
   const mark = t.sent || m.from.address === own ? m.headers.get('x-cliaas-message') : undefined;
-  const mine = (await mail.find([m.messageId, ...(mark ? [mark] : [])])).find((r) => r.direction === 'out');
+  const mine = (await mail.find([m.messageId, mark].filter((x): x is string => !!x))).find((r) => r.direction === 'out');
   if (mine) {
     if (mine.messageId !== m.messageId) await mail.add({ ...mine, id, messageId: m.messageId });
     return { did: 'known' };
@@ -106,12 +106,18 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
   };
   const body = m.text || (m.files.length ? '(no text, only files)' : '(no text)');
   const automatic = verdict ? { auto: true } : {};
+  /** Did the customer, or somebody who wrote in this thread, get it? Passed on to others it is no answer. */
+  const toCustomer = async (ticketId: string, customer: string | undefined): Promise<boolean> => {
+    const writers = new Set([customer, ...(await mail.ofTicket(ticketId)).filter((r) => r.direction === 'in' && !sameFirm(r.from.address, own)).map((r) => r.from.address)]);
+    return others.some((a) => writers.has(a.address));
+  };
 
   if (t.sent) {
     // Written to somebody who has no ticket: nothing of ours.
     if (!thread) return { did: 'nothing' };
     const from: Actor = { kind: 'person', name: m.from.name || own.split('@')[0] };
-    return stored(await desk.answered(thread, body, { ...brought, from }, true), 'reply');
+    const answers = await toCustomer(thread, (await desk.store.thread(thread))?.ticket.requester.email?.toLowerCase());
+    return stored(await desk.answered(thread, body, { ...brought, from }, answers), answers ? 'reply' : 'note');
   }
 
   const ticket = thread ? (await desk.store.thread(thread))?.ticket : undefined;
@@ -122,8 +128,8 @@ export async function take(m: Mail, t: Taking): Promise<Taken> {
       const proven = !/\b(?:dmarc|spf)=fail\b/i.test(m.headers.get('authentication-results') ?? '');
       const mate = !proven ? null : await mail.teammate(m.from.address) ?? (own && sameFirm(m.from.address, own) ? { kind: 'person' as const, name: nameOf(m.from) } : null);
       if (mate) {
-        const toCustomer = others.some((a) => a.address === customer);
-        return stored(await desk.answered(ticket.id, body, { ...brought, from: mate }, toCustomer), toCustomer ? 'reply' : 'note');
+        const answers = await toCustomer(ticket.id, customer);
+        return stored(await desk.answered(ticket.id, body, { ...brought, from: mate }, answers), answers ? 'reply' : 'note');
       }
       brought.from = { kind: 'customer', name: nameOf(m.from) };
     }
