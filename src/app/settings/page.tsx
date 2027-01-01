@@ -36,7 +36,7 @@ export default async function SettingsPage() {
     ]],
     ["In and out", [
       { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
-      admin && { href: "/settings/email", name: "E-mail", about: "Connect your mailbox: mails become tickets, answers go out", now: mailNow },
+      admin && { href: "/settings/email", name: "E-mail", about: "Mails become tickets, answers go out", now: mailNow },
       admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
       admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
       accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },
