@@ -19,9 +19,9 @@ const program = join(installed, 'dist/index.js');
 
 beforeAll(() => {
   execFileSync('pnpm', ['-C', source, 'build'], { stdio: 'ignore' });
-  execFileSync('npm', ['pack', '--pack-destination', home], { cwd: source, stdio: 'ignore' });
+  const packed = execFileSync('npm', ['pack', '--pack-destination', home], { cwd: source, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop()!;
   mkdirSync(installed, { recursive: true });
-  execFileSync('tar', ['xzf', join(home, 'cliaas-0.1.0.tgz'), '--strip-components=1', '-C', installed]);
+  execFileSync('tar', ['xzf', join(home, packed), '--strip-components=1', '-C', installed]);
   const { dependencies } = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf-8')) as { dependencies: Record<string, string> };
   for (const name of Object.keys(dependencies)) {
     mkdirSync(dirname(join(home, 'node_modules', name)), { recursive: true });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** The MCP server over stdio. `cliaas mcp` starts it, or this file by itself. */
 
-import '../env.js';
+import { VERSION } from '../env.js';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ import { clearQueue } from './prompts.js';
 import { ticketText } from './text.js';
 
 export async function startMcpServer(tools = process.env.CLIAAS_TOOLS): Promise<void> {
-  const server = new McpServer({ name: 'cliaas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'cliaas', version: VERSION }, { instructions: INSTRUCTIONS });
   everythingIsBy(() => ({ kind: 'agent', name: agentName(server) }));
   const session = registerDeskTools(server);
   await registerGroups(server, tools);
