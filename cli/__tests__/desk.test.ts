@@ -11,7 +11,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const tsx = join(process.cwd(), 'node_modules/.bin/tsx');
 const entry = join(process.cwd(), 'cli/index.ts');
 const home = mkdtempSync(join(tmpdir(), 'cliaas-test-'));
-const base: Record<string, string> = { PATH: process.env.PATH!, HOME: home, CLIAAS_DATA_DIR: join(home, 'desk'), NO_COLOR: '1' };
+// The desk of whoever runs this, in .env.local, is not to be touched.
+const base: Record<string, string> = { PATH: process.env.PATH!, HOME: home, CLIAAS_DATA_DIR: join(home, 'desk'), NO_COLOR: '1', DOTENV_CONFIG_PATH: join(home, 'no.env') };
 
 const cli = (args: string[], env: Record<string, string> = {}, input = '') => {
   const { status, stdout, stderr } = spawnSync(tsx, [entry, ...args], { env: { ...base, ...env } as unknown as NodeJS.ProcessEnv, encoding: 'utf-8', input, timeout: 20_000 });

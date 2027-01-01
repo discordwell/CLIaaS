@@ -26,8 +26,8 @@ export async function openWorkspace(workspaceId?: string): Promise<Desk> {
 }
 
 /** For the CLI and the MCP server, which say who is asking (cli/desk.ts). Null: a person who has not said their name. */
-export async function openDesk(me: Actor | null): Promise<Desk> {
-  if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: me ?? localPerson(), sample: false, announce: false });
+export async function openDesk(me: Actor | null, dir?: string): Promise<Desk> {
+  if (dir || !process.env.DATABASE_URL) return new Desk(openLocalStore(dir), { me: me ?? localPerson(), sample: false, announce: false });
   const workspaceId = await workspaceInHand();
   return new Desk(await databaseStore(workspaceId), { me: me?.kind === 'agent' ? me : await teammate(workspaceId, me?.name), sample: false, workspaceId, announce: true });
 }
@@ -42,7 +42,7 @@ async function teammate(workspaceId: string, called: string | undefined): Promis
   if (fits.length === 1) return { kind: 'person', id: fits[0].id, name: fits[0].name || fits[0].email || 'You' };
   if (!team.length) return { kind: 'person', name: called ?? 'You' };
   const names = `${team.slice(0, 12).map((u) => u.name || u.email).join(', ')}${team.length > 12 ? ' ...' : ''}`;
-  throw new Error(!called ? `${team.length} people work at this desk. Say once which one you are, with CLIAAS_USER in ${process.env.DOTENV_CONFIG_PATH ?? '.env'}: ${names}`
+  throw new Error(!called ? `${team.length} people work at this desk. Say once which one you are, with CLIAAS_USER in ${process.env.CLIAAS_ENV_FILE ?? '.env'}: ${names}`
     : fits.length ? `Several people here are called ${called}. Put the e-mail address into CLIAAS_USER.`
       : `Nobody at this desk is called ${called} (CLIAAS_USER). There are: ${names}`);
 }
