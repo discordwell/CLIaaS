@@ -34,10 +34,11 @@ export async function openDesk(me: Actor | null): Promise<Desk> {
 
 /** An answer carries a name the customer reads. So nobody signs as a colleague because nobody asked. */
 async function teammate(workspaceId: string, called: string | undefined): Promise<Actor> {
-  const [{ getDb }, { users }, { and, eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
-  const team = (await getDb()?.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.workspaceId, workspaceId), eq(users.status, 'active'))).orderBy(users.createdAt)) ?? [];
+  const [{ getDb }, { users }, { and, eq, sql }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+  const team = (await getDb()?.select({ id: users.id, name: users.name, email: users.email, account: sql<boolean>`${users.passwordHash} is not null or ${users.role} = 'owner'` }).from(users).where(and(eq(users.workspaceId, workspaceId), eq(users.status, 'active'))).orderBy(users.createdAt)) ?? [];
   const wanted = called?.toLowerCase();
-  const fits = wanted ? team.filter((u) => u.name.toLowerCase() === wanted || u.email?.toLowerCase() === wanted) : team;
+  // An import brings colleagues who have never signed in. Where only one person has an account, it is them.
+  const fits = team.filter((u) => (wanted ? u.name.toLowerCase() === wanted || u.email?.toLowerCase() === wanted : u.account));
   if (fits.length === 1) return { kind: 'person', id: fits[0].id, name: fits[0].name || fits[0].email || 'You' };
   if (!team.length) return { kind: 'person', name: called ?? 'You' };
   const names = `${team.slice(0, 12).map((u) => u.name || u.email).join(', ')}${team.length > 12 ? ' ...' : ''}`;

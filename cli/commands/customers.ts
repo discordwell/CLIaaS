@@ -1,135 +1,30 @@
 import type { Command } from 'commander';
-import chalk from 'chalk';
-import { output, outputError } from '../output.js';
-import { getDataProvider } from '@/lib/data-provider/index.js';
-import { getCustomerActivities, getCustomerNotes } from '@/lib/customers/customer-store.js';
+import type { DeskRow, Requester } from '@/lib/desk';
+import { Unknown, openHere } from '../desk.js';
+import { output } from '../output.js';
+import { bold, clean, dim, rowLines } from '../text.js';
+
+interface Customer extends Requester { tickets: DeskRow[] }
 
 export function registerCustomerCommands(program: Command): void {
-  const customers = program
-    .command('customers')
-    .description('View and manage customer profiles');
-
-  customers
-    .command('show')
-    .description('Show enriched customer detail')
-    .argument('<id>', 'Customer ID or email')
-    .option('--dir <dir>', 'Export directory')
-    .action(async (id: string, opts: { dir?: string }) => {
-      try {
-        const provider = await getDataProvider(opts.dir);
-        const allCustomers = await provider.loadCustomers();
-        const lower = id.toLowerCase();
-        const customer = allCustomers.find(
-          (c) => c.id === id || c.email?.toLowerCase() === lower,
-        );
-
-        if (!customer) {
-          outputError(`Customer not found: ${id}`);
-          process.exit(1);
-        }
-
-        const activities = await getCustomerActivities(customer.id);
-        const notes = await getCustomerNotes(customer.id);
-
-        output(
-          {
-            customer: {
-              ...customer,
-              activityCount: activities.length,
-              noteCount: notes.length,
-            },
-            recentActivities: activities.slice(0, 5),
-            recentNotes: notes.slice(0, 3),
-          },
-          () => {
-            console.log(chalk.cyan.bold(`\n${customer.name || customer.email}`));
-            console.log(chalk.gray('\u2500'.repeat(60)));
-            console.log(`ID:         ${customer.id}`);
-            console.log(`Email:      ${customer.email || '\u2014'}`);
-            console.log(`Name:       ${customer.name || '\u2014'}`);
-            console.log(`Source:     ${customer.source}`);
-            console.log(`Created:    ${customer.createdAt || '\u2014'}`);
-            console.log(`Activities: ${activities.length}`);
-            console.log(`Notes:      ${notes.length}`);
-
-            if (activities.length > 0) {
-              console.log(chalk.cyan(`\n--- Recent Activities (${Math.min(5, activities.length)}) ---\n`));
-              for (const a of activities.slice(0, 5)) {
-                console.log(
-                  `  ${chalk.gray(a.createdAt.slice(0, 16))}  ${chalk.bold(a.activityType)}  ${a.entityType ? `[${a.entityType}:${a.entityId}]` : ''}`,
-                );
-              }
-            }
-
-            if (notes.length > 0) {
-              console.log(chalk.cyan(`\n--- Recent Notes (${Math.min(3, notes.length)}) ---\n`));
-              for (const n of notes.slice(0, 3)) {
-                const typeTag =
-                  n.noteType === 'call_log'
-                    ? chalk.yellow('[CALL]')
-                    : n.noteType === 'meeting'
-                      ? chalk.blue('[MEETING]')
-                      : chalk.gray('[NOTE]');
-                console.log(`  ${typeTag} ${chalk.gray(n.createdAt.slice(0, 16))}`);
-                console.log(`  ${n.body.slice(0, 120)}${n.body.length > 120 ? '...' : ''}`);
-                console.log();
-              }
-            }
-          },
-        );
-      } catch (err) {
-        outputError(err instanceof Error ? err.message : 'Failed to load customer');
-        process.exit(1);
+  program.command('customers [words...]').description('who writes to you; with a name, company or address, their tickets')
+    .action(async (words: string[]) => {
+      const known = new Map<string, Customer>();
+      for (const t of await (await openHere()).rows()) {
+        const key = t.requester.email ?? t.requester.id ?? t.requester.name;
+        const one = known.get(key) ?? { ...t.requester, tickets: [] };
+        one.tickets.push(t);
+        known.set(key, one);
       }
-    });
-
-  customers
-    .command('timeline')
-    .description('Show activity timeline for a customer')
-    .argument('<id>', 'Customer ID')
-    .option('--limit <n>', 'Max activities to show', '20')
-    .action(async (id: string, opts: { limit: string }) => {
-      const limit = parseInt(opts.limit, 10);
-      const activities = await getCustomerActivities(id);
-
-      if (activities.length === 0) {
-        output(
-          { customerId: id, activities: [], total: 0 },
-          () => {
-            console.log(chalk.yellow(`No activities found for customer ${id}.`));
-          },
-        );
-        return;
-      }
-
-      const display = activities.slice(0, limit);
-
-      output(
-        {
-          customerId: id,
-          total: activities.length,
-          showing: display.length,
-          activities: display,
-        },
-        () => {
-          console.log(
-            chalk.cyan(`Showing ${display.length} of ${activities.length} activities for ${id}\n`),
-          );
-
-          const header = `${'TIMESTAMP'.padEnd(20)} ${'TYPE'.padEnd(22)} ENTITY`;
-          console.log(chalk.bold(header));
-          console.log('\u2500'.repeat(70));
-
-          for (const a of display) {
-            const ts = a.createdAt.slice(0, 16);
-            const entity = a.entityType
-              ? `${a.entityType}:${a.entityId}`
-              : '\u2014';
-            console.log(
-              `${chalk.gray(ts.padEnd(20))} ${a.activityType.padEnd(22)} ${entity}`,
-            );
-          }
-        },
-      );
+      const wanted = words.map((w) => w.toLowerCase());
+      const found = [...known.values()].filter((c) => wanted.every((w) => [c.name, c.email, c.company].some((x) => x?.toLowerCase().includes(w))))
+        .sort((a, b) => b.tickets.length - a.tickets.length || a.name.localeCompare(b.name));
+      if (!found.length) throw new Unknown(words.length ? `No customer with a ticket is called "${words.join(' ')}".` : 'Nobody has written yet.');
+      const about = (c: Customer): string => [c.email, c.company, c.plan].filter((x): x is string => !!x && x !== c.name).map(clean).join(', ');
+      output(found, () => {
+        if (words.length && found.length <= 5) {
+          console.log(found.map((c) => [`${bold(clean(c.name))}  ${dim(about(c))}`, ...rowLines([...c.tickets].sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1)), (t) => dim(t.status.replace('_', ' ')))].join('\n')).join('\n\n'));
+        } else console.log(found.map((c) => `${bold(String(c.tickets.length).padStart(5))}  ${clean(c.name)}  ${dim(about(c))}`).join('\n'));
+      });
     });
 }

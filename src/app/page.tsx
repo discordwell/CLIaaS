@@ -81,7 +81,7 @@ export default async function Home() {
             <p className={LEAD}>
               Where a person has to decide, it stops and says why: money, legal matters, lost data.
             </p>
-            <pre className="mt-6 overflow-x-auto bg-black px-4 py-3 font-mono text-sm text-zinc-100">cliaas mcp install</pre>
+            <pre className="mt-6 overflow-x-auto bg-black px-4 py-3 font-mono text-sm text-zinc-100">cliaas init</pre>
           </div>
           <div className="mt-8 lg:mt-1">
             <ul className="border-t border-zinc-950">
