@@ -8,22 +8,14 @@
 
 | Metric | Value |
 |--------|-------|
-| Pages | 96 (Next.js App Router) |
-| API Routes | 382 |
-| Components | 24 shared React components |
-| Library modules | 83 (`src/lib/`) |
-| CLI files | 84 (`cli/`) |
-| CLI commands | 59 registered command groups |
+| Pages | 101 (Next.js App Router), many of them hidden until finished |
+| API Routes | 401 |
 | Connectors | 10 helpdesk integrations |
 | Engineering integrations | 2 (Jira Cloud, Linear) |
 | CRM integrations | 2 (Salesforce, HubSpot) |
-| MCP tools | 219 (across 36 modules) |
-| MCP resources | 6 |
-| MCP prompts | 4 workflow prompts |
-| DB tables | 157 (Drizzle/PostgreSQL, RLS-enabled) |
-| Tests | 308 files, ~61,000 LOC (excl. Easter Egg) |
-| Source LOC | ~61,000 (excl. Easter Egg + tests) |
-| Dependencies | 24 prod + 19 dev |
+| MCP tools | 15 by default, 209 with everything switched on |
+| MCP prompts | 1 (`/clear-queue`) |
+| DB tables | 158 (Drizzle/PostgreSQL, RLS-enabled) |
 
 ---
 
@@ -38,9 +30,9 @@
          ▼                ▼                   ▼
 ┌─────────────────┐ ┌──────────────┐ ┌──────────────────┐
 │  Next.js App    │ │  Commander   │ │  MCP Server      │
-│  96 pages       │ │  59 commands │ │  219 tools       │
-│  382 API routes │ │  10 connect. │ │  6 resources     │
-│                 │ │  3 providers │ │  4 prompts       │
+│  pages          │ │  commands    │ │  15 tools        │
+│  API routes     │ │  10 connect. │ │  more on request │
+│                 │ │              │ │  1 prompt        │
 └────────┬────────┘ └──────┬───────┘ └────────┬─────────┘
          │                 │                   │
          ▼                 ▼                   ▼
@@ -49,19 +41,36 @@
 │                                                              │
 │  Tickets │ Webhooks │ Plugins │ SSE │ Channels │ Auth        │
 │  SLA     │ CSAT     │ KB      │ AI  │ Sandbox  │ Audit      │
-│  Events  │ Push     │ SOC2    │ SSO │ Realtime │ Security   │
+│  Events  │ Push     │ Desk    │ SSO │ Realtime │ Security   │
 │  Billing │ Queue    │ Metrics │     │          │            │
 └────────┬──────────────────┬──────────────────┬──────────────┘
          │                  │                  │
          ▼                  ▼                  ▼
 ┌─────────────────┐ ┌──────────────┐ ┌──────────────────┐
 │  PostgreSQL     │ │  JSONL Files │ │  External APIs   │
-│  157 tables     │ │  (demo mode) │ │  Twilio, Meta,   │
+│  158 tables     │ │  (demo mode) │ │  Twilio, Meta,   │
 │  pgvector RAG   │ │  /cliaas-data│ │  Twitter, SMTP   │
 └─────────────────┘ └──────────────┘ └──────────────────┘
 ```
 
 ---
+
+## The Desk (`src/lib/desk`)
+
+One way to read and change tickets. The inbox, the CLI, the MCP server, the portal, rules, and the older `/api/tickets` routes all go through it.
+
+- `types.ts`: the contract. A `Change` is one step on one ticket, applied completely or not at all. Every step leaves `DeskEvent`s: who, what, and why.
+- `plan.ts`: the rules, without storage. Given a ticket and an `Action` (reply, note, set, propose, approve, reject, claim, handoff, undo) it answers with the `Change`, or refuses. An agent's reply becomes a proposal unless the policy lets it send.
+- `file-store.ts`: no database. Imported folders are read and never rewritten; everything that happens is one line in `desk.jsonl`. Several processes share it; a lock lets one write at a time.
+- `db-store.ts`: Postgres. The same steps in one transaction each; history in `desk_events`, proposals in `ai_resolutions`.
+- `desk.ts`: rules + storage + `deliver.ts` (e-mail or the connected helpdesk) + announcing to webhooks and automation.
+- `remote.ts`: a desk on a server, over `/api/desk` with an API key. What comes with a key is an agent, never a person.
+- `sample.ts`: the invented company. Each visitor of `/try` has a small file of their own; the middleware lets them reach nothing else.
+- `draft.ts`: the built-in agent: recorded answers on the sample desk, a connected model, or the articles.
+
+`/api/desk/stream` tells every open inbox what changed, also when another process did it.
+
+Pages and features that are not finished are listed in `src/lib/features/unfinished.ts` and hidden until `CLIAAS_UNFINISHED=1`; see [docs/pages.md](docs/pages.md).
 
 ## Persistence: Dual-Mode Design
 
@@ -120,7 +129,7 @@ Each domain has a dedicated store in `src/lib/`:
 
 ---
 
-## Database Schema (157 tables)
+## Database Schema (158 tables)
 
 ### Core Multi-Tenancy (3)
 `tenants` → `workspaces` → `users`

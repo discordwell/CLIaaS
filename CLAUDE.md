@@ -28,8 +28,8 @@
 - When making design decisions, think about what senior management would choose and act accordingly.
 
 ## MCP Server
-- MCP server entry point: `cli/mcp/server.ts` (stdio transport, 219 tools, 6 resources, 4 prompts)
+- MCP server entry point: `cli/mcp/server.ts` (stdio transport, 15 default tools, more with `--tools`, 1 prompt)
 - Auto-discovery: `.mcp.json` in project root
 - See `AGENTS.md` for the full tool catalog, domain model, and workflow recipes
-- CLI commands: `cliaas mcp install`, `cliaas mcp setup`, `cliaas mcp test`
+- CLI commands: `cliaas init`, `cliaas mcp`, `cliaas mcp test`
 - Key constraint: NO `console.log` in MCP code (corrupts JSON-RPC on stdio)

@@ -1,55 +1,52 @@
 # CLIaaS
 
-**Command-line native helpdesk platform.** CLIaaS (`cliaas.com`) is an AI-native customer support suite designed so that AI agents — Claude Code, or any MCP client — can read, triage, and act on support tickets as first-class operators, without locking you into proprietary AI features or workflows. Bring your own AI, your own processes, and (if you want) your own infrastructure. We provide the rails.
+**A helpdesk where people and agents answer customers together.** Claude Code, or any other MCP client, takes a ticket, reads everything about it and writes a draft with its reasons. A person approves it with one key. In the browser, in the terminal, or both at once.
 
 **Live:** https://cliaas.com · **Repo:** https://github.com/discordwell/CLIaaS · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## Three Surfaces, One Platform
+![The inbox: a customer's question, the agent's draft and why it thinks so](docs/inbox.png)
 
-| Surface | What you get |
-|---------|--------------|
-| **Web app** | Full helpdesk UI — ticket inbox, customers, knowledge base, analytics, automation, WFM, QA, compliance, billing (90+ pages, 380+ API routes) |
-| **CLI** (`cliaas`) | The desk in a terminal: inbox, answer, approve drafts one key at a time, watch who does what |
-| **MCP server** | 15 tools with which Claude Code clears the queue while people approve; more on request |
-
-## Feature Highlights
-
-- **AI agent pipeline** — auto-triage, draft replies, AI resolution queue with approval workflow, hallucination guard (KB-citation enforcement), per-channel policies, procedures, circuit breaker
-- **Omnichannel** — email, chat widget, SMS/WhatsApp/Voice (Twilio), Facebook/Instagram, Twitter/X, Telegram, Slack, MS Teams, mobile SDK
-- **10 helpdesk connectors** — Zendesk, Freshdesk, Groove, HelpCrunch, Kayako (modern + classic), Intercom, Help Scout, Zoho Desk, HubSpot: one-shot migration *and* continuous bidirectional sync
-- **Engineering & CRM integrations** — Jira Cloud, Linear, Salesforce, HubSpot CRM, plus a user-definable custom objects engine
-- **Enterprise-grade** — RBAC (35 permissions, custom roles), SSO (SAML/OIDC + JIT), SCIM, MFA, row-level security, audit trails, GDPR/HIPAA tooling, PII detection & masking, SOC 2 dashboard
-- **Automation** — rules, triggers, macros, SLA policies with business-hours math, visual workflow & chatbot builders, plugin marketplace with sandboxed execution
-- **Analytics & WFM** — custom report builder, live dashboards (SSE), CSAT/NPS/CES surveys, forecasting, schedule optimization, adherence tracking
-
-## Product Tiers
-
-- **BYOC (free, self-hosted)** — clone the repo, run the `WIZARD/` setup, sync from your existing helpdesk, run the MCP server against your own Postgres. If CLIaaS disappears, nothing breaks.
-- **Hosted** — full GUI and premium features on our infrastructure.
-- **Hybrid** — hosted source of truth with a local syncing replica; explicit push-upstream with conflict detection. Survives outages.
-
-The MCP server is tier-agnostic: same tools, same interface, different backend. Start BYOC, upgrade to hosted — your AI workflows don't change.
-
-## Stack
-
-- Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4
-- PostgreSQL via Drizzle ORM (150+ tables, RLS-enforced, pgvector for RAG) — **or no database at all**: every store falls back to JSONL files for demo/BYOC-lite mode
-- BullMQ + Redis job queues (optional — graceful inline fallback)
-- LLM providers: Anthropic Claude, OpenAI, or any custom endpoint
-- Observability: Sentry, Prometheus `/api/metrics`, Pino structured logging
-
-## Local Development
+## See it in a minute
 
 ```bash
 pnpm install
-pnpm dev            # web app on :3000, JSONL demo mode — no DB required
+pnpm dev            # http://localhost:3000, press "Try it"
 ```
+
+No database, no key, no account. "Try it" opens the desk of an invented company with 46 tickets. Nothing is sent.
+
+Your own tickets: open `/import` and drop the export of Zendesk, Freshdesk, Intercom, Help Scout, Gorgias or Front, or a CSV or Excel file. You see what comes in and what is wrong with it before anything is written, and can take it out again.
+
+## What there is
+
+| | |
+|---|---|
+| **Inbox** | Every ticket on one screen, sorted by who waits too long. Everything by key (`?` shows them), 10,000 tickets without a wait, live when others or agents work |
+| **Drafts** | What the agent wants to send, why, from which article, how sure it is. Approve, edit, reject, or let it send by itself above a limit you set |
+| **Customers, articles, automation, reports** | Who asks, what the answers rest on, rules and ready answers, numbers counted from the desk |
+| **Command line** | The same desk in the terminal |
+| **MCP server** | 15 tools with which an agent clears the queue |
+| **Import and sync** | Files of every common helpdesk; ten connectors keep a desk in step with Zendesk, Freshdesk, Groove, HelpCrunch, Kayako, Kayako Classic, Intercom, Help Scout, Zoho Desk or HubSpot |
+| **Customer portal** | Customers write, follow their ticket, read the articles |
+
+More exists in the code and is switched off until it is finished: campaigns, chat, workflows, shift planning, quality reviews, compliance, single sign-on and others. [docs/pages.md](docs/pages.md) says for each page how far it is. `CLIAAS_UNFINISHED=1` shows them all.
+
+## Where it runs
+
+- **Your own machine or server (BYOC, free).** Plain files in `~/.cliaas/data`, or Postgres when you set `DATABASE_URL`. If CLIaaS disappears, nothing breaks.
+- **Hosted** on cliaas.com. The command line and your agents connect with an API key.
+- **Hybrid:** a local copy of a hosted desk that pushes back when you say so.
+
+Agents use the same tools in every case.
 
 With a database (Docker):
 
 ```bash
-pnpm db:setup       # compose up Postgres+Redis, migrate, seed
+pnpm db:setup       # starts Postgres and Redis, creates the tables, loads the invented company
+pnpm dev
 ```
+
+A model for drafts inside the web app is optional: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or an endpoint of your own (see `.env.example`). Without one, drafts come from your articles.
 
 ## CLI and MCP
 
@@ -114,18 +111,23 @@ pnpm test:db        # database integration tests (needs Docker Postgres)
 pnpm test:qa        # Playwright end-to-end
 ```
 
+## Stack
+
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4. Postgres through Drizzle, or no database at all. BullMQ with Redis for background work, inline without it. Sentry, Prometheus (`/api/metrics`) and Pino for watching it.
+
 ## Repository Layout
 
 ```
 src/app/        Next.js pages + API routes
-src/lib/        Business logic (shared by web, CLI, and MCP)
+src/lib/desk/   The desk: one way to read and change tickets, in files or Postgres
+src/lib/        Everything else the web app, the CLI and the MCP server share
 src/db/         Drizzle schema + SQL migrations
 cli/            CLI commands, connectors, LLM providers, RAG, sync engine
 cli/mcp/        MCP server
 sdk/            Embeddable mobile/web SDK (@cliaas/sdk)
-WIZARD/         BYOC guided-setup harness
+WIZARD/         Guide for an agent that sets up CLIaaS for you
 deploy/         systemd + nginx configs
-docs/           Additional documentation
+docs/           More documentation; docs/pages.md: every page and how finished it is
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design and [AGENTS.md](AGENTS.md) for the tools an agent has.
