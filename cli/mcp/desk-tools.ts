@@ -224,8 +224,8 @@ export function registerDeskTools(server: McpServer): { close(): Promise<void> }
       const n = done.ticket.number;
       const way = done.delivery;
       const what = done.did === 'propose' ? `NOT sent: ${await whyNot(desk)}. It waits as a draft on #${n}.`
-        : !way?.ok ? `Stored as a reply on #${n}, but NOT delivered: ${way?.error ?? 'unknown reason'}. The ticket shows this to people.`
-          : way.via === 'here' ? `Stored as a reply on #${n}. No e-mail and no helpdesk is connected, so it was not delivered to the customer.`
+        : way?.ok === false ? `Stored as a reply on #${n}, but NOT delivered: ${way.error}. The ticket shows this to people.`
+          : !way || way.via === 'here' ? `Stored as a reply on #${n}. No e-mail and no helpdesk is connected, so it was not delivered to the customer.`
             : `Sent to ${way.to} by ${way.via === 'email' ? 'e-mail' : 'their helpdesk'}. #${n} is now ${done.ticket.status}.`;
       return `${what}${readAs(input.confidence)} ${await left(desk)}`;
     });

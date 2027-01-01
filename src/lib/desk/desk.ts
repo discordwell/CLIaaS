@@ -21,6 +21,11 @@ export interface DeskOptions extends Way {
   visitor?: string;
 }
 
+/** As long as a browser can well wait for an answer. */
+const HAND_OVER_MS = 15_000;
+
+const handing = (delivery: Delivery | undefined): boolean => !!delivery && delivery.ok === undefined;
+
 export class Desk {
   constructor(readonly store: DeskStore, readonly options: DeskOptions) {}
 
@@ -68,6 +73,15 @@ export class Desk {
 
   private send(ticketId: string, { id, action, actor }: Outgoing): Promise<ActResult> {
     return this.act(ticketId, { ...action, hold: { id, seconds: 0 } }, actor);
+  }
+
+  /** Somebody else is handing this answer over at the moment: what comes of it, or that it still goes on. */
+  private async outcomeOf(ref: string, messageId: string): Promise<Delivery | undefined> {
+    for (let waited = 0; ; waited += 250) {
+      const delivery = (await this.store.thread(ref))?.messages.find((m) => m.id === messageId)?.delivery;
+      if (!handing(delivery) || waited >= HAND_OVER_MS) return delivery;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   }
 
   /** Where an answer would go, known before it is stored: if the program is stopped in between, the message says so. */
@@ -144,7 +158,7 @@ export class Desk {
         const { id } = action.hold;
         await this.store.transact(ref, (thread) => planHeldBack(thread, id, done.error, new Date()));
       }
-      return done;
+      return done.ok && done.message && handing(done.delivery) ? { ...done, delivery: await this.outcomeOf(ref, done.message.id) } : done;
     }
 
     const { change, thread } = done;

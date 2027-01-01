@@ -38,7 +38,7 @@ function key(within?: number): Promise<string> {
 
 const sent = (done: Extract<ActResult, { ok: true }>): string => {
   const way = done.delivery;
-  if (way && !way.ok) return late(`Approved, but not delivered: ${way.error}`);
+  if (way?.ok === false) return late(`Approved, but not delivered: ${way.error}`);
   return go(way?.via === 'email' ? `Sent to ${way.to}.` : way?.via === 'helpdesk' ? `Sent through ${way.to}.` : 'Approved and stored. Nothing is connected that sends it further.');
 };
 
@@ -157,7 +157,7 @@ async function review(desk: DeskClient, refs: string[]): Promise<void> {
   for (const { ref, number, action } of going) {
     const done = await desk.act(ref, action);
     if (!done.ok) console.log(late(`#${number} was not sent: ${done.error}`));
-    else if (done.delivery && !done.delivery.ok) console.log(late(`#${number} was not delivered: ${done.delivery.error}`));
+    else if (done.delivery?.ok === false) console.log(late(`#${number} was not delivered: ${done.delivery.error}`));
     if (!done.ok) count.approved--;
   }
   console.log(`\n${count.approved} approved, ${count.rejected} rejected${count.skipped ? `, ${count.skipped} skipped` : ''}.`);

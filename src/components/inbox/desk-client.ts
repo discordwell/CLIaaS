@@ -535,7 +535,7 @@ export class DeskClient {
       this.say({ text: `${prefix}${which ? `#${which.number}: ` : ''}${r.error}${others}`, tone: 'bad', ticketId: id }, 0);
       return true;
     }
-    const undelivered = results.find((r) => r.ok && r.delivery && !r.delivery.ok);
+    const undelivered = results.find((r) => r.ok && r.delivery?.ok === false);
     if (undelivered?.ok) this.say({ text: `#${undelivered.ticket.number} is saved but did not go out: ${undelivered.delivery!.error}`, tone: 'bad', ticketId: undelivered.ticket.id }, 0);
     return !!undelivered;
   }

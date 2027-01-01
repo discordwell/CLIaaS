@@ -97,7 +97,7 @@ function saidReply(done: Extract<ActResult, { ok: true }>, desk: DeskClient): st
   const n = `#${done.ticket.number}`;
   if (done.did === 'propose') return `${waiting('Not sent.')} ${process.env.CLIAAS_API_URL ? 'An API key counts as an agent' : `You are ${desk.me.name}, an agent here`}, so ${n} has a draft now and a person decides${process.env.CLIAAS_API_URL ? `: ${page(done.ticket.number)}` : ''}.`;
   const way = done.delivery;
-  if (way && !way.ok) return `${late('Not delivered:')} ${way.error}. The reply is stored on ${n}.`;
+  if (way?.ok === false) return `${late('Not delivered:')} ${way.error}. The reply is stored on ${n}.`;
   const as = desk.me.id ? ` as ${desk.me.name}` : '';
   const where = way?.via === 'email' ? `Sent to ${way.to}${as}.` : way?.via === 'helpdesk' ? `Sent through ${way.to}${as}.`
     : `Stored${as}. No e-mail and no helpdesk is connected, so nothing left this desk.`;

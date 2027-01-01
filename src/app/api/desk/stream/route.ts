@@ -1,9 +1,12 @@
 import type { NextRequest } from 'next/server';
 import { withDesk } from '@/lib/desk/http';
+import { requirePerm } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
 const LOOK_EVERY_MS = 1_000;
+/** A line stays open for hours; the right to listen can end in between. */
+const ASK_EVERY = 5;
 
 /**
  * Live changes, also those made by other processes (CLI, MCP server, sync).
@@ -16,6 +19,7 @@ export async function GET(request: NextRequest) {
     const encoder = new TextEncoder();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let quiet = 0;
+    let looks = 0;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         const stop = () => {
@@ -25,6 +29,8 @@ export async function GET(request: NextRequest) {
         request.signal.addEventListener('abort', stop);
         const look = async () => {
           try {
+            // The browser then connects again and is told why not.
+            if (++looks % ASK_EVERY === 0 && 'error' in (await requirePerm(request, 'tickets:view'))) return stop();
             const next = await desk.changes(cursor);
             if (request.signal.aborted) return;
             if (next.rows.length || next.gone || next.reset || cursor === null) {

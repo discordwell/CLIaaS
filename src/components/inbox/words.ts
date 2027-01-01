@@ -133,6 +133,7 @@ export const approveWord = (sends: Sends, sample: boolean): string => (staysHere
 export function sentText(name: string, went: Delivery | undefined, n: number, sample: boolean): { text: string; href?: { to: string; name: string } } {
   const stays = !sample && went?.via === 'here';
   if (stays) return { text: `${n > 1 ? `${many(n, 'answer')} stored` : `Stored for ${name}`}. No mail went out.`, href: MAIL_SETTINGS };
+  if (went && went.ok === undefined) return { text: `${n > 1 ? many(n, 'answer') : `The answer to ${name}`} ${n > 1 ? 'are' : 'is'} on the way. The mail server takes its time.` };
   if (n > 1) return { text: `${many(n, 'answer')} sent.` };
   return { text: sample ? `Sent. ${firstName(name)} can read it now.` : `Sent to ${name}${went?.via === 'helpdesk' ? ` through ${helpdesk(went.to)}` : ''}.` };
 }
