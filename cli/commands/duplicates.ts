@@ -81,7 +81,7 @@ export function registerDuplicatesCommand(program: Command): void {
           );
         }
 
-        if (process.env.DATABASE_URL) console.log(chalk.gray(`  ${SELF} merge ${[...group.tickets].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)).map((t) => t.externalId).join(' ')}`));
+        console.log(chalk.gray(`  ${SELF} merge ${[...group.tickets].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)).map((t) => t.externalId).join(' ')}`));
         console.log('');
       }
 

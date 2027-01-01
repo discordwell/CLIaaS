@@ -230,6 +230,8 @@ export function eventText(e: DeskEvent): string | null {
     case 'undo': return 'took the handover back';
     case 'delivery_failed': return `could not deliver${why}`;
     case 'resent': return 'sent it again';
+    case 'hold': return 'decided on an answer. It goes out in a few seconds and can still be taken back';
+    case 'withdraw': return 'took the answer back before it went out';
     case 'held_back': return `kept an answer back${why}`;
     case 'merge': return `merged ${e.to} into it`;
     default: return null;
