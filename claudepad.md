@@ -1,6 +1,6 @@
 # Session Summaries
 
-## 2027-01-01T06:00Z — The product, used for the first time: a desk that works, an inbox like Linear's, Claude Code clears the queue, less of everything
+## 2027-01-01T03:44Z — The product, used for the first time: a desk that works, an inbox like Linear's, Claude Code clears the queue, less of everything
 
 Goal: somebody who opens the project tomorrow sees at once that it became better. Method: use it first, build six pieces side by side in worktrees, let strangers use each (a person off the street, a support agent for a day, a developer with the README, somebody leaving Zendesk, an office manager signing up), repair what they hit.
 
@@ -15,9 +15,13 @@ Goal: somebody who opens the project tomorrow sees at once that it became better
 - **Mailbox** (`src/lib/mail`): IMAP in, SMTP out, one per desk.
 - **Accounts and portal**: see the security lines below.
 
-**Security, live until the next deploy:** anybody could join a company's desk by signing up with an address at its domain; single sign-on opened accounts of other workspaces; incoming mail and portal tickets went to the first workspace in the database; rights taken away held only from the next sign-in; an API key could make further keys.
+**Security, live until the next deploy:** anybody could join a company's desk by signing up with an address at its domain; 53 API routes showed or changed rows of other companies (row security ran as the owner of the database and filtered nothing); the portal cookie was signed with a word from this repository unless `PORTAL_COOKIE_SECRET` was set; single sign-on opened accounts of other workspaces; `/api/events` told everybody everything; mail and portal tickets went to the first workspace; rights taken away held only from the next sign-in; an API key could make further keys. Each has a test (`pnpm test:db` needs Postgres; CI does not run it).
 
-**Deploy:** schema changes come with `drizzle-kit push` (migrations 0031 and later say the same). Rules that were only logged until now will act.
+**Proof on the final state:** 3,895 tests, 69 database tests, types, lint, build. 29 pages, two widths, four states: no error. A copy of the old database upgrades without loss. 10,000 tickets: next ticket 8 ms. The game's suite has 296 failures, the same ones before this work (CI runs it, so CI is red).
+
+**Deploy:** schema changes come with `drizzle-kit push` (migrations 0031 to 0035 say the same). `CLIAAS_WORKSPACE` names the company that the connector keys in the environment belong to. Keep `AUTH_SECRET`: mailbox passwords hang on it. Rules that were only logged until now will act. Publish npm 0.2.0.
+
+**Open:** real Claude Code session, real model, real mail provider and real export untried. Microsoft 365 mailboxes. Single sign-on and SCIM do not work with Postgres. Attachments stay links to the old helpdesk. Time zones of existing desks are UTC until changed.
 
 ## 2026-06-24T03:45Z — Business-hours core rewrite: cross-midnight (overnight) windows + DST-correct day math (the SLA-critical bug 3 prior passes deferred), with tests
 
