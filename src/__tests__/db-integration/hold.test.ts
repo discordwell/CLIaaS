@@ -25,8 +25,9 @@ describe.skipIf(!DATABASE_URL)('an answer that is held for a moment, in Postgres
   const program = (): Desk => new Desk(new DbStore(db, workspaceId), { me, sample: true });
 
   beforeAll(async () => {
-    const [tenant] = await db.insert(schema.tenants).values({ name: 'hold-test' }).returning();
-    const [workspace] = await db.insert(schema.workspaces).values({ tenantId: tenant.id, name: 'hold-test' }).returning();
+    const name = `hold-test-${newId()}`;
+    const [tenant] = await db.insert(schema.tenants).values({ name }).returning();
+    const [workspace] = await db.insert(schema.workspaces).values({ tenantId: tenant.id, name }).returning();
     workspaceId = workspace.id;
     const [user] = await db.insert(schema.users).values({ workspaceId, tenantId: tenant.id, email: `mina-${workspaceId}@example.com`, name: 'Mina', role: 'agent' }).returning();
     me = { kind: 'person', id: user.id, name: 'Mina' };
