@@ -7,7 +7,7 @@
 import type { Answer } from './draft';
 import { asksOf, beginsLikeQuestion } from './draft-asks';
 import { evidence, passagesOf, plain, searcher, sentencesOf, type Ask, type Match, type Passage } from './draft-search';
-import { languageOf, mentionsIn, stem, words } from './draft-words';
+import { languageOf, mentionsIn, words } from './draft-words';
 import { HOUSE_RULES, type Article, type DeskThread, type Priority } from './types';
 
 /** From this amount on, a person decides about money. */
@@ -112,14 +112,14 @@ const SAY: Record<Language, { hi: (name: string) => string; other: string; close
 
 /**
  * How often a match with such evidence was right, in the order of `evidence`.
- * Fitted on 245 questions. On 60 others, never looked at before, it was compared
- * with what came out; above `MOST_SURE` there was nothing left that would bear it.
+ * Fitted on 328 tickets. On 40 others that nobody had looked at, 14 of the 16
+ * drafts that said 75 % or more were right.
  */
-const WORTH = [1.47, 1.3, -0.9, -0.64, -1.27, 0.14, 1.45, 2.21];
-const BASE = -2.61;
+const WORTH = [0.84, 1.48, -0.77, -0.53, -1.02, 0.09, 1.52, 2.33];
+const BASE = -2.78;
 const MOST_SURE = 0.85;
 /** Below this a person has more to correct than to write. */
-const ENOUGH = 0.65;
+const ENOUGH = 0.74;
 
 function sureness(match: Match, ask: Ask, whole: Match[]): number {
   const sum = evidence(match, ask, whole).reduce((all, x, i) => all + x * WORTH[i], BASE);
@@ -195,11 +195,10 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
   if (PRAISE.test(text) && !asks.some((a) => a.question)) return handOver('The customer says something nice and asks nothing.');
 
   const search = searcher(passages);
-  const whole = search({ ...asks[0], text: `${asks[0].text}\n${asks[0].around}`, around: '' }, language);
   const looked = asks.map((ask) => {
     const [match] = search(ask, language) as Array<Match | undefined>;
     const missing = match?.signs.missing.filter((m) => words(ask.said).join(' ').includes(m)) ?? [];
-    return { ask, match, missing, sure: match && !missing.length ? sureness(match, ask, whole) : 0 };
+    return { ask, match, missing, sure: match && !missing.length ? sureness(match, ask, search({ ...ask, text: `${ask.text}\n${ask.around}`, around: '' }, language)) : 0 };
   });
   const nearest = [...looked].sort((a, b) => b.sure - a.sure)[0];
   const near = nearest?.match ? ` The nearest is "${nearest.match.article.title}".` : '';
@@ -228,7 +227,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
   const titles = [...new Set(parts.map((p) => p.match.article.title))];
   const said = parts.map((p) => `${parts.length > 1 ? `${p.asked.map((q) => `> ${q}`).join('\n')}\n` : ''}${textOf(p.match.told)}`).join('\n\n');
   const name = /^[\p{L}-]+/u.exec(thread.ticket.requester.name)?.[0] ?? '';
-  const sure = Math.min(...answered.map((l) => l.sure)) * (open.length ? 0.7 : 1);
+  const sure = Math.min(...answered.map((l) => l.sure)) * (open.length ? 0.6 : 1);
   return {
     kind: 'propose',
     body: `${say.hi(name === 'Unknown' ? '' : name)}\n\n${foreign ? say.other : ''}${said}\n\n${say.close(titles)}`,

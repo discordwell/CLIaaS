@@ -21,7 +21,7 @@ export interface Ask {
   said: string;
   /** With the sentences it points to. */
   text: string;
-  /** The rest of the mail. */
+  /** What else the mail tells, without its other questions. */
   around: string;
   /** What was said before in this conversation. */
   before: string;
@@ -97,15 +97,15 @@ function saidAlready(text: string, before: string): number {
 
 const keysOfMention = (m: Mention): string[] => [...m.things, ...(m.root ? [`=${m.root}`] : [])];
 
-/** Found by trying values on 245 questions of customers, not on those the result was measured with. */
+/** Found by trying values on practice tickets, not on those the result was measured with. */
 export const WEIGHTS = {
-  own: 1, heading: 0.7, title: 0.42, beside: 0.8,
+  own: 1, heading: 0.6, title: 0.36, beside: 0.8,
   /** A word that is in the passage and above it, too. */
-  alsoHeading: 0.35, alsoTitle: 0.5,
+  alsoHeading: 0.4, alsoTitle: 0.52,
   /** What stands around the question, and what was said before it. */
-  around: 0.29, before: 0.38,
+  around: 0.38, before: 0.48,
   /** The best passage against the whole section. */
-  passage: 0.6, samePage: 3, common: 0.4, unknown: 0.45, otherName: 0.86,
+  passage: 0.6, samePage: 4, asked: 0.25, common: 0.38, unknown: 0.45, otherName: 0.76,
 };
 
 function placeOf(m: Mention, p: Passage): number {
@@ -160,17 +160,19 @@ export function searcher(passages: Passage[]) {
     const found = sections.map((section) => {
       const scored = section.map((p) => {
         const own = all.reduce((sum, { m, w }) => sum + w * placeOf(m, p), 0);
-        return { p, score: old.get(p)! >= 0.5 ? 0 : fits.reduce((s, f) => (f.told.test(p.text) ? s * f.worth : s), own) };
+        return { p, old: old.get(p)! >= 0.5, score: fits.reduce((s, f) => (f.told.test(p.text) ? s * f.worth : s), own) };
       });
-      const best = Math.max(...scored.map((x) => x.score));
+      const best = Math.max(0, ...scored.filter((x) => !x.old).map((x) => x.score));
       const places = asked.map((m) => ({ m, place: Math.max(...section.map((p) => (placeOf(m, p) > WEIGHTS.title ? Math.min(1, placeOf(m, p)) : placeOf(m, p)))) }));
       const hits = places.filter((x) => x.place);
       const together = all.reduce((sum, { m, w }) => sum + w * Math.max(...section.map((p) => placeOf(m, p))), 0);
+      const covered = total ? hits.reduce((sum, { m, place }) => sum + weight(m) * place, 0) / total : 0;
       return {
         article: section[0].article, heading: section[0].heading, told: tell(scored, best),
-        score: best ? (WEIGHTS.passage * best + (1 - WEIGHTS.passage) * together) * (hits.length && spokenOf.has(section[0].article.id) ? WEIGHTS.samePage : 1) : 0,
+        // What only fits the talk before is not what is asked now.
+        score: best ? (1 - WEIGHTS.asked + WEIGHTS.asked * covered) * (WEIGHTS.passage * best + (1 - WEIGHTS.passage) * together) * (hits.length && spokenOf.has(section[0].article.id) ? WEIGHTS.samePage : 1) : 0,
         signs: {
-          covered: total ? hits.reduce((sum, { m, place }) => sum + weight(m) * place, 0) / total : 0,
+          covered,
           ahead: 0,
           missing, strange,
         },
@@ -202,8 +204,9 @@ const SHORT = 220;
 const lengthOf = (told: Passage[]): number => told.reduce((sum, p) => sum + p.text.length, 0);
 
 /** A short section as a whole, of a long one what fits best, with the steps. */
-function tell(scored: Array<{ p: Passage; score: number }>, best: number): Passage[] {
-  const fresh = scored.filter((x) => x.score > 0);
+function tell(scored: Array<{ p: Passage; old: boolean; score: number }>, best: number): Passage[] {
+  // A list with holes would be wrong, so its items come again.
+  const fresh = scored.filter((x) => x.score > 0 && (!x.old || x.p.kind === 'item'));
   const length = (list: typeof scored) => lengthOf(list.map((x) => x.p));
   if (length(fresh) <= LONGEST && fresh.length <= 4) return fresh.map((x) => x.p);
   const chosen: typeof scored = [];

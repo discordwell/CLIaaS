@@ -23,8 +23,9 @@ const sentencesOf = (text: string): string[] =>
 
 export const beginsLikeQuestion = (text: string): boolean => ASKS.test(text);
 
-/** Names enough to look for. */
-const carries = (text: string): boolean => new Set(mentionsIn(text, languageOf(text)).filter((m) => m.things.length && !m.common).map((m) => m.things.join())).size >= (/\b(it|that|this|them|there|das|es|den|sie|ihn|da|so)\b/i.test(text) ? 2 : 1);
+/** Names something to look for. */
+const carries = (text: string): boolean => mentionsIn(text, languageOf(text)).some((m) => m.things.length && !m.common);
+const POINTS = /\b(it|that|this|them|they|there|das|es|den|sie|ihn|da|der)\b/i;
 
 export function asksOf(subject: string, conversation: Array<{ body: string; ours: boolean }>): Ask[] {
   const lastOurs = conversation.findLastIndex((m) => m.ours);
@@ -41,7 +42,9 @@ export function asksOf(subject: string, conversation: Array<{ body: string; ours
     let from = parts.indexOf(said);
     let whole = said;
     while (from > 0 && !carries(whole)) whole = `${parts[--from]}\n${whole}`;
-    const rest = parts.filter((_, i) => i < from || i > parts.indexOf(said));
+    const at = parts.indexOf(said);
+    // "Does it cost more?" has its own matter, but what "it" is stands in the sentence before.
+    const rest = parts.filter((p, i) => (i < from || i > at) && (!asked.includes(p) || (i === at - 1 && POINTS.test(said))));
     return { said, text: carries(whole) || !about ? whole : `${about}\n${whole}`, around: [about, ...rest].join('\n'), before, question: true };
   });
 }
