@@ -9,11 +9,12 @@
 import { sql } from 'drizzle-orm';
 import type { AppDb } from '@/db';
 import { channelTypeEnum, providerEnum } from '@/db/schema';
+import { SAMPLE_COMPANY } from '../desk/sample-id';
 import { newId } from '../desk/plan';
 import type { DeskEvent, EventType } from '../desk/types';
 import { IMPORT_ACTOR, importName, isImportName, keptHere, messageMark, samePeople, sameTags, ticketNews, WORKED, type About, type Importer, type WorkedField } from './merge';
 import { hash } from './text';
-import { SAMPLE_COMPANY, countsOf, emptyModel, type ImportModel, type ImportRecord, type Person, type Ticket, type UndoResult } from './types';
+import { countsOf, emptyModel, type ImportModel, type ImportRecord, type Person, type Ticket, type UndoResult } from './types';
 
 export type Tx = Parameters<Parameters<AppDb['transaction']>[0]>[0];
 type Row = Record<string, unknown>;
@@ -434,12 +435,13 @@ export function databaseImporter(db: AppDb, workspaceId: string): Importer {
 
         await tx.execute(sql`create temp table gone on commit drop as select object_type, internal_id as id, checksum, external_id, integration_id from external_objects where import_job_id = ${mine.id}`);
         await tx.execute(sql`create temp table mine on commit drop as select id from gone where object_type = 'ticket' union select x.id from json_populate_recordset(null::tickets, ${JSON.stringify(undo.rows.tickets ?? [])}::json) x`);
-        const worked = mine.from === SAMPLE_COMPANY ? [] : (await tx.execute<{ id: string; number: string }>(sql`
+        const worked = (await tx.execute<{ id: string; number: string }>(sql`
           select t.id, coalesce(t.number::text, (select min(external_id) from external_objects e where e.internal_id = t.id and e.object_type = 'ticket'), left(t.id::text, 8)) as number from tickets t join mine on mine.id = t.id where
             exists (select 1 from desk_events e where e.ticket_id = t.id and e.at > ${mine.at} and e.type not in ('claim', 'release') and e.actor->>'name' <> ${IMPORT_ACTOR.name})
             or exists (select 1 from ai_resolutions r where r.ticket_id = t.id::text and r.created_at > ${mine.at})
             or exists (select 1 from conversations c join messages m on m.conversation_id = c.id where c.ticket_id = t.id and m.created_at > ${mine.at} and not exists (select 1 from external_objects e where e.internal_id = m.id and e.object_type = 'message'))
           order by t.number`)).rows;
+        if (mine.from === SAMPLE_COMPANY) worked.length = 0;
         if (worked.length && !keepWorked) {
           return { ok: false, code: 'worked_on', error: `${worked.length === 1 ? '1 ticket' : `${worked.length} tickets`} of this import ${worked.length === 1 ? 'has' : 'have'} been worked on.`, tickets: worked.map((w) => w.number) };
         }

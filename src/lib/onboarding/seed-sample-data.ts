@@ -12,6 +12,7 @@ import { readLines } from '@/lib/desk/file-store';
 import { openLocalStore } from '@/lib/desk/open';
 import { newId } from '@/lib/desk/plan';
 import { sampleFolder } from '@/lib/desk/sample';
+import { SAMPLE_COMPANY } from '@/lib/desk/sample-id';
 import { HOUSE_RULES, type Actor, type Change } from '@/lib/desk/types';
 import { Builder } from '@/lib/import/builder';
 import type { Importer } from '@/lib/import/merge';
@@ -19,7 +20,7 @@ import { importerFor } from '@/lib/import/open';
 import { OWN_FILES, emptyOwn, settleOwn } from '@/lib/import/products/own';
 import type { Rec } from '@/lib/import/products/shape';
 import { Report } from '@/lib/import/report';
-import { SAMPLE_COMPANY, type ImportRecord } from '@/lib/import/types';
+import type { ImportRecord } from '@/lib/import/types';
 
 const RULES = `- Begin with "Hi" and the first name. No signature: the desk adds the name.
 - The answer comes first, then the steps, numbered. Menus and buttons are called what the article calls them.

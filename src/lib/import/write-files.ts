@@ -7,6 +7,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, 
 import { join } from 'path';
 import { localDesk, readLines, withLock } from '../desk/file-store';
 import { openLocalStore } from '../desk/open';
+import { SAMPLE_COMPANY } from '../desk/sample-id';
 import { dataDir } from '../desk/paths';
 import { newId } from '../desk/plan';
 import type { Change, DeskEvent, EventType } from '../desk/types';
@@ -15,7 +16,7 @@ import { IMPORT_ACTOR, importName, isImportName, isWork, keptHere, messageMark, 
 import { emptyOwn, OWN_FILES, settleOwn, type OwnKind } from './products/own';
 import type { Rec } from './products/shape';
 import { Report } from './report';
-import { SAMPLE_COMPANY, countsOf, emptyModel, type ImportModel, type ImportRecord, type Message, type Person, type UndoResult } from './types';
+import { countsOf, emptyModel, type ImportModel, type ImportRecord, type Message, type Person, type UndoResult } from './types';
 
 const FILE_OF = Object.fromEntries(Object.entries(OWN_FILES).map(([file, kind]) => [kind, file])) as Record<OwnKind, string>;
 
