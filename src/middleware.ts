@@ -4,7 +4,7 @@ import { jwtVerify } from 'jose';
 import { getSecurityHeaders } from '@/lib/security/headers';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
 import { createLogger } from '@/lib/logger';
-import { getJwtSecret, COOKIE_NAME } from '@/lib/auth';
+import { getJwtSecret, COOKIE_NAME } from '@/lib/auth/token';
 import { unfinishedAt, unfinishedOn } from '@/lib/features/unfinished';
 import { SAMPLE_COOKIE, SAMPLE_HEADER, isSampleId } from '@/lib/desk/sample-id';
 
@@ -23,6 +23,8 @@ const PUBLIC_PATHS = [
   '/api/metrics',
   '/api/auth/signin',
   '/api/auth/signup',
+  '/api/auth/link',
+  '/api/auth/forgot',
   '/api/auth/signout',
   '/api/auth/me',
   '/api/auth/mfa/verify',
@@ -33,7 +35,7 @@ const PUBLIC_PATHS = [
   '/api/auth/sso/oidc/login',
   '/api/email/inbound',
   '/api/portal',
-  '/api/csat',
+  '/api/surveys',
   '/api/docs',
   '/help',
   '/api/chat/widget.js',
@@ -98,12 +100,12 @@ function applySecurityHeaders(response: NextResponse): void {
 }
 
 // Internal headers that must not be set by clients
-const INTERNAL_HEADERS = ['x-auth-type', 'x-user-id', 'x-workspace-id', 'x-user-role', 'x-user-email', 'x-tenant-id', 'x-user-permissions', SAMPLE_HEADER];
+const INTERNAL_HEADERS = [SAMPLE_HEADER];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Strip internal headers from incoming requests to prevent injection
+  // Nobody writes into a request which sample desk is theirs. Who somebody is, no header says: lib/api-auth.ts asks the session
   const requestHeaders = new Headers(request.headers);
   for (const header of INTERNAL_HEADERS) {
     requestHeaders.delete(header);
@@ -259,7 +261,6 @@ export async function middleware(request: NextRequest) {
   // API key bearer token passthrough — defer validation to route handler
   const authorizationHeader = requestHeaders.get('authorization') || '';
   if (authorizationHeader.startsWith(`Bearer ${API_KEY_PREFIX}`)) {
-    requestHeaders.set('x-auth-type', 'api-key');
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     applyCors(response);
     applySecurityHeaders(response);
@@ -307,18 +308,6 @@ export async function middleware(request: NextRequest) {
       response.cookies.delete(COOKIE_NAME);
       applySecurityHeaders(response);
       return response;
-    }
-    // Attach user info as headers for downstream use
-    requestHeaders.set('x-user-id', payload.id as string);
-    requestHeaders.set('x-workspace-id', payload.workspaceId as string);
-    requestHeaders.set('x-user-role', (payload.role as string) || '');
-    requestHeaders.set('x-user-email', (payload.email as string) || '');
-    if (payload.tenantId) {
-      requestHeaders.set('x-tenant-id', payload.tenantId as string);
-    }
-    // Propagate RBAC permissions bitfield from JWT
-    if (payload.p) {
-      requestHeaders.set('x-user-permissions', payload.p as string);
     }
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     applyCors(response);

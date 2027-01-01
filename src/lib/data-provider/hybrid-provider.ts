@@ -9,7 +9,7 @@
  * sends pending changes to the hosted API and marks them as pushed.
  */
 
-import { eq } from 'drizzle-orm';
+import { workspaceInHand } from '../workspace-in-hand';
 import type {
   DataProvider,
   ProviderCapabilities,
@@ -58,54 +58,11 @@ interface OutboxEntry {
   error: string | null;
 }
 
-let _outboxReady: Promise<{
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any;
-  schema: typeof import('@/db/schema');
-  workspaceId: string;
-} | null> | null = null;
-
 async function getOutboxContext() {
-  if (!_outboxReady) {
-    _outboxReady = (async () => {
-      if (!process.env.DATABASE_URL) return null;
-      try {
-        const [{ db }, schema] = await Promise.all([
-          import('@/db'),
-          import('@/db/schema'),
-        ]);
-
-        // Get workspace ID
-        const workspaceName = process.env.CLIAAS_WORKSPACE;
-        let workspaceId: string | null = null;
-
-        if (workspaceName) {
-          const byName = await db
-            .select({ id: schema.workspaces.id })
-            .from(schema.workspaces)
-            .where(eq(schema.workspaces.name, workspaceName))
-            .limit(1);
-          if (byName[0]) workspaceId = byName[0].id;
-        }
-
-        if (!workspaceId) {
-          const rows = await db
-            .select({ id: schema.workspaces.id })
-            .from(schema.workspaces)
-            .orderBy(schema.workspaces.createdAt)
-            .limit(1);
-          workspaceId = rows[0]?.id ?? null;
-        }
-
-        if (!workspaceId) return null;
-        return { db, schema, workspaceId };
-      } catch {
-        _outboxReady = null;
-        return null;
-      }
-    })();
-  }
-  return _outboxReady;
+  if (!process.env.DATABASE_URL) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [{ db }, schema]: [{ db: any }, typeof import('@/db/schema')] = await Promise.all([import('@/db'), import('@/db/schema')]);
+  return { db, schema, workspaceId: await workspaceInHand() };
 }
 
 async function insertOutboxEntry(
@@ -253,11 +210,6 @@ export class HybridProvider implements DataProvider {
   async getMergeHistory(ticketId: string): Promise<MergeHistoryEntry[]> {
     return this.local.getMergeHistory(ticketId);
   }
-}
-
-/** Reset the outbox context cache (for tests). */
-export function resetOutboxContext(): void {
-  _outboxReady = null;
 }
 
 export type { OutboxEntry, OutboxOperation, OutboxEntityType };

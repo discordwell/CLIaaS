@@ -10,7 +10,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;
@@ -27,7 +27,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;
@@ -45,7 +45,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;

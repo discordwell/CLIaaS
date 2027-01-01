@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'analytics:view');
+  const auth = await requirePerm(request, 'analytics:export');
   if ('error' in auth) return auth.error;
   const { id } = await params;
 
@@ -26,7 +27,7 @@ export async function PUT(
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 
@@ -65,13 +66,13 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'analytics:view');
+  const auth = await requirePerm(request, 'analytics:export');
   if ('error' in auth) return auth.error;
   const { id } = await params;
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 

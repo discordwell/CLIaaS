@@ -4,6 +4,7 @@
  */
 
 import { createLogger } from './logger';
+import { tryDb } from '@/lib/store-helpers';
 
 const logger = createLogger('side-conversations');
 
@@ -37,7 +38,7 @@ export async function createSideConversation(params: {
   workspaceId: string;
   sendEmail?: boolean;
 }): Promise<{ conversationId: string; messageId: string }> {
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const schema = await import('@/db/schema');
 
   // Create conversation + first message in a transaction
@@ -106,7 +107,7 @@ export async function replySideConversation(params: {
   authorId: string;
   sendEmail?: boolean;
 }): Promise<{ messageId: string }> {
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const schema = await import('@/db/schema');
   const { eq } = await import('drizzle-orm');
 
@@ -166,7 +167,7 @@ export async function replySideConversation(params: {
 }
 
 export async function listSideConversations(ticketId: string): Promise<SideConversation[]> {
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const schema = await import('@/db/schema');
   const { eq, and, sql } = await import('drizzle-orm');
 
@@ -203,7 +204,7 @@ export async function listSideConversations(ticketId: string): Promise<SideConve
 }
 
 export async function getSideConversation(conversationId: string): Promise<SideConversationDetail | null> {
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const schema = await import('@/db/schema');
   const { eq } = await import('drizzle-orm');
 
@@ -247,7 +248,7 @@ export async function getSideConversation(conversationId: string): Promise<SideC
 }
 
 export async function closeSideConversation(conversationId: string): Promise<void> {
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const schema = await import('@/db/schema');
   const { eq } = await import('drizzle-orm');
 
@@ -258,7 +259,7 @@ export async function closeSideConversation(conversationId: string): Promise<voi
 }
 
 export async function reopenSideConversation(conversationId: string): Promise<void> {
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const schema = await import('@/db/schema');
   const { eq } = await import('drizzle-orm');
 

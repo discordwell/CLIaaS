@@ -13,7 +13,7 @@ const PLAN_TO_PRICE_ENV: Record<string, string> = {
 };
 
 export async function POST(request: Request) {
-  const auth = await requirePerm(request, 'admin:billing', 'owner');
+  const auth = await requirePerm(request, 'admin:billing');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<{ plan: string }>(request);

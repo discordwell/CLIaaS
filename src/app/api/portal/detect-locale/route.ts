@@ -1,6 +1,8 @@
 import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { withPortal } from '@/lib/portal/desk';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +17,7 @@ const DEFAULT_LOCALES = ['en'];
  * Query params:
  *   brandId — optional brand UUID to look up supported_locales from DB
  */
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const acceptLanguage = request.headers.get('accept-language') || 'en';
     const brandId = request.nextUrl.searchParams.get('brandId');
@@ -25,11 +27,9 @@ export async function GET(request: NextRequest) {
     // If a brandId is provided and DB is available, look up the brand's supported locales
     if (brandId && process.env.DATABASE_URL) {
       try {
-        const { db } = await import('@/db');
+        const { db } = (await tryDb())!;
         const schema = await import('@/db/schema');
-        const { eq, and } = await import('drizzle-orm');
-        const { getDefaultWorkspaceId } = await import('@/lib/store-helpers');
-        const wsId = await getDefaultWorkspaceId(db, schema);
+        const { eq } = await import('drizzle-orm');
 
         const [brand] = await db
           .select({
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
             supportedLocales: schema.brands.supportedLocales,
           })
           .from(schema.brands)
-          .where(and(eq(schema.brands.id, brandId), eq(schema.brands.workspaceId, wsId)))
+          .where(eq(schema.brands.id, brandId))
           .limit(1);
 
         if (brand?.supportedLocales && brand.supportedLocales.length > 0) {
@@ -98,3 +98,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = (request: NextRequest): Promise<Response> => withPortal(request, () => get(request));

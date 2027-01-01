@@ -46,7 +46,7 @@ function initRls(): boolean {
   // Used exclusively by withRls() for workspace-scoped transactions.
   const connectionString = process.env.DATABASE_APP_ROLE_URL;
   if (!connectionString) {
-    // No RLS role configured — withRls() falls back to superuser pool
+    // No RLS role configured — withRls() narrows each query itself (of-workspace.ts)
     _rlsInitFailed = true;
     return false;
   }
@@ -81,15 +81,13 @@ export function getPool(): Pool | null {
 }
 
 /**
- * Returns a Drizzle DB using DATABASE_APP_ROLE_URL (cliaas_app role, RLS-enforced).
- * Falls back to getDb() (superuser) if no APP_ROLE_URL is configured.
+ * Returns a Drizzle DB using DATABASE_APP_ROLE_URL (cliaas_app role, RLS-enforced), or null without one:
+ * the account of DATABASE_URL owns the tables, and policies do not hold for it.
  * Used exclusively by withRls() for workspace-scoped transactions.
  */
 export function getRlsDb(): AppDb | null {
   if (_rlsDb) return _rlsDb;
-  if (!_rlsInitFailed && initRls()) return _rlsDb;
-  // Fall back to superuser DB if no RLS role configured
-  return getDb();
+  return !_rlsInitFailed && initRls() ? _rlsDb : null;
 }
 
 /** Returns true if a DATABASE_URL is configured and the DB connection is available. */

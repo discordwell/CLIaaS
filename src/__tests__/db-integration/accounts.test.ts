@@ -1,0 +1,184 @@
+/**
+ * Accounts on an installation that serves several companies. Each of these was a
+ * way in, a way up, or a way out that did not work. Needs Postgres: DATABASE_URL.
+ */
+
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eq, inArray } from 'drizzle-orm';
+import * as schema from '@/db/schema';
+import { getDb, getPool } from '@/db';
+import { Visitor } from '@/__tests__/request-scope';
+import * as forgot from '@/app/api/auth/forgot/route';
+import * as link from '@/app/api/auth/link/route';
+import * as me from '@/app/api/auth/me/route';
+import * as password from '@/app/api/auth/me/password/route';
+import * as signin from '@/app/api/auth/signin/route';
+import * as signup from '@/app/api/auth/signup/route';
+import * as invite from '@/app/api/users/invite/route';
+import * as user from '@/app/api/users/[id]/route';
+import * as userLink from '@/app/api/users/[id]/link/route';
+import * as users from '@/app/api/users/route';
+import * as keys from '@/app/api/api-keys/route';
+import * as desk from '@/app/api/desk/route';
+
+vi.mock('next/headers', async () => (await import('@/__tests__/request-scope')).nextHeaders);
+const mails: Array<{ to: string; text?: string }> = [];
+let mail: string | null = null;
+vi.mock('@/lib/email/status', () => ({ mailStatus: () => ({ out: mail, from: 'desk@x.example' }) }));
+vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => { mails.push(m); return { success: true }; } }));
+
+(process.env.DATABASE_URL ? describe : describe.skip)('accounts', () => {
+  const db = getDb()!;
+  const at = `${crypto.randomUUID().slice(0, 8)}.example`;
+  const PASSWORD = 'lantern-oil-9';
+  const spaces: string[] = [];
+
+  /** Somebody signs up with a company of their own. */
+  async function company(name: string, email: string) {
+    const owner = new Visitor();
+    const made = await owner.call(signup.POST, { body: { name: 'Mara', email, password: PASSWORD, workspaceName: name } });
+    if (made.status === 200) spaces.push(made.json.workspaceId);
+    return { owner, ...made };
+  }
+  async function member(owner: Visitor, role: string, email: string) {
+    const invited = await owner.call(invite.POST, { body: { name: role, email, role } });
+    const who = new Visitor();
+    await who.call(link.POST, { body: { link: invited.json.link, password: PASSWORD, name: role } });
+    return { who, id: (invited.json.user as { id: string }).id, status: invited.status, error: invited.json.error };
+  }
+  const enter = (email: string, word = PASSWORD) => { const who = new Visitor(); return who.call(signin.POST, { body: { email, password: word } }).then((r) => ({ who, ...r })); };
+  const seen = async (who: Visitor) => (await who.call(me.GET, { method: 'GET' })).json.user as { role: string; workspaceId: string } | null;
+
+  let a: Visitor;
+  let b: Visitor;
+  beforeAll(async () => {
+    a = (await company('Tidewater Lamps', `Mara@a.${at}`)).owner;
+    b = (await company('Birch & Bolt', `owner@b.${at}`)).owner;
+  });
+  afterAll(async () => {
+    for (const t of [schema.apiKeys, schema.aiAgentConfigs, schema.users]) await db.delete(t).where(inArray(t.workspaceId, spaces));
+    const tenants = (await db.select({ id: schema.workspaces.tenantId }).from(schema.workspaces).where(inArray(schema.workspaces.id, spaces))).map((w) => w.id);
+    await db.delete(schema.workspaces).where(inArray(schema.workspaces.id, spaces));
+    await db.delete(schema.tenants).where(inArray(schema.tenants.id, tenants));
+    await getPool()?.end();
+  });
+
+  it('are found however the address is written: phones write the first letter large', async () => {
+    for (const email of [`mara@a.${at}`, `MARA@A.${at.toUpperCase()}`, ` Mara@a.${at} `]) expect((await enter(email)).status).toBe(200);
+    expect((await company('Second', `MARA@a.${at}`)).status).toBe(409);
+    await member(a, 'agent', `Kim@a.${at}`);
+    expect((await member(a, 'agent', `kim@A.${at}`).catch(() => ({ status: 409 }))).status).toBe(409);
+  });
+
+  it('keep two companies of the same name apart', async () => {
+    const [one, two] = [await company('Harbour Bikes', `x@c.${at}`), await company('Harbour Bikes', `y@d.${at}`)];
+    const rows = await db.select({ name: schema.workspaces.name, slug: schema.workspaces.slug }).from(schema.workspaces).where(inArray(schema.workspaces.id, [one.json.workspaceId, two.json.workspaceId]));
+    expect(rows.map((r) => r.name)).toEqual(['Harbour Bikes', 'Harbour Bikes']);
+    expect(new Set(rows.map((r) => r.slug)).size).toBe(2);
+  });
+
+  // PATCH wrote its whole body into the row. With it an admin of B moved a teammate, whose password they knew, into A.
+  it('cannot be moved to another company or given a password by an admin\'s request', async () => {
+    const mole = await member(b, 'agent', `mole@b.${at}`);
+    const [{ workspaceId: home }] = await db.select({ workspaceId: schema.users.workspaceId }).from(schema.users).where(eq(schema.users.id, mole.id));
+    const done = await b.call(user.PATCH, { method: 'PATCH', params: { id: mole.id }, body: { role: 'admin', workspaceId: spaces[0], tenantId: spaces[0], passwordHash: 'x', email: `new@a.${at}`, sessionVersion: 7 } });
+    expect(done.status).toBe(200);
+    const [row] = await db.select().from(schema.users).where(eq(schema.users.id, mole.id));
+    expect(row).toMatchObject({ workspaceId: home, email: `mole@b.${at}`, role: 'admin', sessionVersion: 1 });
+    expect(row.passwordHash).not.toBe('x');
+  });
+
+  it('belong to one company: the admin of another sees and changes none', async () => {
+    const kim = await member(a, 'agent', `ours@a.${at}`);
+    expect((await b.call(user.PATCH, { method: 'PATCH', params: { id: kim.id }, body: { role: 'viewer' } })).status).toBe(404);
+    expect((await b.call(user.DELETE, { method: 'DELETE', params: { id: kim.id } })).status).toBe(404);
+    expect((await b.call(userLink.POST, { params: { id: kim.id } })).status).toBe(404);
+    expect((await b.call(users.GET, { method: 'GET' })).text).not.toContain(`@a.${at}`);
+  });
+
+  it('lose a right at once, also in a session from before', async () => {
+    const { who, id } = await member(a, 'admin', `admin@a.${at}`);
+    expect((await who.call(keys.POST, { body: { name: 'One' } })).status).toBe(201);
+    await a.call(user.PATCH, { method: 'PATCH', params: { id }, body: { role: 'agent' } });
+    expect((await who.call(keys.POST, { body: { name: 'Two' } })).status).toBe(403);
+    await a.call(user.PATCH, { method: 'PATCH', params: { id }, body: { role: 'viewer' } });
+    expect((await seen(who))?.role).toBe('viewer');
+    await a.call(user.DELETE, { method: 'DELETE', params: { id } });
+    expect(await seen(who)).toBeNull();
+    expect((await who.call(desk.GET, { method: 'GET' })).status).toBe(401);
+    expect((await enter(`admin@a.${at}`)).status).toBe(403);
+    await a.call(user.PATCH, { method: 'PATCH', params: { id }, body: { status: 'active' } });
+    expect((await enter(`admin@a.${at}`)).status).toBe(200);
+  });
+
+  it('end every other session when the password changes', async () => {
+    const { who: desktop } = await member(a, 'agent', `two@a.${at}`);
+    const phone = (await enter(`two@a.${at}`)).who;
+    expect((await desktop.call(password.POST, { body: { currentPassword: PASSWORD, newPassword: 'another-one-1' } })).status).toBe(200);
+    expect(await seen(phone)).toBeNull();
+    expect(await seen(desktop)).not.toBeNull();
+    expect((await enter(`two@a.${at}`)).status).toBe(401);
+  });
+
+  it('open by a link once, and only the newest link', async () => {
+    const { who, id } = await member(a, 'agent', `lost@a.${at}`);
+    const first = (await a.call(userLink.POST, { params: { id } })).json.link;
+    const second = (await a.call(userLink.POST, { params: { id } })).json.link;
+    const use = (l: string) => new Visitor().call(link.POST, { body: { link: l, password: 'found-again-2' } });
+    expect((await use(first)).status).toBe(410);
+    expect((await use(second)).status).toBe(200);
+    expect((await use(second)).status).toBe(410);
+    expect(await seen(who)).toBeNull();
+    expect((await enter(`lost@a.${at}`, 'found-again-2')).status).toBe(200);
+    const late = (await a.call(userLink.POST, { params: { id } })).json.link;
+    await db.update(schema.users).set({ linkUntil: new Date(Date.now() - 1000) }).where(eq(schema.users.id, id));
+    expect((await use(late)).status).toBe(410);
+  });
+
+  it('of the owner are out of an admin\'s reach', async () => {
+    const { who: admin } = await member(a, 'admin', `second@a.${at}`);
+    const [owner] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, `mara@a.${at}`));
+    expect((await admin.call(userLink.POST, { params: { id: owner.id } })).status).toBe(403);
+    expect((await admin.call(user.PATCH, { method: 'PATCH', params: { id: owner.id }, body: { status: 'disabled' } })).status).toBe(400);
+    expect((await admin.call(user.DELETE, { method: 'DELETE', params: { id: owner.id } })).status).toBe(400);
+    expect((await admin.call(invite.POST, { body: { name: 'x', email: `boss@a.${at}`, role: 'owner' } })).status).toBe(400);
+  });
+
+  it('tell nobody their hashes', async () => {
+    const { text } = await a.call(users.GET, { method: 'GET' });
+    expect(text).toContain(`mara@a.${at}`);
+    expect(text).not.toMatch(/hash|linkUntil|sessionVersion/i);
+  });
+
+  it('of one address in two companies are told apart by the password', async () => {
+    const email = `both@e.${at}`;
+    await company('Both', email);
+    const invited = await b.call(invite.POST, { body: { name: 'Both', email, role: 'agent' } });
+    await new Visitor().call(link.POST, { body: { link: invited.json.link, password: 'the-other-desk', name: 'Both' } });
+    const [home, work] = [await enter(email), await enter(email, 'the-other-desk')];
+    expect((await seen(home.who))?.role).toBe('owner');
+    expect((await seen(work.who))?.role).toBe('agent');
+  });
+
+  it('give a key that makes no keys, and nobody more rights than an agent has', async () => {
+    const made = await a.call(keys.POST, { body: { name: 'Claude Code', scopes: ['*'] } });
+    const program = new Visitor({}, { authorization: `Bearer ${made.json.rawKey}` });
+    expect((await program.call(desk.GET, { method: 'GET' })).status).toBe(200);
+    for (const [route, call] of [
+      [keys.POST, { body: { name: 'Another' } }], [keys.GET, { method: 'GET' }], [users.GET, { method: 'GET' }], [invite.POST, { body: { name: 'x', email: `x@a.${at}` } }],
+    ] as const) expect((await program.call(route, call)).status).toBe(403);
+  });
+
+  it('with a forgotten password get a mail that leads to the address the admins use, whatever the request claims', async () => {
+    const ask = (email: string) => new Visitor().call(forgot.POST, { body: { email }, headers: { host: 'evil.example', 'x-forwarded-host': 'evil.example' } });
+    expect((await ask(`mara@a.${at}`)).status).toBe(503);
+    mail = 'SMTP';
+    const [known, unknown] = [await ask(`MARA@a.${at}`), await ask(`nobody@a.${at}`)];
+    expect([known.status, known.text]).toEqual([unknown.status, unknown.text]);
+    await vi.waitFor(() => expect(mails).toHaveLength(1));
+    mail = null;
+    expect(mails[0].to).toBe(`mara@a.${at}`);
+    expect(mails[0].text).toContain('http://desk.local/sign-in/new?link=');
+    expect(mails[0].text).not.toContain('evil');
+  });
+});

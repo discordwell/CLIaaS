@@ -10,7 +10,7 @@ import { requirePerm } from '@/lib/rbac';
 import { collectVolumeSnapshot } from '@/lib/wfm/volume-collector';
 
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const workspaceId = auth.user.workspaceId ?? 'default';

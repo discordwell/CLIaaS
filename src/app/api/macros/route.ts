@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { getMacros, createMacro, type MacroAction } from '@/lib/canned/macro-store';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     // Try DB first
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
 
       const [row] = await db.insert(schema.nativeMacros).values({

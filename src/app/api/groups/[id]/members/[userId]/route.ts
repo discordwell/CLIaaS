@@ -3,7 +3,7 @@ import { removeGroupMember } from '@/lib/routing/store';
 import { requirePerm } from '@/lib/rbac';
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string; userId: string }> }) {
-  const auth = await requirePerm(request, 'admin:users', 'admin');
+  const auth = await requirePerm(request, 'admin:users');
   if ('error' in auth) return auth.error;
 
   const { id, userId } = await params;

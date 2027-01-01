@@ -51,7 +51,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const authResult = await requirePerm(request, 'tickets:view');
+  const authResult = await requirePerm(request, 'tickets:update_status');
   if ('error' in authResult) return authResult.error;
 
   const { id } = await params;
@@ -120,7 +120,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const authResult = await requirePerm(request, 'tickets:view');
+  const authResult = await requirePerm(request, 'tickets:update_status');
   if ('error' in authResult) return authResult.error;
 
   const { id } = await params;

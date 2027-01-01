@@ -1,104 +1,57 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { encodeBitfield } from '../bitfield';
-import { requirePermission, requireAnyPermission } from '../check';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthUser, Role } from '@/lib/api-auth';
+import { TEST_USER, buildAuthHeaders } from '@/__tests__/helpers';
+import { requirePerm, requirePerson } from '../check';
+import type { PermissionKey } from '../constants';
 
-// Helper to create a mock request with headers
-function mockRequest(headers: Record<string, string> = {}): Request {
-  const h = new Headers();
-  // Default: authenticated user
-  h.set('x-user-id', 'user-1');
-  h.set('x-workspace-id', 'ws-1');
-  h.set('x-user-role', 'agent');
-  h.set('x-user-email', 'test@example.com');
-  for (const [k, v] of Object.entries(headers)) {
-    h.set(k, v);
+const asks = (role: Role) => new Request('http://desk.local/api/x', { headers: buildAuthHeaders({ role }) });
+
+let ofKey: Partial<AuthUser> = {};
+vi.mock('@/lib/api-keys', () => ({ validateApiKey: async () => ({ ...TEST_USER, role: 'agent', authType: 'api-key', ...ofKey }) }));
+const withKey = (scopes: string[]) => { ofKey = { scopes }; return new Request('http://desk.local/api/x', { headers: { authorization: 'Bearer cliaas_x' } }); };
+
+const answers = async (request: Request, permission: PermissionKey, options?: { singleTickets?: boolean }) => {
+  const auth = await requirePerm(request, permission, options);
+  return 'error' in auth ? auth.error.status : 200;
+};
+
+describe('who may do what', () => {
+  beforeEach(() => vi.stubEnv('DATABASE_URL', 'postgres://nobody@localhost/none'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  // The table in words: reading needs a viewer, answering an agent, what holds for the whole desk an admin, the bill the owner.
+  const TABLE: Array<[PermissionKey, Partial<Record<Role, number>>]> = [
+    ['tickets:view', { viewer: 200, light_agent: 200, agent: 200, admin: 200, owner: 200 }],
+    ['customers:view', { viewer: 200 }], ['analytics:view', { viewer: 200 }], ['automation:view', { viewer: 200 }], ['kb:view', { viewer: 200 }],
+    ['tickets:reply_internal', { viewer: 403, light_agent: 200, agent: 200 }],
+    ['tickets:reply_public', { viewer: 403, light_agent: 403, agent: 200, admin: 200 }],
+    ['tickets:create', { viewer: 403, agent: 200 }], ['tickets:update_status', { viewer: 403, agent: 200 }], ['kb:edit', { viewer: 403, agent: 200 }], ['customers:edit', { viewer: 403, agent: 200 }],
+    ['automation:edit', { viewer: 403, agent: 403, admin: 200 }], ['admin:settings', { viewer: 403, agent: 403, admin: 200, owner: 200 }],
+    ['admin:users', { agent: 403, admin: 200 }], ['admin:api_keys', { agent: 403, admin: 200 }], ['channels:edit', { agent: 403, admin: 200 }], ['analytics:export', { agent: 403, admin: 200 }],
+    ['admin:billing', { admin: 403, owner: 200 }],
+  ];
+  for (const [permission, roles] of TABLE) {
+    it(permission, async () => {
+      for (const [role, expected] of Object.entries(roles)) expect([role, await answers(asks(role as Role), permission)]).toEqual([role, expected]);
+    });
   }
-  return new Request('http://localhost/api/test', { headers: h });
-}
 
-describe('requirePermission', () => {
-  const origRbac = process.env.RBAC_ENABLED;
-  const origDb = process.env.DATABASE_URL;
-
-  beforeEach(() => {
-    // Ensure demo mode for getAuthUser
-    delete process.env.DATABASE_URL;
+  it('lets a collaborator in only where a route looks at single tickets', async () => {
+    expect(await answers(asks('collaborator'), 'tickets:view')).toBe(403);
+    expect(await answers(asks('collaborator'), 'tickets:view', { singleTickets: true })).toBe(200);
+    expect(await answers(asks('collaborator'), 'customers:view', { singleTickets: true })).toBe(403);
   });
 
-  afterEach(() => {
-    if (origRbac === undefined) delete process.env.RBAC_ENABLED;
-    else process.env.RBAC_ENABLED = origRbac;
-    if (origDb === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = origDb;
-  });
-
-  it('passes when RBAC is disabled (legacy behaviour)', async () => {
-    delete process.env.RBAC_ENABLED;
-    const result = await requirePermission(mockRequest(), 'admin:billing');
-    expect('user' in result).toBe(true);
-  });
-
-  it('denies when RBAC enabled, no bitfield, and role lacks permission (default-deny)', async () => {
-    process.env.RBAC_ENABLED = '1';
-    process.env.DATABASE_URL = 'postgres://localhost/test';
-    // agent role does not have admin:billing → should deny
-    const result = await requirePermission(mockRequest(), 'admin:billing');
-    expect('error' in result).toBe(true);
-  });
-
-  it('passes when RBAC enabled, no bitfield, but role has the permission', async () => {
-    process.env.RBAC_ENABLED = '1';
-    process.env.DATABASE_URL = 'postgres://localhost/test';
-    // agent role has tickets:view → should pass via role-based fallback
-    const result = await requirePermission(mockRequest(), 'tickets:view');
-    expect('user' in result).toBe(true);
-  });
-
-  it('passes when RBAC enabled and user has the permission', async () => {
-    process.env.RBAC_ENABLED = '1';
-    const bf = encodeBitfield(['tickets:view', 'admin:billing']);
-    const req = mockRequest({ 'x-user-permissions': bf.toString() });
-    const result = await requirePermission(req, 'admin:billing');
-    expect('user' in result).toBe(true);
-  });
-
-  it('denies when RBAC enabled and user lacks the permission', async () => {
-    process.env.RBAC_ENABLED = '1';
-    const bf = encodeBitfield(['tickets:view']);
-    const req = mockRequest({ 'x-user-permissions': bf.toString() });
-    const result = await requirePermission(req, 'admin:billing');
-    expect('error' in result).toBe(true);
-  });
-});
-
-describe('requireAnyPermission', () => {
-  const origRbac = process.env.RBAC_ENABLED;
-  const origDb = process.env.DATABASE_URL;
-
-  beforeEach(() => {
-    delete process.env.DATABASE_URL;
-  });
-
-  afterEach(() => {
-    if (origRbac === undefined) delete process.env.RBAC_ENABLED;
-    else process.env.RBAC_ENABLED = origRbac;
-    if (origDb === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = origDb;
-  });
-
-  it('passes when user has any one of the required permissions', async () => {
-    process.env.RBAC_ENABLED = '1';
-    const bf = encodeBitfield(['tickets:view']);
-    const req = mockRequest({ 'x-user-permissions': bf.toString() });
-    const result = await requireAnyPermission(req, ['tickets:view', 'admin:billing']);
-    expect('user' in result).toBe(true);
-  });
-
-  it('denies when user has none of the required permissions', async () => {
-    process.env.RBAC_ENABLED = '1';
-    const bf = encodeBitfield(['kb:view']);
-    const req = mockRequest({ 'x-user-permissions': bf.toString() });
-    const result = await requireAnyPermission(req, ['tickets:view', 'admin:billing']);
-    expect('error' in result).toBe(true);
+  it('holds a key to what it was made for; a key without limits is an agent', async () => {
+    expect(await answers(withKey(['tickets:read']), 'tickets:view')).toBe(200);
+    expect(await answers(withKey(['tickets:read']), 'tickets:reply_public')).toBe(403);
+    expect(await answers(withKey(['tickets:write']), 'tickets:view')).toBe(200);
+    expect(await answers(withKey(['tickets:write']), 'kb:edit')).toBe(403);
+    for (const all of [['*'], []]) {
+      expect(await answers(withKey(all), 'tickets:reply_public')).toBe(200);
+      for (const closed of ['admin:api_keys', 'admin:users', 'admin:settings', 'automation:edit'] as const) expect(await answers(withKey(all), closed)).toBe(403);
+    }
+    expect('error' in (await requirePerson(withKey(['*'])))).toBe(true);
+    expect('user' in (await requirePerson(asks('viewer')))).toBe(true);
   });
 });

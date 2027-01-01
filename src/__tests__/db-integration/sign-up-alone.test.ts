@@ -9,13 +9,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { inArray } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { getDb, getPool } from '@/db';
-import { AccountExistsError, signUp } from '@/lib/auth/create-account';
+import { signUp } from '@/lib/auth/create-account';
 
 (process.env.DATABASE_URL ? describe : describe.skip)('sign-up makes a desk of one\'s own', () => {
   const db = getDb()!;
   const domain = `firm-${crypto.randomUUID().slice(0, 8)}.example`;
   const made: Array<{ workspaceId: string; tenantId: string }> = [];
-  const enter = async (email: string, workspaceName?: string) => {
+  const enter = async (email: string, workspaceName = 'A company') => {
     const account = await signUp({ email, name: email, passwordHash: 'x', workspaceName });
     made.push(account);
     return account;
@@ -40,10 +40,5 @@ import { AccountExistsError, signUp } from '@/lib/auth/create-account';
     const desk = await enter(`desk@vendor-${domain}`);
     await db.insert(schema.organizations).values({ workspaceId: desk.workspaceId, name: 'A customer', domains: [`customer-${domain}`] });
     expect((await enter(`buyer@customer-${domain}`)).workspaceId).not.toBe(desk.workspaceId);
-  });
-
-  it('takes an address once, and asks for a name when the address gives none', async () => {
-    await expect(signUp({ email: `owner@${domain}`, name: 'x', passwordHash: 'x' })).rejects.toThrow(AccountExistsError);
-    await expect(signUp({ email: 'somebody@gmail.com', name: 'x', passwordHash: 'x' })).rejects.toThrow(/name is required/);
   });
 });

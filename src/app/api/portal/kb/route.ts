@@ -1,81 +1,27 @@
-import { safeErrorMessage } from '@/lib/parse-json-body';
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
-import { loadKBArticles } from '@/lib/data';
+import { NextResponse, type NextRequest } from 'next/server';
+import { publicArticles } from '@/lib/portal/articles';
+import { withPortal } from '@/lib/portal/desk';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = request.nextUrl;
-    const query = searchParams.get('q')?.toLowerCase();
-    const category = searchParams.get('category');
-    const locale = searchParams.get('locale');
-    const brandId = searchParams.get('brandId');
+const AT_MOST = 200;
 
-    let articles = await loadKBArticles();
+/** The articles a customer may read: `q` searches, `category`, `locale` and `brandId` narrow. */
+export const GET = (request: NextRequest): Promise<Response> => withPortal(request, async (desk) => {
+  const query = request.nextUrl.searchParams;
+  const words = (query.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+  const [category, locale, brandId] = [query.get('category')?.toLowerCase(), query.get('locale'), query.get('brandId')];
 
-    // Portal only shows public articles
-    articles = articles.filter((a) => !a.visibility || a.visibility === 'public');
-
-    // Filter by locale
-    if (locale) {
-      articles = articles.filter((a) => !a.locale || a.locale === locale);
-    }
-
-    // Filter by brand
-    if (brandId) {
-      articles = articles.filter((a) => a.brandId === brandId);
-    }
-
-    // Filter by category
-    if (category) {
-      articles = articles.filter((a) =>
-        a.categoryPath.some(
-          (c) => c.toLowerCase() === category.toLowerCase()
-        )
-      );
-    }
-
-    // Search filter
-    if (query) {
-      articles = articles.filter(
-        (a) =>
-          a.title.toLowerCase().includes(query) ||
-          a.body.toLowerCase().includes(query) ||
-          a.categoryPath.some((c) => c.toLowerCase().includes(query))
-      );
-    }
-
-    // Build category list from all visible articles
-    const categorySet = new Set<string>();
-    const allArticles = await loadKBArticles();
-    for (const a of allArticles) {
-      if (a.visibility && a.visibility !== 'public') continue;
-      if (locale && a.locale && a.locale !== locale) continue;
-      if (brandId && a.brandId !== brandId) continue;
-      if (a.categoryPath[0]) {
-        categorySet.add(a.categoryPath[0]);
-      }
-    }
-
-    return NextResponse.json({
-      articles: articles.map((a) => ({
-        id: a.id,
-        title: a.title,
-        body: a.body,
-        categoryPath: a.categoryPath,
-        snippet: a.body.slice(0, 200) + (a.body.length > 200 ? '...' : ''),
-        locale: a.locale ?? 'en',
-        slug: a.slug,
-      })),
-      categories: Array.from(categorySet).sort(),
-      total: articles.length,
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { error: safeErrorMessage(err, 'Failed to load articles') },
-      { status: 500 }
-    );
-  }
-}
+  const all = (await publicArticles(desk.workspaceId)).filter((a) => (!locale || !a.locale || a.locale === locale) && (!brandId || a.brandId === brandId));
+  const found = all
+    .filter((a) => !category || a.categoryPath.some((c) => c.toLowerCase() === category))
+    .filter((a) => { const text = [a.title, a.body, ...a.categoryPath].join('\n').toLowerCase(); return words.every((word) => text.includes(word)); });
+  return NextResponse.json({
+    articles: found.slice(0, AT_MOST).map((a) => ({
+      id: a.id, title: a.title, body: a.body, categoryPath: a.categoryPath, locale: a.locale ?? 'en', slug: a.slug,
+      snippet: a.body.slice(0, 200) + (a.body.length > 200 ? '...' : ''),
+    })),
+    categories: [...new Set(all.map((a) => a.categoryPath[0]).filter(Boolean))].sort(),
+    total: found.length,
+  });
+});

@@ -1,112 +1,47 @@
 /**
- * Route-level RBAC permission guards.
- *
- * When RBAC_ENABLED=false, these fall through to the legacy
- * requireRole/requireScope behaviour.
- *
- * When RBAC_ENABLED=true, they check the x-user-permissions
- * bitfield header set by middleware.
+ * The one guard of the routes: may whoever asks do this? The answer is in
+ * BUILTIN_ROLE_MATRIX (constants.ts). With RBAC_ENABLED a workspace may have
+ * changed the table for itself (role_permissions).
  */
 
 import { NextResponse } from 'next/server';
+import { requireAuth, type AuthError, type AuthSuccess, type AuthUser } from '@/lib/api-auth';
+import { closedHere } from '@/lib/features/kept-together';
+import { BUILTIN_ROLE_MATRIX, type PermissionKey } from './constants';
 import { isRbacEnabled } from './feature-flag';
-import { parseBitfield, hasPermission, hasAnyPermission as _hasAny } from './bitfield';
-import { requireAuth, requireRole, type AuthSuccess, type AuthError, type Role } from '@/lib/api-auth';
+import { resolveUserPermissions } from './permissions';
 
-/**
- * Convenience wrapper: when RBAC is enabled, check the permission;
- * when RBAC is disabled, fall back to requireRole with the given minimum role.
- */
+const no = (error: string): AuthError => ({ error: NextResponse.json({ error }, { status: 403 }) });
+
+/** A key made for a part of the desk does that part. One without any limit does what an agent may. */
+function keyCovers(scopes: string[], permission: PermissionKey): boolean {
+  const [area, what] = permission.split(':');
+  return !scopes.length || scopes.includes('*') || scopes.includes(`${area}:write`) || (what === 'view' && scopes.includes(`${area}:read`));
+}
+
+export async function may(user: AuthUser, permission: PermissionKey): Promise<boolean> {
+  const rights: readonly string[] = isRbacEnabled() ? await resolveUserPermissions(user.role, user.workspaceId) : BUILTIN_ROLE_MATRIX[user.role] ?? [];
+  return rights.includes(permission);
+}
+
 export async function requirePerm(
   request: Request,
-  permission: string,
-  fallbackMinRole: Role = 'agent',
-): Promise<AuthSuccess | AuthError> {
-  if (isRbacEnabled()) {
-    return requirePermission(request, permission);
-  }
-  return requireRole(request, fallbackMinRole);
-}
-
-/**
- * Require a specific permission.
- * Falls through to requireAuth when RBAC is disabled.
- */
-export async function requirePermission(
-  request: Request,
-  permission: string,
+  permission: PermissionKey,
+  /** `singleTickets`: the route shows a collaborator only the tickets they were added to. Others do not let them in. */
+  options: { singleTickets?: boolean } = {},
 ): Promise<AuthSuccess | AuthError> {
   const auth = await requireAuth(request);
   if ('error' in auth) return auth;
-
-  if (!isRbacEnabled()) return auth;
-
-  const bitfield = parseBitfield(request.headers.get('x-user-permissions'));
-  if (bitfield === BigInt(0)) {
-    // No bitfield in headers — old JWT without permissions claim.
-    // Default-deny: recompute from the user's role on the fly.
-    const { resolveAndCheck } = await import('./permissions');
-    const role = (auth as AuthSuccess).user?.role ?? 'viewer';
-    const resolved = await resolveAndCheck(role, permission);
-    if (!resolved) {
-      return {
-        error: NextResponse.json(
-          { error: 'Insufficient permissions' },
-          { status: 403 },
-        ),
-      };
-    }
-    return auth;
-  }
-
-  if (!hasPermission(bitfield, permission)) {
-    return {
-      error: NextResponse.json(
-        { error: 'Insufficient permissions' },
-        { status: 403 },
-      ),
-    };
-  }
-
+  const { user } = auth;
+  if (user.role === 'collaborator' && !options.singleTickets) return no('You may only see the tickets you were added to.');
+  if (!(await may(user, permission))) return no('Insufficient permissions');
+  if (await closedHere(request)) return no('This part cannot keep several companies apart yet, so it is closed on this installation.');
+  if (user.authType === 'api-key' && !keyCovers(user.scopes ?? [], permission)) return no(`This API key was not made for that (${permission}).`);
   return auth;
 }
 
-/**
- * Require ANY of the given permissions (OR logic).
- */
-export async function requireAnyPermission(
-  request: Request,
-  permissions: string[],
-): Promise<AuthSuccess | AuthError> {
+/** For what belongs to one person alone, like their second factor: whoever is signed in, and no program with a key. */
+export async function requirePerson(request: Request): Promise<AuthSuccess | AuthError> {
   const auth = await requireAuth(request);
-  if ('error' in auth) return auth;
-
-  if (!isRbacEnabled()) return auth;
-
-  const bitfield = parseBitfield(request.headers.get('x-user-permissions'));
-  if (bitfield === BigInt(0)) {
-    const { resolveAndCheckAny } = await import('./permissions');
-    const role = (auth as AuthSuccess).user?.role ?? 'viewer';
-    const resolved = await resolveAndCheckAny(role, permissions);
-    if (!resolved) {
-      return {
-        error: NextResponse.json(
-          { error: 'Insufficient permissions' },
-          { status: 403 },
-        ),
-      };
-    }
-    return auth;
-  }
-
-  if (!_hasAny(bitfield, permissions)) {
-    return {
-      error: NextResponse.json(
-        { error: 'Insufficient permissions' },
-        { status: 403 },
-      ),
-    };
-  }
-
-  return auth;
+  return 'user' in auth && auth.user.authType === 'api-key' ? no('An API key cannot do that. Sign in.') : auth;
 }

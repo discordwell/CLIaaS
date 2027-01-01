@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { loadKBArticles } from '@/lib/data';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { requirePerm } from '@/lib/rbac';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET(
     // Try DB
     if (process.env.DATABASE_URL) {
       try {
-        const { db } = await import('@/db');
+        const { db } = (await tryDb())!;
         const schema = await import('@/db/schema');
         const { eq, and } = await import('drizzle-orm');
 
@@ -156,7 +157,7 @@ export async function PATCH(
       );
     }
 
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 
@@ -215,7 +216,7 @@ export async function DELETE(
       );
     }
 
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 

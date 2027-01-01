@@ -3,10 +3,11 @@ import type { NextRequest } from 'next/server';
 import { parseJsonBody } from '@/lib/parse-json-body';
 import { upsertTourProgress, getTourProgress, getTourSteps } from '@/lib/tours/tour-store';
 import { dispatch } from '@/lib/events/dispatcher';
+import { withPortal } from '@/lib/portal/desk';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(
+async function post(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -65,3 +66,5 @@ export async function POST(
   const progress = upsertTourProgress(id, customerId, { currentStep: nextStep });
   return NextResponse.json({ progress });
 }
+
+export const POST = (request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> => withPortal(request, () => post(request, context));

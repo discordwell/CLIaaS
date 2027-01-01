@@ -7,7 +7,7 @@ import { requirePerm } from '@/lib/rbac';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<{ title?: string; body?: string; url?: string; tag?: string }>(request);

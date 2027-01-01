@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
  * POST /api/forums/threads — create a thread
  */
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'forums:view');
+  const auth = await requirePerm(request, 'tickets:reply_public');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<{

@@ -5,7 +5,7 @@ import { createPortalSession } from '@/lib/billing/checkout';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  const auth = await requirePerm(request, 'admin:billing', 'owner');
+  const auth = await requirePerm(request, 'admin:billing');
   if ('error' in auth) return auth.error;
 
   if (!process.env.STRIPE_SECRET_KEY) {

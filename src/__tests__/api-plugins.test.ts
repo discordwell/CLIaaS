@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock auth to always pass
-vi.mock('@/lib/api-auth', () => ({
-  requireRole: () => ({ user: { id: 'user-1', role: 'admin' } }),
+vi.mock('@/lib/rbac', () => ({
+  requirePerm: () => ({ user: { id: 'user-1', role: 'admin' } }),
 }));
 
 vi.mock('@/lib/parse-json-body', () => ({

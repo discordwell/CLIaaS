@@ -8,6 +8,7 @@ import { executePluginHook } from '../plugins';
 import { eventBus, type EventType as SSEEventType } from '../realtime/events';
 import { enqueueAIResolution, enqueuePiiScan, enqueueAutoQA } from '../queue/dispatch';
 import { createLogger } from '../logger';
+import { actingFor } from '../workspace-in-hand';
 
 const logger = createLogger('events:dispatcher');
 
@@ -129,6 +130,11 @@ export function dispatch(
   event: CanonicalEvent,
   data: Record<string, unknown>,
 ): void {
+  // What follows from it happens at the desk where it happened, also when a customer set it off and nobody is signed in.
+  actingFor(data.workspaceId as string | undefined, () => fanOut(event, data));
+}
+
+function fanOut(event: CanonicalEvent, data: Record<string, unknown>): void {
   const timestamp = new Date().toISOString();
 
   // Fan-out to all 5 channels in parallel, fire-and-forget
@@ -195,6 +201,7 @@ export function dispatch(
                 agentId: result.suggestedAgentId,
                 agentName: result.suggestedAgentName,
                 strategy: result.strategy,
+                workspaceId: data.workspaceId,
               },
               timestamp: Date.now(),
             });

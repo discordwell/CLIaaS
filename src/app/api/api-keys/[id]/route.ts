@@ -13,7 +13,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requirePerm(request, 'admin:api_keys', 'admin');
+  const auth = await requirePerm(request, 'admin:api_keys');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;

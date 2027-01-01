@@ -41,6 +41,7 @@ describe('Auth Profile API routes', () => {
 
     it('returns 400 when name is empty', async () => {
       const token = await createTestToken(TEST_USER);
+      process.env.DATABASE_URL = 'postgresql://nobody@localhost/none';
       vi.doMock('next/headers', () => ({
         cookies: vi.fn().mockResolvedValue({
           get: vi.fn().mockImplementation((name: string) => {
@@ -88,6 +89,7 @@ describe('Auth Profile API routes', () => {
 
     it('returns 400 when passwords are missing', async () => {
       const token = await createTestToken(TEST_USER);
+      process.env.DATABASE_URL = 'postgresql://nobody@localhost/none';
       vi.doMock('next/headers', () => ({
         cookies: vi.fn().mockResolvedValue({
           get: vi.fn().mockImplementation((name: string) => {

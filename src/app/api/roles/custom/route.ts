@@ -3,6 +3,7 @@ import { requirePerm } from '@/lib/rbac';
 import { BUILTIN_ROLE_MATRIX } from '@/lib/rbac/constants';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import type { BuiltinRole } from '@/lib/rbac/types';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * GET /api/roles/custom — List custom roles in the workspace.
  */
 export async function GET(request: Request) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   if (!process.env.DATABASE_URL) {
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { customRoles } = await import('@/db/schema');
     const { eq } = await import('drizzle-orm');
 
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
  * POST /api/roles/custom — Create a custom role.
  */
 export async function POST(request: Request) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody(request);
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { customRoles } = await import('@/db/schema');
 
     const [created] = await db

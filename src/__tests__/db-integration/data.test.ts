@@ -4,7 +4,7 @@
  * Run: pnpm test:db
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@/db/schema';
@@ -75,6 +75,10 @@ describeDb('data.ts DB loaders', () => {
       domains: ['example.com'],
     });
   });
+
+  // The loaders work on the desk in hand; at the command line that is the one named here.
+  beforeEach(() => vi.stubEnv('CLIAAS_WORKSPACE', 'test-data-ws'));
+  afterEach(() => vi.unstubAllEnvs());
 
   afterAll(async () => {
     await pool.end();

@@ -55,29 +55,8 @@ async function requireDbContext(): Promise<DbContext> {
     import('@/db/schema'),
   ]);
 
-  const workspaceName = process.env.CLIAAS_WORKSPACE;
-  let workspaceId: string | null = null;
-
-  if (workspaceName) {
-    const byName = await db
-      .select({ id: schema.workspaces.id })
-      .from(schema.workspaces)
-      .where(eq(schema.workspaces.name, workspaceName))
-      .limit(1);
-    if (byName[0]) workspaceId = byName[0].id;
-  }
-
-  if (!workspaceId) {
-    const rows = await db
-      .select({ id: schema.workspaces.id })
-      .from(schema.workspaces)
-      .orderBy(schema.workspaces.createdAt)
-      .limit(1);
-    workspaceId = rows[0]?.id ?? null;
-  }
-
-  if (!workspaceId) throw new Error('No workspace found. Run setup first.');
-  return { db, schema, workspaceId };
+  const { workspaceInHand } = await import('@/lib/workspace-in-hand');
+  return { db, schema, workspaceId: await workspaceInHand() };
 }
 
 // ---- Remote provider helper ----

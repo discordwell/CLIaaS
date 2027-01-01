@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { getMacro, updateMacro, deleteMacro, type MacroAction } from '@/lib/canned/macro-store';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export async function GET(
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 
@@ -50,7 +51,7 @@ export async function PATCH(
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 
@@ -90,7 +91,7 @@ export async function DELETE(
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 

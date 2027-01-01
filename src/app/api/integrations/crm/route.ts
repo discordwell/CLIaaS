@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 // GET: Show CRM configuration status
 export async function GET(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const workspaceId = auth.user.workspaceId ?? 'default';
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
 // POST: Save CRM credentials + verify connection
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody(request);

@@ -49,10 +49,8 @@ function filesIn(path: string): string[] {
 
 async function open(dir?: string): Promise<{ importer: Importer; close: () => Promise<void> }> {
   if (dir || !process.env.DATABASE_URL) return { importer: await importerFor(undefined, dir), close: async () => {} };
-  const [{ getDb, getPool }, schema, { getWorkspaceId }] = await Promise.all([import('@/db'), import('@/db/schema'), import('@/lib/data-provider/db-provider')]);
-  const workspaceId = await getWorkspaceId(getDb(), schema);
-  if (!workspaceId) throw new Error('The database has no workspace yet. Sign up in the web app first.');
-  return { importer: await importerFor(workspaceId), close: async () => { await getPool()?.end(); } };
+  const [{ getPool }, { workspaceInHand }] = await Promise.all([import('@/db'), import('@/lib/workspace-in-hand')]);
+  return { importer: await importerFor(await workspaceInHand()), close: async () => { await getPool()?.end(); } };
 }
 
 function sinceDate(text?: string): string | undefined {

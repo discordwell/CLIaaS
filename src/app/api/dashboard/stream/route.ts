@@ -59,7 +59,7 @@ async function computeDashboardMetrics(): Promise<DashboardMetrics> {
  */
 export async function GET(request: Request) {
   // Auth check — reject unauthenticated callers
-  const authResult = await requirePerm(request, 'tickets:read');
+  const authResult = await requirePerm(request, 'tickets:view');
   if (authResult instanceof Response) return authResult;
   const encoder = new TextEncoder();
   let interval: ReturnType<typeof setInterval> | null = null;

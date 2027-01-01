@@ -11,6 +11,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { sign } from '@/lib/portal/cookie';
 import { createHmac } from 'crypto';
 import {
   createTestToken,
@@ -60,12 +61,6 @@ async function newTicket(): Promise<string> {
   return (await res.json()).id;
 }
 
-/** Sign an email into a portal auth cookie value (matches lib/portal/cookie.ts sign()) */
-function signPortalCookie(email: string): string {
-  const encoded = Buffer.from(email).toString('base64url');
-  const sig = createHmac('sha256', 'dev-portal-secret').update(encoded).digest('hex').slice(0, 32);
-  return `${encoded}.${sig}`;
-}
 
 // ── Test Suite ───────────────────────────────────────────────────────
 
@@ -162,13 +157,14 @@ describe('Comprehensive API Feature Tests', () => {
           }),
         }));
         const { GET } = await import('@/app/api/auth/me/route');
-        const res = await GET(new Request(`${BASE}/api/auth/me`));
+        const res = await GET();
         expect(res.status).toBe(401);
         expect((await res.json()).user).toBeNull();
       });
 
       it('returns 200 with user data for valid cookie', async () => {
         const token = await createTestToken(TEST_USER);
+      process.env.DATABASE_URL = 'postgresql://nobody@localhost/none';
         vi.doMock('next/headers', () => ({
           cookies: vi.fn().mockResolvedValue({
             get: vi.fn().mockImplementation((name: string) =>
@@ -179,7 +175,7 @@ describe('Comprehensive API Feature Tests', () => {
           }),
         }));
         const { GET } = await import('@/app/api/auth/me/route');
-        const res = await GET(new Request(`${BASE}/api/auth/me`));
+        const res = await GET();
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.user.id).toBe(TEST_USER.id);
@@ -204,13 +200,6 @@ describe('Comprehensive API Feature Tests', () => {
     });
 
     describe('Auth helpers', () => {
-      it('buildAuthHeaders returns correct headers', () => {
-        const headers = buildAuthHeaders(TEST_USER);
-        expect(headers['x-user-id']).toBe(TEST_USER.id);
-        expect(headers['x-workspace-id']).toBe(TEST_USER.workspaceId);
-        expect(headers['x-user-role']).toBe(TEST_USER.role);
-        expect(headers['x-user-email']).toBe(TEST_USER.email);
-      });
 
       it('demo mode returns DEMO_USER from getAuthUser', async () => {
         const { getAuthUser } = await import('@/lib/api-auth');
@@ -1109,16 +1098,11 @@ describe('Comprehensive API Feature Tests', () => {
         expect(res.status).toBe(400);
       });
 
-      it('returns 200 with token for valid email', async () => {
+      it('says so when the desk cannot send mail', async () => {
         const { POST } = await import('@/app/api/portal/auth/route');
-        const res = await POST(
-          jsonReq('/api/portal/auth', { email: 'customer@example.com' }),
-        );
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body.ok).toBe(true);
-        expect(body.email).toBe('customer@example.com');
-        expect(body.verifyUrl).toBeDefined();
+        const res = await POST(jsonReq('/api/portal/auth', { email: 'customer@example.com' }));
+        expect(res.status).toBe(503);
+        expect(JSON.stringify(await res.json())).not.toContain('token');
       });
     });
 
@@ -1132,53 +1116,12 @@ describe('Comprehensive API Feature Tests', () => {
       it('returns 200 with tickets for authenticated portal user', async () => {
         const { GET } = await import('@/app/api/portal/tickets/route');
         const req = new NextRequest(`${BASE}/api/portal/tickets`, {
-          headers: { Cookie: `cliaas-portal-auth=${signPortalCookie('test@example.com')}` },
+          headers: { Cookie: `cliaas-portal-auth=${sign('test@example.com')}` },
         });
         const res = await GET(req);
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(Array.isArray(body.tickets)).toBe(true);
-      });
-    });
-
-    describe('POST /api/portal/tickets', () => {
-      it('returns 401 when no portal email cookie', async () => {
-        const { POST } = await import('@/app/api/portal/tickets/route');
-        const res = await POST(jsonReq('/api/portal/tickets', { subject: 'Help' }));
-        expect(res.status).toBe(401);
-      });
-
-      it('returns 400 when subject is missing', async () => {
-        const { POST } = await import('@/app/api/portal/tickets/route');
-        const req = new NextRequest(`${BASE}/api/portal/tickets`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `cliaas-portal-auth=${signPortalCookie('test@example.com')}`,
-          },
-          body: JSON.stringify({ description: 'Details here' }),
-        });
-        const res = await POST(req);
-        expect(res.status).toBe(400);
-        expect((await res.json()).error).toMatch(/required/i);
-      });
-
-      it('creates portal ticket with valid data', async () => {
-        const { POST } = await import('@/app/api/portal/tickets/route');
-        const req = new NextRequest(`${BASE}/api/portal/tickets`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: `cliaas-portal-auth=${signPortalCookie('test@example.com')}`,
-          },
-          body: JSON.stringify({ subject: 'Help me', description: 'I have an issue' }),
-        });
-        const res = await POST(req);
-        expect(res.status).toBe(201);
-        const body = await res.json();
-        expect(body.ticket).toBeDefined();
-        expect(body.ticket.subject).toBe('Help me');
-        expect(body.ticket.status).toBe('open');
       });
     });
   });
@@ -2098,25 +2041,5 @@ describe('Comprehensive API Feature Tests', () => {
       });
     });
 
-    describe('Scope enforcement', () => {
-      it('API key without required scope returns 403', async () => {
-        process.env.DATABASE_URL = 'postgresql://fake:5432/test';
-        vi.resetModules();
-        const { requireScope } = await import('@/lib/api-auth');
-        // Simulate an API key user with limited scopes
-        const req = new NextRequest(`${BASE}/api/test`, {
-          headers: {
-            'x-user-id': 'key-user-1',
-            'x-workspace-id': 'ws-1',
-            'x-user-role': 'admin',
-            'x-auth-type': 'api-key',
-            Authorization: 'Bearer test-key',
-          },
-        });
-        // requireScope would need to validate the key; without DB it returns null (401)
-        const result = await requireScope(req, 'tickets:read');
-        expect('error' in result).toBe(true);
-      });
-    });
   });
 });

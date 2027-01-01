@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const authResult = await requirePerm(request, 'tickets:view');
+  const authResult = await requirePerm(request, 'tickets:update_status');
   if ('error' in authResult) return authResult.error;
 
   const parsed = await parseJsonBody<{

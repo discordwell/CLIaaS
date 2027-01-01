@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { PLANS, getPlanQuotas } from '@/lib/billing/plans';
 import { getCurrentUsage } from '@/lib/billing/usage';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requirePerm(request, 'admin:billing', 'owner');
+  const auth = await requirePerm(request, 'admin:billing');
   if ('error' in auth) return auth.error;
 
   const stripeConfigured = !!process.env.STRIPE_SECRET_KEY;
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     });
   }
 
-  const { db } = await import('@/db');
+  const { db } = (await tryDb())!;
   const { tenants } = await import('@/db/schema');
   const { eq } = await import('drizzle-orm');
 

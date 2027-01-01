@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { buildPostRequest } from './helpers';
+import { NextRequest } from 'next/server';
+import { buildAuthHeaders, buildPostRequest } from './helpers';
 
 describe('Setup API route', () => {
   const originalEnv = process.env;
@@ -327,12 +328,11 @@ describe('Setup API route', () => {
       vi.resetModules();
 
       const { GET } = await import('@/app/api/setup/route');
-      const res = await GET();
+      const res = await GET(new NextRequest('http://localhost:3000/api/setup', { headers: buildAuthHeaders() }));
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.configured).toBe(false);
       expect(body.database.connected).toBe(false);
-      expect(body.database.url).toBeNull();
     });
 
     it('returns configured when DATABASE_URL is set but unreachable', async () => {
@@ -354,7 +354,7 @@ describe('Setup API route', () => {
       }));
 
       const { GET } = await import('@/app/api/setup/route');
-      const res = await GET();
+      const res = await GET(new NextRequest('http://localhost:3000/api/setup', { headers: buildAuthHeaders() }));
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.configured).toBe(true);
@@ -368,7 +368,7 @@ describe('Setup API route', () => {
       vi.resetModules();
 
       const { GET } = await import('@/app/api/setup/route');
-      const res = await GET();
+      const res = await GET(new NextRequest('http://localhost:3000/api/setup', { headers: buildAuthHeaders() }));
       const body = await res.json();
       expect(body.llm.anthropic).toBe(true);
       expect(body.llm.openai).toBe(false);

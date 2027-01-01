@@ -2,6 +2,7 @@ import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET(
       return NextResponse.json({ feedback: [], summary: { helpful: 0, notHelpful: 0, total: 0 } });
     }
 
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and, desc } = await import('drizzle-orm');
 

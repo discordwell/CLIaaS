@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getCategories, getThreads } from '@/lib/forums/forum-store';
 import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
+import { withPortal } from '@/lib/portal/desk';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,7 @@ const PORTAL_RATE_LIMIT = { windowMs: 60_000, maxRequests: 120 };
 /**
  * GET /api/portal/forums/:categorySlug — public listing of threads for a category
  */
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ categorySlug: string }> },
 ) {
@@ -55,3 +56,5 @@ export async function GET(
     })),
   });
 }
+
+export const GET = (request: NextRequest, context: { params: Promise<{ categorySlug: string }> }): Promise<Response> => withPortal(request, () => get(request, context));

@@ -61,35 +61,25 @@ export async function POST(request: NextRequest) {
       try {
         const { db } = await import('@/db');
         const schema = await import('@/db/schema');
-        const { eq } = await import('drizzle-orm');
+        const { and, eq } = await import('drizzle-orm');
 
-        // If token provided, update existing pending response
+        // A customer answers with the token of the invitation; it says whose desk this is. Without one only somebody of the desk may write.
         if (token) {
-          const existing = await db
-            .select({ id: schema.surveyResponses.id })
-            .from(schema.surveyResponses)
-            .where(eq(schema.surveyResponses.token, token))
-            .limit(1);
-
-          if (existing.length > 0) {
-            await db
-              .update(schema.surveyResponses)
-              .set({ rating, comment: comment ?? null })
-              .where(eq(schema.surveyResponses.token, token));
-
-            surveySubmitted({ surveyType: type, ticketId, rating, comment: comment ?? null });
-            return NextResponse.json({ ok: true, updated: true });
-          }
+          const [answered] = await db
+            .update(schema.surveyResponses)
+            .set({ rating, comment: comment?.slice(0, 5_000) ?? null })
+            .where(and(eq(schema.surveyResponses.token, token), eq(schema.surveyResponses.surveyType, type)))
+            .returning({ id: schema.surveyResponses.id });
+          if (!answered) return NextResponse.json({ error: 'This survey is not open any more.' }, { status: 404 });
+          surveySubmitted({ surveyType: type, ticketId, rating, comment: comment ?? null });
+          return NextResponse.json({ ok: true, updated: true });
         }
-
-        // Get workspace
-        const workspaces = await db
-          .select({ id: schema.workspaces.id })
-          .from(schema.workspaces)
-          .limit(1);
-        const workspaceId = workspaces[0]?.id;
-        if (!workspaceId) {
-          return NextResponse.json({ error: 'No workspace configured' }, { status: 500 });
+        const auth = await requirePerm(request, 'tickets:reply_public');
+        if ('error' in auth) return auth.error;
+        const { workspaceId } = auth.user;
+        if (ticketId && !(await db.select({ id: schema.tickets.id }).from(schema.tickets)
+          .where(and(eq(schema.tickets.id, ticketId), eq(schema.tickets.workspaceId, workspaceId))).limit(1)).length) {
+          return NextResponse.json({ error: 'There is no such ticket.' }, { status: 404 });
         }
 
         const [row] = await db
@@ -100,7 +90,6 @@ export async function POST(request: NextRequest) {
             surveyType: type,
             rating,
             comment: comment ?? null,
-            token: token ?? null,
           })
           .returning({ id: schema.surveyResponses.id });
 
@@ -163,6 +152,7 @@ export async function GET(request: NextRequest) {
           })
           .from(schema.surveyResponses)
           .where(and(
+            eq(schema.surveyResponses.workspaceId, auth.user.workspaceId),
             eq(schema.surveyResponses.surveyType, type),
             isNotNull(schema.surveyResponses.rating),
           ));

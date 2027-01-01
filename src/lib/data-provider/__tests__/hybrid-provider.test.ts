@@ -98,7 +98,6 @@ describe('HybridProvider', () => {
 
     const mod = await import('../hybrid-provider');
     HybridProvider = mod.HybridProvider;
-    mod.resetOutboxContext();
   });
 
   describe('capabilities', () => {

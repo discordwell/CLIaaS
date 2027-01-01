@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
       type: 'ticket:merged',
       data: { primaryTicketId, mergedTicketIds, mergedCount: result.mergedCount },
       timestamp: Date.now(),
+      workspaceId: authResult.user.workspaceId,
     });
 
     return NextResponse.json(result);

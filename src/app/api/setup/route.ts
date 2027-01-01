@@ -1,6 +1,7 @@
 import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { requirePerm } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,8 @@ interface SetupPayload {
  * for local BYOC setup only.
  */
 export async function POST(request: NextRequest) {
+  // Connects to whatever address it is given: only as long as there is nothing set up that somebody could break into from here.
+  if (process.env.DATABASE_URL) return NextResponse.json({ error: 'This installation is set up already.' }, { status: 403 });
   // Gate to localhost only — prevents SSRF via user-supplied database URLs
   const forwardedFor = request.headers.get('x-forwarded-for');
   const host = request.headers.get('host') ?? (request.url ? new URL(request.url).host : '');
@@ -160,7 +163,9 @@ export async function POST(request: NextRequest) {
 /**
  * GET /api/setup — Check current setup status.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requirePerm(request, 'admin:settings');
+  if ('error' in auth) return auth.error;
   const databaseUrl = process.env.DATABASE_URL;
   const mode = process.env.CLIAAS_MODE || 'auto';
 
@@ -184,7 +189,6 @@ export async function GET() {
     mode,
     database: {
       connected: dbConnected,
-      url: databaseUrl ? maskDatabaseUrl(databaseUrl) : null,
     },
     llm: {
       anthropic: !!process.env.ANTHROPIC_API_KEY,

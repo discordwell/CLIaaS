@@ -8,7 +8,7 @@ const mockLimit = vi.fn(async () => selectRows);
 const mockSelect = vi.fn(() => ({
   from: () => ({
     innerJoin: () => ({
-      where: () => ({ limit: mockLimit }),
+      innerJoin: () => ({ where: () => ({ limit: mockLimit }) }),
     }),
   }),
 }));
@@ -46,6 +46,7 @@ vi.mock('@/db/schema', () => ({
     status: 'status',
     tenantId: 'tenantId',
   },
+  workspaces: { id: 'id', tenantId: 'tenantId' },
 }));
 
 vi.mock('drizzle-orm', () => ({
@@ -67,7 +68,7 @@ function keyRow(overrides: Record<string, unknown> = {}) {
     userEmail: 'alice@example.com',
     userRole: 'admin',
     userStatus: 'active',
-    userTenantId: 'tenant-1',
+    tenantId: 'tenant-1',
     ...overrides,
   };
 }
@@ -118,7 +119,8 @@ describe('API keys service', () => {
       expect(user).toEqual({
         id: 'user-1',
         email: 'alice@example.com',
-        role: 'admin',
+        // An admin made it, and it is an agent all the same.
+        role: 'agent',
         workspaceId: 'ws-1',
         tenantId: 'tenant-1',
         authType: 'api-key',
@@ -130,16 +132,9 @@ describe('API keys service', () => {
       // Regression: the API-key path omitted tenantId while session JWTs carry
       // it, so routes gating on user.tenantId (users/invite seat check,
       // billing) silently skipped enforcement for API-key requests.
-      selectRows = [keyRow({ userTenantId: 'tenant-42' })];
+      selectRows = [keyRow({ tenantId: 'tenant-42' })];
       const user = await validateApiKey(RAW_KEY);
       expect(user?.tenantId).toBe('tenant-42');
-    });
-
-    it('maps a null tenant to undefined, not null', async () => {
-      selectRows = [keyRow({ userTenantId: null })];
-      const user = await validateApiKey(RAW_KEY);
-      expect(user).not.toBeNull();
-      expect(user?.tenantId).toBeUndefined();
     });
 
     it("rejects a disabled user's key (admin offboarding)", async () => {

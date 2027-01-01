@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requirePerm(request, 'admin:users', 'admin');
+  const auth = await requirePerm(request, 'admin:users');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;

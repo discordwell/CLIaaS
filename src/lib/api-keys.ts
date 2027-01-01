@@ -9,12 +9,10 @@
 
 import { randomBytes, createHash } from 'crypto';
 import { eq, and, isNull } from 'drizzle-orm';
-import type { AuthUser } from '@/lib/api-auth';
+import { KEY_PREFIX, ROLE_HIERARCHY, type AuthUser } from '@/lib/api-auth';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('api-keys');
-
-const KEY_PREFIX = 'cliaas_';
 
 function sha256(input: string): string {
   return createHash('sha256').update(input).digest('hex');
@@ -133,7 +131,7 @@ export async function validateApiKey(rawKey: string): Promise<AuthUser | null> {
   if (!rawKey.startsWith(KEY_PREFIX)) return null;
 
   const { db } = await import('@/db');
-  const { apiKeys, users } = await import('@/db/schema');
+  const { apiKeys, users, workspaces } = await import('@/db/schema');
 
   const keyHash = sha256(rawKey);
 
@@ -150,10 +148,11 @@ export async function validateApiKey(rawKey: string): Promise<AuthUser | null> {
       userEmail: users.email,
       userRole: users.role,
       userStatus: users.status,
-      userTenantId: users.tenantId,
+      tenantId: workspaces.tenantId,
     })
     .from(apiKeys)
     .innerJoin(users, eq(users.id, apiKeys.createdBy))
+    .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
     .where(eq(apiKeys.keyHash, keyHash))
     .limit(1);
 
@@ -179,12 +178,10 @@ export async function validateApiKey(rawKey: string): Promise<AuthUser | null> {
     // Who has a key works as an agent, under the name the key was given.
     name: row.name,
     email: row.userEmail ?? '',
-    role: (row.userRole as AuthUser['role']) ?? 'agent',
+    // Never more than an agent, also when an admin made it: what comes with a key touches no keys, team, settings or rules.
+    role: ROLE_HIERARCHY[row.userRole as AuthUser['role']] > ROLE_HIERARCHY.agent ? 'agent' : row.userRole as AuthUser['role'],
     workspaceId: row.workspaceId,
-    // Billing/seat-limit routes key off user.tenantId; without it an
-    // API-key request would silently skip those checks (session JWTs
-    // carry it, so the two auth paths must agree).
-    tenantId: row.userTenantId ?? undefined,
+    tenantId: row.tenantId,
     authType: 'api-key',
     scopes: row.scopes ?? [],
   };

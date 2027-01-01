@@ -34,7 +34,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'forums:view');
+  const auth = await requirePerm(request, 'tickets:reply_public');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;

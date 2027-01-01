@@ -109,9 +109,6 @@ describe('Phase 2: Dual-Mode Data Layer', () => {
       expect(tryDbBlock).toMatch(/return\s+null/);
     });
 
-    it('exports getDefaultWorkspaceId function', () => {
-      expect(source).toMatch(/export\s+async\s+function\s+getDefaultWorkspaceId/);
-    });
   });
 
   // ============================================================

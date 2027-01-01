@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildPostRequest, buildAuthHeaders, TEST_USER } from './helpers';
 
-function authHeadersWithTenant() {
-  return {
-    ...buildAuthHeaders(TEST_USER),
-    'x-tenant-id': TEST_USER.tenantId,
-  };
-}
+const authHeadersWithTenant = () => buildAuthHeaders(TEST_USER);
 
 describe('POST /api/onboarding/seed', () => {
   const originalEnv = process.env;

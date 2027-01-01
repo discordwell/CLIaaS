@@ -5,6 +5,7 @@ import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { getCannedResponse, incrementCannedUsage } from '@/lib/canned/canned-store';
 import { resolveMergeVariables, type MergeContext } from '@/lib/canned/merge';
 import { loadTickets } from '@/lib/data';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ export async function POST(
     let body: string | null = null;
 
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 

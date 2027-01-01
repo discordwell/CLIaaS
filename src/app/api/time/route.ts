@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerm(request, 'time:log');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody(request);

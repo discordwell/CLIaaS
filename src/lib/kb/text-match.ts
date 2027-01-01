@@ -4,7 +4,8 @@
  * No RAG dependency — pure keyword/phrase matching with TF-IDF-like scoring.
  */
 
-import { loadKBArticles } from '@/lib/data';
+import { publicArticles } from '@/lib/portal/articles';
+import { workspaceInHand } from '@/lib/workspace-in-hand';
 
 export interface SuggestedArticle {
   id: string;
@@ -85,10 +86,7 @@ export async function suggestArticles(opts: {
 
   if (!query.trim()) return [];
 
-  let articles = await loadKBArticles();
-
-  // Portal-only: public articles
-  articles = articles.filter((a) => !a.visibility || a.visibility === 'public');
+  let articles = await publicArticles(process.env.DATABASE_URL ? await workspaceInHand() : undefined);
 
   if (locale) {
     articles = articles.filter((a) => !a.locale || a.locale === locale);

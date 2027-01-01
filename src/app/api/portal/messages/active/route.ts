@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getMessages, getImpressionCount } from '@/lib/messages/message-store';
+import { withPortal } from '@/lib/portal/desk';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const customerId = searchParams.get('customerId');
   const currentUrl = searchParams.get('url') ?? '';
@@ -33,3 +34,5 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({ messages: active });
 }
+
+export const GET = (request: NextRequest): Promise<Response> => withPortal(request, () => get(request));

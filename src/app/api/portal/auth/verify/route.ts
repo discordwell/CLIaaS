@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyToken } from '@/lib/portal/magic-link';
+import { urlOf } from '@/lib/auth/url';
 import { sign, PORTAL_COOKIE_NAME } from '@/lib/portal/cookie';
+import { FILES_SLUG } from '@/lib/portal/desk';
+import { isSlug } from '@/lib/portal/slug';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,13 +26,13 @@ export async function GET(request: NextRequest) {
   }
 
   // Set the HMAC-signed portal cookie now that the token is verified
-  const response = NextResponse.redirect(
-    new URL('/portal/tickets', request.url),
-  );
+  const desk = searchParams.get('desk') ?? '';
+  // Relative: behind a proxy this program does not know its own address.
+  const response = new NextResponse(null, { status: 303, headers: { Location: isSlug(desk) || desk === FILES_SLUG ? `/portal/${desk}/tickets` : '/portal' } });
 
   response.cookies.set(PORTAL_COOKIE_NAME, sign(result.email), {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: urlOf(request)?.startsWith('https:'),
     sameSite: 'lax',
     maxAge: 30 * 24 * 60 * 60, // 30 days
     path: '/',

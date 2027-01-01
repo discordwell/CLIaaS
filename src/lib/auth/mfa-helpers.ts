@@ -5,6 +5,8 @@
  */
 
 import { NextResponse } from 'next/server';
+import { checkRateLimit } from '@/lib/security/rate-limiter';
+import { decryptSecret, verifyBackupCode, verifyTotp, type BackupCode } from './totp';
 
 /**
  * Returns a 503 NextResponse if DATABASE_URL is not set, or null if the DB is available.
@@ -44,4 +46,24 @@ export async function getMfaRecord(userId: string) {
     .limit(1);
 
   return rows[0] ?? null;
+}
+
+export const hasSecondFactor = async (userId: string): Promise<boolean> => !!(await getMfaRecord(userId))?.enabledAt;
+
+/** True, or what to tell the person. A backup code works once. */
+export async function codeIsRight(userId: string, code: string): Promise<true | string> {
+  // Per-user MFA rate limiting: 5 attempts per 15 minutes (NIST SP 800-63B aligned)
+  const rate = checkRateLimit(`mfa:${userId}`, { windowMs: 900_000, maxRequests: 5 });
+  if (!rate.allowed) {
+    const minutes = Math.ceil((rate.retryAfter ?? 60_000) / 60_000);
+    return `Too many MFA attempts. Try again in ${minutes} minute${minutes !== 1 ? 's' : ''}.`;
+  }
+  const record = await getMfaRecord(userId);
+  if (!record) return 'MFA is not configured for this user';
+  if (verifyTotp(decryptSecret(record.totpSecret), code)) return true;
+  const backup = verifyBackupCode(record.backupCodes as BackupCode[], code);
+  if (!backup.valid) return 'Invalid verification code';
+  const { db, userMfa, eq } = await getMfaDeps();
+  await db.update(userMfa).set({ backupCodes: backup.updatedCodes }).where(eq(userMfa.userId, userId));
+  return true;
 }

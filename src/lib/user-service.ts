@@ -1,74 +1,90 @@
-import { eq, and } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { users } from '@/db/schema';
-import { hashPassword, verifyPassword } from '@/lib/password';
 import { ROLE_HIERARCHY, type Role } from '@/lib/api-auth';
+import { forgetAccount, sameAddress } from '@/lib/auth/account';
+import { hashPassword, verifyPassword } from '@/lib/password';
 
 export type UserRow = typeof users.$inferSelect;
 
-/** Sanitize a user row for API responses (strip passwordHash). */
-export function sanitizeUser(u: UserRow) {
-  const { passwordHash, ...safe } = u;
-  return safe;
+export interface Member {
+  id: string;
+  email: string | null;
+  name: string;
+  role: UserRow['role'];
+  status: UserRow['status'];
+  createdAt: Date;
+  /** Has a password. Somebody who came with an import has none until an admin sends a link. */
+  canSignIn: boolean;
 }
+
+/** What may leave the server about a teammate: these fields and no others. */
+export const sanitizeUser = (u: UserRow): Member =>
+  ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, createdAt: u.createdAt, canSignIn: !!u.passwordHash });
 
 // ---- Queries ----
 
 export async function listWorkspaceUsers(workspaceId: string) {
-  return db
-    .select()
-    .from(users)
-    .where(eq(users.workspaceId, workspaceId));
+  return db.select().from(users).where(eq(users.workspaceId, workspaceId)).orderBy(asc(users.createdAt));
 }
 
-export async function getUser(userId: string, workspaceId: string) {
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(and(eq(users.id, userId), eq(users.workspaceId, workspaceId)));
+export async function getUser(userId: string, workspaceId: string): Promise<UserRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+  const [user] = await db.select().from(users).where(and(eq(users.id, userId), eq(users.workspaceId, workspaceId)));
   return user ?? null;
 }
 
 // ---- Mutations ----
 
-type UserStatus = 'active' | 'inactive' | 'invited' | 'disabled';
+const ROLES = Object.keys(ROLE_HIERARCHY) as Role[];
+const levelOf = (role: string): number => ROLE_HIERARCHY[role as Role] ?? 0;
 
+/** Nobody decides over somebody who may do more than they, and nobody but the owner over the owner. */
+export const mayManage = (actor: { role: Role }, target: { role: string }): boolean =>
+  target.role === 'owner' ? actor.role === 'owner' : levelOf(target.role) <= levelOf(actor.role);
+
+async function checkSeat(workspaceId: string, tenantId: string | undefined, role: string, currentRole?: string): Promise<void> {
+  if (!tenantId) return;
+  const { checkSeatAvailability } = await import('@/lib/rbac/seat-check');
+  const seat = await checkSeatAvailability(workspaceId, tenantId, role, currentRole);
+  if (!seat.allowed) throw new Error(seat.reason ?? 'Seat limit reached');
+}
+
+/** An admin changes the role of a teammate, or shuts them out and lets them in again. */
 export async function updateUser(
   userId: string,
   workspaceId: string,
-  data: { name?: string; role?: Role; status?: UserStatus },
+  // From the web, so only what is named here is read: a request must not move an account into another company's workspace.
+  { role, status }: { role?: unknown; status?: unknown },
   actorRole: Role,
   tenantId?: string,
-) {
+): Promise<UserRow> {
   const target = await getUser(userId, workspaceId);
   if (!target) throw new Error('User not found');
+  if (!mayManage({ role: actorRole }, target)) throw new Error('This teammate may do more than you');
+  const set: Partial<typeof users.$inferInsert> = {};
 
-  // Can't set a role higher than your own
-  if (data.role && (ROLE_HIERARCHY[data.role] ?? 0) > (ROLE_HIERARCHY[actorRole] ?? 0)) {
-    throw new Error('Cannot assign a role higher than your own');
+  if (role !== undefined) {
+    if (!ROLES.includes(role as Role)) throw new Error('There is no such role');
+    if (levelOf(role as Role) > levelOf(actorRole)) throw new Error('Cannot assign a role higher than your own');
+    if (target.role === 'owner' && role !== 'owner') throw new Error('Cannot demote the workspace owner');
+    // Seat-neutral when they stay in the same class of seats (agent -> admin).
+    if (role !== target.role) await checkSeat(workspaceId, tenantId, role as Role, target.role);
+    set.role = role as Role;
   }
-
-  // Owner can't be demoted
-  if (target.role === 'owner' && data.role && data.role !== 'owner') {
-    throw new Error('Cannot demote the workspace owner');
+  if (status !== undefined) {
+    if (status !== 'active' && status !== 'disabled') throw new Error('The status is "active" or "disabled"');
+    if (target.role === 'owner') throw new Error('Cannot remove the workspace owner');
+    // Whoever never chose a password is invited again, not simply in.
+    set.status = status === 'active' && !target.passwordHash ? 'invited' : status;
   }
+  return write(userId, workspaceId, set);
+}
 
-  // Seat availability check when changing to a paid role. Pass the user's
-  // current role so a seat-neutral re-role within the same seat class (e.g.
-  // agent -> admin) is not rejected when the workspace is at its seat cap.
-  if (data.role && data.role !== target.role && tenantId) {
-    const { checkSeatAvailability } = await import('@/lib/rbac/seat-check');
-    const seat = await checkSeatAvailability(workspaceId, tenantId, data.role, target.role);
-    if (!seat.allowed) {
-      throw new Error(seat.reason ?? 'Seat limit reached');
-    }
-  }
-
-  const [updated] = await db
-    .update(users)
-    .set({ ...data, updatedAt: new Date() })
-    .where(and(eq(users.id, userId), eq(users.workspaceId, workspaceId)))
-    .returning();
+async function write(userId: string, workspaceId: string, set: Partial<typeof users.$inferInsert>): Promise<UserRow> {
+  const [updated] = await db.update(users).set({ ...set, updatedAt: new Date() })
+    .where(and(eq(users.id, userId), eq(users.workspaceId, workspaceId))).returning();
+  forgetAccount(userId);
   return updated;
 }
 
@@ -78,91 +94,49 @@ export async function inviteUser(
   tenantId?: string,
   actorRole?: Role,
 ) {
-  // Prevent privilege escalation — can't invite someone with a higher role
-  const targetRole = data.role ?? 'agent';
-  if (actorRole && (ROLE_HIERARCHY[targetRole] ?? 0) > (ROLE_HIERARCHY[actorRole] ?? 0)) {
-    throw new Error('Cannot invite a user with a role higher than your own');
-  }
-  // Check for existing user with same email in workspace
-  const [existing] = await db
-    .select()
-    .from(users)
-    .where(and(eq(users.workspaceId, workspaceId), eq(users.email, data.email)));
-  if (existing) throw new Error('A user with this email already exists in this workspace');
+  const role = data.role ?? 'agent';
+  if (!ROLES.includes(role)) throw new Error('There is no such role');
+  if (actorRole && levelOf(role) > levelOf(actorRole)) throw new Error('Cannot invite a user with a role higher than your own');
+  const email = sameAddress(data.email);
+  const [existing] = await db.select({ status: users.status }).from(users)
+    .where(and(eq(users.workspaceId, workspaceId), sql`lower(${users.email}) = ${email}`));
+  if (existing) throw new Error(`${email} already exists in this team${existing.status === 'disabled' ? ', shut out: let them in again' : ''}`);
+  await checkSeat(workspaceId, tenantId, role);
 
-  // Seat availability check for the target role
-  if (tenantId) {
-    const { checkSeatAvailability } = await import('@/lib/rbac/seat-check');
-    const seat = await checkSeatAvailability(workspaceId, tenantId, targetRole);
-    if (!seat.allowed) {
-      throw new Error(seat.reason ?? 'Seat limit reached');
-    }
-  }
-
-  const [created] = await db
-    .insert(users)
-    .values({
-      workspaceId,
-      tenantId: tenantId ?? null,
-      email: data.email,
-      name: data.name,
-      role: targetRole,
-      status: 'invited',
-    })
-    .returning();
+  const [created] = await db.insert(users)
+    .values({ workspaceId, tenantId: tenantId ?? null, email, name: data.name.trim().slice(0, 80), role, status: 'invited' }).returning();
   return created;
 }
 
-export async function removeUser(userId: string, workspaceId: string, actorId: string) {
-  if (userId === actorId) throw new Error('Cannot remove yourself');
-
+export async function removeUser(userId: string, workspaceId: string, actor: { id: string; role: Role }) {
+  if (userId === actor.id) throw new Error('Cannot remove yourself');
   const target = await getUser(userId, workspaceId);
   if (!target) throw new Error('User not found');
   if (target.role === 'owner') throw new Error('Cannot remove the workspace owner');
-
-  const [updated] = await db
-    .update(users)
-    .set({ status: 'disabled', updatedAt: new Date() })
-    .where(and(eq(users.id, userId), eq(users.workspaceId, workspaceId)))
-    .returning();
-  return updated;
+  if (!mayManage(actor, target)) throw new Error('This teammate may do more than you');
+  return write(userId, workspaceId, { status: 'disabled', linkHash: null, linkUntil: null });
 }
 
 // ---- Self-service ----
 
-export async function updateProfile(userId: string, data: { name: string }) {
-  const [updated] = await db
-    .update(users)
-    .set({ name: data.name, updatedAt: new Date() })
-    .where(eq(users.id, userId))
-    .returning();
+export async function updateProfile(userId: string, data: { name: string }): Promise<Member> {
+  const [updated] = await db.update(users).set({ name: data.name, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
   if (!updated) throw new Error('User not found');
-  return updated;
+  forgetAccount(userId);
+  return sanitizeUser(updated);
 }
 
-export async function changePassword(
-  userId: string,
-  currentPassword: string,
-  newPassword: string,
-) {
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, userId));
+/** Ends every session of this account: who sits at a forgotten screen is out. */
+export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
   if (!user) throw new Error('User not found');
-
-  if (!user.passwordHash) {
-    throw new Error('Cannot change password for accounts without a password (use SSO/OAuth)');
-  }
-
-  const valid = await verifyPassword(currentPassword, user.passwordHash);
-  if (!valid) throw new Error('Current password is incorrect');
-
+  if (!user.passwordHash) throw new Error('This account has no password: it signs in with Google or single sign-on.');
+  if (!(await verifyPassword(currentPassword, user.passwordHash))) throw new Error('Current password is incorrect');
   if (newPassword.length < 8) throw new Error('New password must be at least 8 characters');
 
-  const hash = await hashPassword(newPassword);
-  await db
-    .update(users)
-    .set({ passwordHash: hash, updatedAt: new Date() })
+  const passwordHash = await hashPassword(newPassword);
+  await db.update(users)
+    .set({ passwordHash, sessionVersion: sql`${users.sessionVersion} + 1`, linkHash: null, linkUntil: null, updatedAt: new Date() })
     .where(eq(users.id, userId));
+  forgetAccount(userId);
 }

@@ -6,7 +6,7 @@ import { listWorkspaceUsers, sanitizeUser } from '@/lib/user-service';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requirePerm(request, 'admin:users', 'admin');
+  const auth = await requirePerm(request, 'admin:users');
   if ('error' in auth) return auth.error;
 
   try {

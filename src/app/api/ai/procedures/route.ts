@@ -6,7 +6,7 @@ import { listProcedures, createProcedure } from '@/lib/ai/procedures';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const auth = await requirePerm(request, 'automation:edit', 'admin');
+  const auth = await requirePerm(request, 'automation:edit');
   if ('error' in auth) return auth.error;
 
   const procedures = await listProcedures(auth.user.workspaceId);
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'automation:edit', 'admin');
+  const auth = await requirePerm(request, 'automation:edit');
   if ('error' in auth) return auth.error;
 
   const body = await request.json();

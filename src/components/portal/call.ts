@@ -1,5 +1,6 @@
-/** For the customer's pages. Null: nobody is signed in. */
-export async function call<T>(url: string, body?: unknown): Promise<T | null> {
+/** For the customer's pages: asks the desk whose pages these are. Null: nobody is signed in. */
+export async function call<T>(desk: string, path: string, body?: unknown): Promise<T | null> {
+  const url = `/api/portal/${path}${path.includes("?") ? "&" : "?"}desk=${encodeURIComponent(desk)}`;
   const res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined).catch(() => null);
   if (!res) throw new Error("No connection. Try again.");
   if (res.status === 401) return null;

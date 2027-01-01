@@ -14,7 +14,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ name: string }> },
 ) {
-  const roleCheck = await requirePerm(request, 'admin:settings', 'admin');
+  const roleCheck = await requirePerm(request, 'admin:settings');
   if ('error' in roleCheck) return roleCheck.error;
 
   const { name } = await params;

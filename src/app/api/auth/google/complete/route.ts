@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
-import { createToken, setSessionCookie, getJwtSecret } from '@/lib/auth';
+import { getJwtSecret, startSession } from '@/lib/auth';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { signUp, AccountExistsError } from '@/lib/auth/create-account';
+import { urlOf } from '@/lib/auth/url';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,23 +42,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await signUp({ email, name, workspaceName, passwordHash: null });
-
-    const sessionToken = await createToken({
-      id: result.user.id,
-      email: result.user.email,
-      name: result.user.name,
-      role: result.user.role as 'owner' | 'admin' | 'agent',
-      workspaceId: result.workspaceId,
-      tenantId: result.tenantId,
-    });
-
-    await setSessionCookie(sessionToken);
-
-    return NextResponse.json({
-      user: result.user,
-      workspaceId: result.workspaceId,
-    });
+    const { user, workspaceId } = await signUp({ email, name, workspaceName: String(workspaceName ?? '').slice(0, 80), passwordHash: null, url: urlOf(request) });
+    await startSession(user);
+    return NextResponse.json({ user, workspaceId });
   } catch (err) {
     if (err instanceof AccountExistsError) {
       return NextResponse.json({ error: err.message }, { status: 409 });

@@ -187,11 +187,16 @@ export const workspaces = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
     name: text('name').notNull(),
+    /** The address of its customer pages: /portal/<slug> */
+    slug: text('slug'),
+    /** How its admins reach the program. For links in mails: a request may claim any host, and a link must not follow that. */
+    url: text('url'),
     timezone: text('timezone').notNull().default('UTC'),
     defaultInboxId: uuid('default_inbox_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   table => ({
+    workspacesSlugIdx: uniqueIndex('workspaces_slug_idx').on(table.slug),
     workspaceTenantNameIdx: uniqueIndex('workspaces_tenant_name_idx').on(
       table.tenantId,
       table.name,
@@ -210,6 +215,11 @@ export const users = pgTable(
     name: text('name').notNull(),
     role: userRoleEnum('role').notNull().default('agent'),
     status: userStatusEnum('status').notNull().default('active'),
+    /** Counted up when the password changes: sessions of an older number end. */
+    sessionVersion: integer('session_version').notNull().default(0),
+    /** An invitation or a new sign-in link, as a hash. It opens once. */
+    linkHash: text('link_hash'),
+    linkUntil: timestamp('link_until', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

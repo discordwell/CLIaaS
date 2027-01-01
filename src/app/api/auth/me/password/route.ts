@@ -1,6 +1,6 @@
 import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getSession, startSession } from '@/lib/auth';
 import { changePassword } from '@/lib/user-service';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +23,8 @@ export async function POST(request: Request) {
     }
 
     await changePassword(session.id, currentPassword, newPassword);
+    // Every session has ended by that, also this one: here it goes on.
+    await startSession(session);
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
     const message = safeErrorMessage(err, 'Password change failed');

@@ -1000,6 +1000,7 @@ describe('5.4 KB -> Content Gap Detection & Deflection', () => {
       ]),
     }));
 
+    vi.doMock('@/lib/portal/articles', async () => ({ publicArticles: (await import('@/lib/data')).loadKBArticles }));
     const { suggestArticles } = await import('@/lib/kb/text-match');
 
     const results = await suggestArticles({ query: 'reset my password' });
