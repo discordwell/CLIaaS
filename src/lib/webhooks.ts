@@ -1,6 +1,6 @@
 import { readJsonlFile, writeJsonlFile } from './jsonl-store';
 import { enqueueWebhookDelivery } from './queue/dispatch';
-import { FILES_WORKSPACE } from './api-auth';
+import { FILES_WORKSPACE } from './desk/paths';
 import { createLogger } from './logger';
 import * as Sentry from '@sentry/nextjs';
 

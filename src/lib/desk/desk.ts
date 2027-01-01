@@ -164,13 +164,18 @@ export class Desk {
     await notifyMentioned({ messageId: note.id, ticketId: note.ticketId, body: note.body, userIds: named.map((p) => p.id!), user: { name: author.name, email: '', workspaceId } });
   }
 
+  /** What is stored stays stored when nobody can be told: an error here would be taken for "not done", and it would be done twice. */
   private async tell(event: 'ticket.created' | 'ticket.updated' | 'ticket.resolved' | 'message.created', ticket: DeskRow, more: Record<string, unknown>): Promise<void> {
     if (!this.options.announce) return;
-    const { dispatch } = await import('../events/dispatcher');
-    dispatch(event, {
-      ticketId: ticket.id, id: ticket.id, externalId: ticket.number, subject: ticket.subject, status: ticket.status, priority: ticket.priority,
-      requester: ticket.requester.email ?? ticket.requester.name, assignee: ticket.assignee?.name, tags: ticket.tags, source: ticket.source ?? 'cliaas',
-      createdAt: ticket.createdAt, workspaceId: this.options.workspaceId, ...more,
-    });
+    try {
+      const { dispatch } = await import('../events/dispatcher');
+      dispatch(event, {
+        ticketId: ticket.id, id: ticket.id, externalId: ticket.number, subject: ticket.subject, status: ticket.status, priority: ticket.priority,
+        requester: ticket.requester.email ?? ticket.requester.name, assignee: ticket.assignee?.name, tags: ticket.tags, source: ticket.source ?? 'cliaas',
+        createdAt: ticket.createdAt, workspaceId: this.options.workspaceId, ...more,
+      });
+    } catch (err) {
+      console.error('[desk] webhooks and the rest were not told', err);
+    }
   }
 }
