@@ -10,10 +10,9 @@ import type { Importer } from '@/lib/import/merge';
 import { importerFor } from '@/lib/import/open';
 import { readExport } from '@/lib/import/read';
 import { countsOf, type Counts, type ImportRecord, type Problem } from '@/lib/import/types';
-import { sampleIn } from '@/lib/onboarding/seed-sample-data';
-import { ask } from '../ask.js';
-import { whoAmI } from '../desk.js';
 import { isJsonMode, output, outputError } from '../output.js';
+import { whoAmI } from '../desk.js';
+import { apartFromSample } from '../sample.js';
 import { SELF } from '../self.js';
 
 interface Options {
@@ -92,20 +91,6 @@ async function listImports(dir?: string): Promise<void> {
   } finally {
     await close();
   }
-}
-
-/** Invented articles and house rules must not answer real customers. */
-async function apartFromSample(importer: Importer): Promise<void> {
-  const sample = await sampleIn(importer);
-  if (!sample) return;
-  const why = 'This desk still holds the sample company, and its articles and house rules would answer your customers.';
-  if (isJsonMode() || !process.stdin.isTTY || !process.stdout.isTTY) throw new Error(`${why} Take it out first: ${SELF} demo --remove. To mix them all the same, add --with-sample. Nothing was changed.`);
-  const said = await ask(`${why} Take it out first? [Y/n] `);
-  if (said === null) throw new Error('Nothing was changed.');
-  if (/^n/i.test(said)) return;
-  const gone = await importer.undo(sample.name);
-  if (!gone.ok) throw new Error(gone.error);
-  console.log('The sample company is gone.');
 }
 
 async function run(paths: string[], options: Options): Promise<void> {
