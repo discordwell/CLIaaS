@@ -58,7 +58,7 @@ export default function Billing({ tickets }: { tickets: number }) {
           <h2>Let us run it for you</h2>
           <p className="max-w-[60ch]">Pro Hosted, $59 a month: up to 10,000 tickets a month, support first.</p>
           {account.stripeConfigured ? <button className="btn btn-main mt-3" disabled={busy} onClick={() => go("/api/billing/checkout", { plan: "pro_hosted" })}>Change to Pro Hosted</button>
-            : <p className="mt-2 text-dim">This installation takes no payments (STRIPE_SECRET_KEY is not set).</p>}
+            : <p className="mt-2 text-dim">This installation takes no payments.</p>}
         </section>
       )}
     </>

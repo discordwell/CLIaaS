@@ -69,7 +69,7 @@ export default function Replies({ choices, macros: mayMacros }: { choices: Choic
               <h2>Macros</h2>
               {!(form && "macro" in form && !form.macro.id) && <button className="btn" onClick={() => setForm({ macro: { id: "", name: "", actions: [] } })}>New macro</button>}
             </div>
-            <p className="hint max-w-[68ch]">Several steps at once. In the inbox press Ctrl K and type its name. A reply is put into the reply box, you send it yourself.{!mayMacros && " Only admins change them."}</p>
+            <p className="hint max-w-[68ch]">A macro does several steps at once: put in a text, add a tag, change the status. In the inbox press Ctrl K and type its name. A reply is put into the reply box, you send it yourself.{!mayMacros && " Only admins change them."}</p>
             {form && "macro" in form && !form.macro.id && <MacroForm start={form.macro} choices={choices} act={act} close={() => setForm(null)} />}
             <ul className={macros.length ? "list" : undefined}>
               {macros.map((m) => (

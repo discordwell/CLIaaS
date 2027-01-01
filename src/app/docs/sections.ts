@@ -57,4 +57,15 @@ export const SECTIONS: Array<{ id?: string; title: string; about: string; lines:
       ["cliaas", "the same commands, on that desk"],
     ],
   },
+  {
+    id: "server",
+    title: "On the server itself",
+    about: "For whoever runs the program. Type these in its folder, with the DATABASE_URL the program has.",
+    lines: [
+      ["pnpm cliaas sign-in-link you@company.com", "a link to a new password, when nobody else can make one"],
+      ["CLIAAS_WORKSPACE=their-name pnpm cliaas", "which desk is meant, when there are several: its short name in the address of the portal"],
+      ["CLIAAS_UNFINISHED=1", "shows the parts that are not finished"],
+      ["STRIPE_SECRET_KEY=...", "takes payments for the hosted plan"],
+    ],
+  },
 ];

@@ -40,11 +40,13 @@ export default async function SettingsPage() {
       admin && { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
       admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
       admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
-      admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
+    ]],
+    ["For a technician", [
       accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },
+      admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
     ]],
     ["More", [
-      { href: "/docs", name: "Documentation", about: "Command line, agents, API" },
+      { href: "/docs", name: "Documentation", about: "How to use the desk, in plain words" },
     ]],
   ];
 
@@ -75,7 +77,7 @@ export default async function SettingsPage() {
           <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.map((u) => <Link key={u.name} className="link" href={u.open ?? u.pages[0]}>{u.name}</Link>)}</p>
         </section>
       ) : (
-        <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off. CLIAAS_UNFINISHED=1 switches them on.</p>
+        <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off.</p>
       )}
       {!accounts && <p className="hint mt-6 max-w-[60ch]">This desk is files on this machine. Accounts, a team and API keys come with a database (DATABASE_URL).</p>}
     </Page>
