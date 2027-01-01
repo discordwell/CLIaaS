@@ -10,13 +10,15 @@ import { answerFromArticles, nearestArticles, onlyThanks } from './draft-article
 import type { Desk } from './desk';
 import { byUrgency, needsReply } from './due';
 import { sampleFolder } from './sample';
-import type { Action, ActResult, Actor, Article, DeskRow, DeskThread, Edits, Source } from './types';
+import { PRIORITIES, type Action, type ActResult, type Actor, type Article, type DeskRow, type DeskThread, type Edits, type Priority, type Source } from './types';
 
-export type Answer =
+/** `urgency`: what in the mail asks to be answered before others. An agent only raises a priority. */
+export type Answer = { urgency?: { priority: Priority; why: string } } & (
   | { kind: 'propose'; body: string; reasons: string[]; sources: Source[]; doubt?: string; confidence: number; edits?: Edits; /** Never without a person. */ wait?: boolean }
   | { kind: 'handoff'; why: string }
   /** Nothing is left to answer. */
-  | { kind: 'done'; why: string };
+  | { kind: 'done'; why: string }
+);
 
 interface Drafter {
   actor: Actor;
