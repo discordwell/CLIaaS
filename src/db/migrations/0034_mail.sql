@@ -32,13 +32,20 @@ CREATE INDEX IF NOT EXISTS mails_message_idx ON mails (workspace_id, message_id)
 CREATE INDEX IF NOT EXISTS mails_ticket_idx ON mails (ticket_id);
 CREATE INDEX IF NOT EXISTS mails_at_idx ON mails (workspace_id, at);
 
-DO $$
-DECLARE t TEXT;
-BEGIN
-  FOREACH t IN ARRAY ARRAY['file_contents', 'mailboxes', 'mails'] LOOP
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format('DROP POLICY IF EXISTS workspace_isolation_%s ON %I', t, t);
-    EXECUTE format('CREATE POLICY workspace_isolation_%s ON %I USING (workspace_id = current_setting(''app.current_workspace_id'', true)::uuid)', t, t);
-  END LOOP;
-END $$;
+ALTER TABLE file_contents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE file_contents FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS workspace_isolation_file_contents ON file_contents;
+CREATE POLICY workspace_isolation_file_contents ON file_contents
+  USING (workspace_id = current_setting('app.current_workspace_id', true)::uuid);
+
+ALTER TABLE mailboxes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mailboxes FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS workspace_isolation_mailboxes ON mailboxes;
+CREATE POLICY workspace_isolation_mailboxes ON mailboxes
+  USING (workspace_id = current_setting('app.current_workspace_id', true)::uuid);
+
+ALTER TABLE mails ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mails FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS workspace_isolation_mails ON mails;
+CREATE POLICY workspace_isolation_mails ON mails
+  USING (workspace_id = current_setting('app.current_workspace_id', true)::uuid);
