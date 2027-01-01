@@ -68,6 +68,18 @@ One way to read and change tickets. The inbox, the CLI, the MCP server, the port
 - `sample.ts`: the invented company. Each visitor of `/try` has a small file of their own; the middleware lets them reach nothing else.
 - `draft.ts`: the built-in agent: recorded answers on the sample desk, a connected model, or the articles.
 
+Answers are held for five seconds before they go out. The desk keeps them (`outgoing` on the ticket), not the browser: a closed tab, a lost connection or a restart sends them once, and undo withdraws them.
+
+`src/lib/mail`: one mailbox per desk, IMAP in and SMTP out. One process reads at a time; each mail is taken once; automatic mails are left out and listed.
+
+### Several companies on one installation
+
+- `src/db/of-workspace.ts` narrows every query to one workspace and looks up ids that are written into rows. Use it for everything that serves a request; raw SQL and joins name the workspace themselves.
+- `src/lib/workspace-in-hand.ts` says whose desk is meant where no one is signed in: the portal address, the key in an inbound address, `CLIAAS_WORKSPACE`, or the only desk there is. Otherwise it refuses. There is no "first workspace".
+- Role and status are read from the database for every request (`src/lib/api-auth.ts`), so taking rights away holds at once. What comes with an API key is at most an agent.
+- `src/lib/features/kept-together.ts` lists older parts that keep everybody's data in one place. They answer nobody when there are several companies.
+- `pnpm test:db` tries every route as another company's owner, another key, a stranger and a viewer.
+
 `/api/desk/stream` tells every open inbox what changed, also when another process did it.
 
 Pages and features that are not finished are listed in `src/lib/features/unfinished.ts` and hidden until `CLIAAS_UNFINISHED=1`; see [docs/pages.md](docs/pages.md).
