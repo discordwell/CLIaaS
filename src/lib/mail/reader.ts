@@ -33,6 +33,7 @@ const DRAFTS_AT_FIRST = 50;
 const DAY_MS = 86_400_000;
 
 type Folder = Reading['folders'][string];
+interface Letter { place: NonNullable<MailRecord['place']>; size: number; at?: Date; source?: Buffer }
 
 export class Reader {
   readonly done: Promise<void>;
@@ -175,8 +176,8 @@ export class Reader {
 
   /** The first reading: conversations of the last days in which the customer spoke last. */
   private async unanswered(client: ImapFlow, folders: string[], own: string): Promise<void> {
-    interface Letter { folder: string; uid: number; at: number; ours: boolean; answered: boolean; names: string[] }
-    const letters: Letter[] = [];
+    interface Head { folder: string; uid: number; at: number; ours: boolean; answered: boolean; names: string[] }
+    const letters: Head[] = [];
     const baseline = { ...this.reading.folders };
     for (const folder of folders) {
       await this.within(client, folder, async (validity, next) => {
@@ -200,7 +201,7 @@ export class Reader {
     const root = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     const byName = new Map<string, number>();
     letters.forEach(({ names }, i) => { for (const n of names) { const j = byName.get(n); if (j === undefined) byName.set(n, i); else parent[root(i)] = root(j); } });
-    const talks = new Map<number, Letter[]>();
+    const talks = new Map<number, Head[]>();
     letters.forEach((l, i) => talks.set(root(i), [...talks.get(root(i)) ?? [], l]));
     const open = [...talks.values()].map((t) => t.sort((a, b) => a.at - b.at)).filter((t) => { const last = t.at(-1)!; return !last.ours && !last.answered; });
 
@@ -210,55 +211,62 @@ export class Reader {
     await this.save();
   }
 
+  /** The next mails of the queue, as many as fit into memory. What is missing was deleted in the meantime. */
+  private async fetch(client: ImapFlow, next: Reading['todo']): Promise<{ batch: Reading['todo']; letters: Map<string, Letter> }> {
+    const folders = [...new Set(next.map(([folder]) => folder))];
+    const letters = new Map<string, Letter>();
+    const uidsIn = (folder: string, todo: Reading['todo']) => todo.filter(([f]) => f === folder).map(([, uid]) => uid);
+    for (const folder of folders) {
+      await this.within(client, folder, async (validity) => {
+        for (const m of await client.fetchAll(uidsIn(folder, next), { uid: true, size: true, internalDate: true }, { uid: true })) {
+          letters.set(`${folder} ${m.uid}`, { place: { folder, validity, uid: m.uid }, size: m.size ?? 0, at: m.internalDate ? new Date(m.internalDate) : undefined });
+        }
+      });
+    }
+    let bytes = 0;
+    const full = next.findIndex(([folder, uid]) => (bytes += Math.min(letters.get(`${folder} ${uid}`)?.size ?? 0, MAX_MAIL)) > BATCH.bytes);
+    const batch = full < 0 ? next : next.slice(0, Math.max(full, 1));
+    for (const folder of folders) {
+      for (const large of [false, true]) {
+        const uids = uidsIn(folder, batch).filter((uid) => { const l = letters.get(`${folder} ${uid}`); return l && l.size > MAX_MAIL === large; });
+        if (!uids.length) continue;
+        await this.within(client, folder, async () => {
+          for (const m of await client.fetchAll(uids, { uid: true, source: large ? { start: 0, maxLength: BEGINNING } : true }, { uid: true })) letters.get(`${folder} ${m.uid}`)!.source = m.source;
+        });
+      }
+    }
+    return { batch, letters };
+  }
+
   private async work(client: ImapFlow, own: string): Promise<void> {
     let old = 0;
     while (this.reading.todo.length && !this.stopped) {
-      const { todo } = this.reading;
-      const [[folder]] = todo;
-      let batch = todo.slice(0, BATCH.mails);
-      const other = batch.findIndex(([f]) => f !== folder);
-      if (other > 0) batch = batch.slice(0, other);
+      const { batch, letters } = await this.fetch(client, this.reading.todo.slice(0, BATCH.mails));
       const again: Reading['todo'] = [];
-      let lastMailAt = this.reading.lastMailAt;
-
-      await this.within(client, folder, async (validity) => {
-        const sizes = new Map((await client.fetchAll(batch.map(([, uid]) => uid), { uid: true, size: true, internalDate: true }, { uid: true })).map((m) => [m.uid, m]));
-        let bytes = 0;
-        const fits = batch.findIndex(([, uid]) => (bytes += Math.min(sizes.get(uid)?.size ?? 0, MAX_MAIL)) > BATCH.bytes);
-        if (fits > 0) batch = batch.slice(0, fits);
-        else if (fits === 0) batch = batch.slice(0, 1);
-
-        const there = batch.filter(([, uid]) => sizes.has(uid));
-        const whole = (sizes.get(there[0]?.[1])?.size ?? 0) <= MAX_MAIL;
-        const sources = there.length ? await client.fetchAll(there.map(([, uid]) => uid), { uid: true, source: whole || { start: 0, maxLength: BEGINNING } }, { uid: true }) : [];
-        const byUid = new Map(sources.map((m) => [m.uid, m.source]));
-        for (const [, uid, tries = 0] of there) {
-          if (this.stopped) return;
-          const source = byUid.get(uid);
-          if (!source) continue;
-          const arrived = sizes.get(uid)!.internalDate;
-          const place = { folder, validity, uid };
-          let m: Mail;
-          try {
-            m = { ...await parseMail(source, { at: arrived ? new Date(arrived) : undefined, whole }), place };
-          } catch {
-            await this.unreadable(place, arrived);
-            continue;
-          }
-          try {
-            // Mail servers count in whole seconds.
-            const before = m.at.getTime() + 1_000 <= Date.parse(this.reading.since);
-            const taken = await take(m, { desk: this.desk, mail: this.mail, own, sent: folder !== 'INBOX', old: before });
-            if (before && taken.did === 'ticket') old++;
-            if (folder === 'INBOX' && taken.did !== 'known' && !(lastMailAt && lastMailAt > m.at.toISOString())) lastMailAt = m.at.toISOString();
-          } catch (err) {
-            console.error('[mail] a mail could not be stored:', err instanceof Error ? err.message : err);
-            if (tries + 1 >= TRIES) await this.unreadable(place, arrived, m);
-            else again.push([folder, uid, tries + 1]);
-          }
+      let { lastMailAt } = this.reading;
+      for (const [folder, uid, tries = 0] of batch) {
+        if (this.stopped) return;
+        const letter = letters.get(`${folder} ${uid}`);
+        if (!letter?.source) continue;
+        let m: Mail;
+        try {
+          m = { ...await parseMail(letter.source, { at: letter.at, whole: letter.size <= MAX_MAIL }), place: letter.place };
+        } catch {
+          await this.unreadable(letter);
+          continue;
         }
-      });
-      if (this.stopped) return;
+        try {
+          // Mail servers count in whole seconds.
+          const before = m.at.getTime() + 1_000 <= Date.parse(this.reading.since);
+          const taken = await take(m, { desk: this.desk, mail: this.mail, own, sent: folder !== 'INBOX', old: before });
+          if (before && taken.did === 'ticket') old++;
+          if (folder === 'INBOX' && taken.did !== 'known' && !(lastMailAt && lastMailAt > m.at.toISOString())) lastMailAt = m.at.toISOString();
+        } catch (err) {
+          console.error('[mail] a mail could not be stored:', err instanceof Error ? err.message : err);
+          if (tries + 1 >= TRIES) await this.unreadable(letter, m);
+          else again.push([folder, uid, tries + 1]);
+        }
+      }
       this.reading = { ...this.reading, todo: [...this.reading.todo.slice(batch.length), ...again], lastMailAt };
       await this.save();
       // Nothing else is left: time to breathe before it is tried again.
@@ -270,9 +278,9 @@ export class Reader {
     }
   }
 
-  private async unreadable(place: NonNullable<MailRecord['place']>, at: Date | string | undefined, m?: Mail): Promise<void> {
+  private async unreadable({ place, at }: Letter, m?: Mail): Promise<void> {
     await this.mail.add({
-      id: idFrom(this.mail.desk, place.folder, place.validity, String(place.uid)), direction: 'in', messageId: m?.messageId ?? '', at: new Date(at ?? Date.now()).toISOString(), leftOut: 'unreadable',
+      id: idFrom(this.mail.desk, place.folder, place.validity, String(place.uid)), direction: 'in', messageId: m?.messageId ?? '', at: (at ?? new Date()).toISOString(), leftOut: 'unreadable',
       from: m?.from ?? { address: '' }, to: m?.to ?? [], cc: [], subject: m?.subject ?? '', references: [], place,
     });
   }
