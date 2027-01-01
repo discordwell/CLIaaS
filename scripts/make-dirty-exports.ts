@@ -190,7 +190,8 @@ export const FORMATS: Record<string, Format> = {
       })));
       const users = [...w.people.filter((p) => !p.lost), ...w.staff].map((p) => utf8(json({ user: { id: p.id, name: p.name, email: p.email, role: p.staff ? 'agent' : 'end-user', organization_id: p.org ?? null } })));
       const stray = w.strays.map((m) => utf8(json({ ticket_id: 1, id: m.id, author_id: m.from!.id, body: m.text, public: true, created_at: iso(m.at) })));
-      Object.assign(problems, { unsafe_path: 2, unknown_file: 1, zip_bomb: 1 });
+      const files = w.cases.filter((c) => c.dirt !== 'broken' && c.dirt !== 'gone').flatMap((c) => c.mails).filter((m) => m.id % 40 === 0 && m.text).length;
+      Object.assign(problems, { unsafe_path: 2, unknown_file: 1, zip_bomb: 1, ...(files ? { attachment: files } : {}) });
       const zeros = Buffer.alloc(80 * 1024 * 1024, 32);
       zeros.write('[');
       return [{

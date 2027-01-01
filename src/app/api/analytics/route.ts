@@ -6,7 +6,7 @@ import { requirePerm } from '@/lib/rbac';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const auth = await requirePerm(request, 'analytics:view', 'admin');
+  const auth = await requirePerm(request, 'analytics:view');
   if ('error' in auth) return auth.error;
 
   try {

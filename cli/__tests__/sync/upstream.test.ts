@@ -41,6 +41,8 @@ vi.mock('@/db', () => ({
   },
 }));
 
+vi.mock('@/lib/workspace-in-hand', () => ({ workspaceInHand: async () => 'ws-1' }));
+
 vi.mock('@/db/schema', () => ({
   workspaces: { id: 'id', name: 'name', createdAt: 'created_at' },
   upstreamOutbox: {

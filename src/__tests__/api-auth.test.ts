@@ -100,7 +100,7 @@ describe('Auth API routes', () => {
       }));
 
       const { GET } = await import('@/app/api/auth/me/route');
-      const res = await GET(new Request('http://localhost/api/auth/me'));
+      const res = await GET();
       expect(res.status).toBe(401);
       const body = await res.json();
       expect(body.user).toBeNull();
@@ -108,6 +108,7 @@ describe('Auth API routes', () => {
 
     it('returns user data when a valid session cookie is present', async () => {
       const token = await createTestToken(TEST_USER);
+      process.env.DATABASE_URL = 'postgresql://nobody@localhost/none';
 
       // Mock next/headers cookies() to return the test token
       vi.doMock('next/headers', () => ({
@@ -124,7 +125,7 @@ describe('Auth API routes', () => {
       }));
 
       const { GET } = await import('@/app/api/auth/me/route');
-      const res = await GET(new Request('http://localhost/api/auth/me'));
+      const res = await GET();
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.user).toBeDefined();

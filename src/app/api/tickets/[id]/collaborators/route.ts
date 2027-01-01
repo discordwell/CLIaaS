@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ export async function GET(
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { ticketCollaborators, users } = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 
@@ -103,7 +104,7 @@ export async function POST(
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { ticketCollaborators } = await import('@/db/schema');
 
     const [created] = await db
@@ -160,7 +161,7 @@ export async function DELETE(
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { ticketCollaborators } = await import('@/db/schema');
     const { eq, and, or } = await import('drizzle-orm');
 

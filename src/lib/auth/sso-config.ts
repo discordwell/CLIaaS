@@ -3,7 +3,7 @@
  */
 
 import { readJsonlFile, writeJsonlFile } from '../jsonl-store';
-import { tryDb } from '../store-helpers';
+import { tryDb, wholeDb } from '../store-helpers';
 
 // ---- Types ----
 
@@ -113,7 +113,7 @@ export function getProvider(id: string): SSOProvider | undefined {
 }
 
 export async function getProviderAsync(id: string, workspaceId?: string): Promise<SSOProvider | undefined> {
-  const conn = await tryDb();
+  const conn = await wholeDb(); // sign-in with a provider begins before anybody is known
   if (conn && conn.schema.ssoProviders) {
     try {
       const { eq, and } = await import('drizzle-orm');
@@ -267,7 +267,7 @@ export function deleteProvider(id: string): boolean {
 }
 
 export async function findByDomainAsync(emailDomain: string): Promise<SSOProvider | undefined> {
-  const conn = await tryDb();
+  const conn = await wholeDb(); // sign-in with a provider begins before anybody is known
   if (conn && conn.schema.ssoProviders) {
     try {
       const { eq, and } = await import('drizzle-orm');

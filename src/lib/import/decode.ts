@@ -94,7 +94,7 @@ class Lines {
         const text = mended(line);
         if (!this.counted) {
           const strange = text.search(/[\x80-\uffff]/);
-          this.report.add('encoding', `${this.file}: ${text.slice(Math.max(0, strange - 40), strange + 40)}`);
+          this.report.add('encoding', { where: this.file, text: text.slice(Math.max(0, strange - 40), strange + 40) });
         }
         this.counted = true;
         yield text;

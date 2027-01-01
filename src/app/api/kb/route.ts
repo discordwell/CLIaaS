@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { loadKBArticles, createKBArticle } from '@/lib/data';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
-import { requirePerm } from '@/lib/rbac';
+import { ONLY_ADMINS } from '@/lib/desk/articles';
+import { HOUSE_RULES } from '@/lib/desk/types';
+import { may, requirePerm } from '@/lib/rbac';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +43,7 @@ export async function GET(request: NextRequest) {
     // In DB mode, query directly with workspace filter from auth
     if (process.env.DATABASE_URL) {
       try {
-        const { db } = await import('@/db');
+        const { db } = (await tryDb())!;
         const schema = await import('@/db/schema');
         const { eq, and } = await import('drizzle-orm');
 
@@ -162,6 +165,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    if (categoryPath?.[0] === HOUSE_RULES && !(await may(auth.user, 'automation:edit'))) return NextResponse.json({ error: ONLY_ADMINS }, { status: 403 });
 
     const article = await createKBArticle({
       title,

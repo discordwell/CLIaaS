@@ -137,12 +137,12 @@ const GroupName = ({ item }: { item: Item }) => item.kind === "group" && (
 /** One word on what goes on in a ticket, the most urgent first. */
 function labelFor(m: InboxModel, row: DeskRow): string {
   const { desk } = m;
-  if (desk.outgoingFor(row.id)) return "go:sending";
+  if (row.outgoing) return "go:on its way";
   if (m.asking.has(row.id)) return "agent:asked";
   const claim = row.claim && Date.parse(row.claim.until) > m.now && !isMe(row.claim.actor, desk.me) ? row.claim : null;
   if (claim) return `${claim.actor.kind === "agent" ? "agent" : "person"}:writing`;
   if (desk.memory.unsent(row.id)) return "soon:unsent";
-  if (row.proposal) return m.view === "approval" ? `agent:${Math.round(row.proposal.confidence * 100)}%` : "agent:draft";
+  if (row.proposal) return m.view === "approval" && row.proposal.confidence ? `agent:${Math.round(row.proposal.confidence * 100)}%` : "agent:draft";
   // Whose name follows is the one who is asked.
   if (row.handoff) return row.assignee?.kind === "person" && !isMe(row.assignee, desk.me) ? "ask:asks" : "ask:asks you";
   if (row.status === "open" || m.view === "waiting" || m.view === "hold" || m.view === "solved") return "";
@@ -164,7 +164,7 @@ interface RowProps {
 const Row = memo(function Row({ row, y, minute, current, selected, done, fresh, label, owner, position, size }: RowProps) {
   const now = minute * 60_000 + 30_000;
   const due = dueHere(row, now);
-  const [tone, word] = done ? ["go", done] : label.split(":");
+  const [tone, word] = done && !row.outgoing ? ["go", done] : label.split(":");
   const [whose, who] = owner.split(":");
   const wait = due ? due.waited : (now - Date.parse(row.lastAt)) / 60_000;
   const spoken = [

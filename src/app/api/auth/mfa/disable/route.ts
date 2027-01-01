@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { requirePerm } from '@/lib/rbac';
+import { requirePerson } from '@/lib/rbac';
 import { verifyTotp, decryptSecret } from '@/lib/auth/totp';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { requireDatabase, getMfaRecord, getMfaDeps } from '@/lib/auth/mfa-helpers';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * Requires a valid TOTP code to confirm.
  */
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerson(request);
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<{ code?: string }>(request);

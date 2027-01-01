@@ -44,4 +44,21 @@ describe('how long a customer waits', () => {
     const { ticket } = (await desk.receive('thanks', 'Now something else is broken.'))!;
     expect(ticket).toMatchObject({ status: 'open', waitingSince: ticket.lastAt });
   });
+
+  it('weeks before an import brought the ticket is not late here, and no agent answers it by itself', async () => {
+    const desk = deskWith([['old', 'mina', '2026-01-08T10:00:00.000Z'], ['older', 'mina', '2026-01-02T10:00:00.000Z'], ['fresh', 'mina', '2026-06-08T10:00:00.000Z']]);
+    writeFileSync(join(dirs[0], 'manifest.json'), JSON.stringify({ name: '2026-06-09-100000-zendesk', at: '2026-06-09T10:00:00.000Z' }));
+    const now = Date.parse('2026-06-10T09:00:00.000Z');
+    const rows = (await desk.rows()).sort(byUrgency);
+    expect(rows.map((t) => [t.id, dueFor(t, now)!.state])).toEqual([['fresh', 'late'], ['old', 'old'], ['older', 'old']]);
+
+    await desk.setPolicy({ mode: 'send', minConfidence: 0.8 });
+    const agent = { kind: 'agent', name: 'Claude' } as const;
+    expect(await desk.act('old', { type: 'reply', body: 'Hello', confidence: 1 }, agent)).toMatchObject({ did: 'propose' });
+    expect(await desk.act('fresh', { type: 'reply', body: 'Hello', confidence: 1 }, agent)).toMatchObject({ did: 'reply' });
+
+    // Whoever writes again stands in the queue like everybody else.
+    const { ticket } = (await desk.receive('older', 'Is anybody there?'))!;
+    expect(dueFor(ticket, Date.now())!.state).toBe('late');
+  });
 });

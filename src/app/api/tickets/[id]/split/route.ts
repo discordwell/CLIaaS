@@ -46,6 +46,7 @@ export async function POST(
       type: 'ticket:split',
       data: { sourceTicketId: id, newTicketId: result.newTicketId },
       timestamp: Date.now(),
+      workspaceId: authResult.user.workspaceId,
     });
 
     return NextResponse.json(result);

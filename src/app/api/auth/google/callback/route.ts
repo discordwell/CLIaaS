@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { eq } from 'drizzle-orm';
-import { createToken, setSessionCookie, getJwtSecret } from '@/lib/auth';
+import { getJwtSecret, startSession } from '@/lib/auth';
+import { accountsAt, forgetAccount } from '@/lib/auth/account';
+import { rememberUrl } from '@/lib/auth/url';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,50 +92,20 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${base}/sign-in?error=db_not_configured`);
   }
 
-  const { db } = await import('@/db');
-  const schema = await import('@/db/schema');
-
-  const existing = await db
-    .select({
-      id: schema.users.id,
-      email: schema.users.email,
-      name: schema.users.name,
-      role: schema.users.role,
-      status: schema.users.status,
-      workspaceId: schema.users.workspaceId,
-    })
-    .from(schema.users)
-    .where(eq(schema.users.email, email))
-    .limit(1);
-
-  if (existing.length > 0) {
-    // Existing user — create session and redirect to dashboard
-    const user = existing[0];
-    if (user.status === 'invited') {
-      await db.update(schema.users).set({ status: 'active', updatedAt: new Date() }).where(eq(schema.users.id, user.id));
-    } else if (user.status !== 'active') {
-      return NextResponse.redirect(`${base}/sign-in?error=account_off`);
+  // Google vouches for the address. Known to several desks, it opens the one this person was in first.
+  const accounts = (await accountsAt(email)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const account = accounts.find((a) => a.status === 'active') ?? accounts.find((a) => a.status === 'invited');
+  if (account) {
+    if (account.status === 'invited') {
+      const [{ db }, { users }] = await Promise.all([import('@/db'), import('@/db/schema')]);
+      await db.update(users).set({ status: 'active', linkHash: null, linkUntil: null, updatedAt: new Date() }).where(eq(users.id, account.id));
+      forgetAccount(account.id);
     }
-    const workspace = await db
-      .select({ tenantId: schema.workspaces.tenantId })
-      .from(schema.workspaces)
-      .where(eq(schema.workspaces.id, user.workspaceId))
-      .limit(1);
-
-    const tenantId = workspace[0]?.tenantId || user.workspaceId;
-
-    const token = await createToken({
-      id: user.id,
-      email: user.email!,
-      name: user.name || name,
-      role: user.role as 'owner' | 'admin' | 'agent',
-      workspaceId: user.workspaceId,
-      tenantId,
-    });
-
-    await setSessionCookie(token);
+    await startSession(account);
+    await rememberUrl(request, account);
     return NextResponse.redirect(`${base}/tickets`);
   }
+  if (accounts.length) return NextResponse.redirect(`${base}/sign-in?error=account_off`);
 
   // New user — create a short-lived token and redirect to workspace step
   const signupToken = await new SignJWT({ email, name, purpose: 'google-signup' })

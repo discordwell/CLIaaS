@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { suggestArticles } from '@/lib/kb/text-match';
+import { withPortal } from '@/lib/portal/desk';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * Public endpoint — no auth required.
  * Returns top 5 KB articles matching the query.
  */
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   try {
     const parsed = await parseJsonBody<{
       query?: string;
@@ -39,3 +40,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = (request: NextRequest): Promise<Response> => withPortal(request, () => post(request));

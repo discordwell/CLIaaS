@@ -31,7 +31,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ pluginId: string }> }
 ) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const { pluginId } = await params;

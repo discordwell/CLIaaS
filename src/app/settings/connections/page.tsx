@@ -4,12 +4,15 @@ import Page, { Empty } from "@/components/Page";
 import Connection from "@/components/settings/Connection";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
+import { holdsConnectors } from "@/lib/workspace-in-hand";
 
 export const metadata: Metadata = { title: "Other helpdesks" };
 export const dynamic = "force-dynamic";
 
 export default async function ConnectionsPage() {
-  if (!mayAdminister((await visitorOfPage()).user)) return <Page title="Other helpdesks" back={{ href: "/settings", name: "Settings" }}><Empty title="Only admins see this" /></Page>;
+  const { user, accounts } = await visitorOfPage();
+  if (accounts && !(await holdsConnectors(user.workspaceId))) return <Page title="Other helpdesks" back={{ href: "/settings", name: "Settings" }}><Empty title="Not on this installation">It serves several companies, and another helpdesk can be connected to only one of them. Bring your tickets in with an import.</Empty></Page>;
+  if (!mayAdminister(user)) return <Page title="Other helpdesks" back={{ href: "/settings", name: "Settings" }}><Empty title="Only admins see this" /></Page>;
   const all = getAllConnectorStatuses();
   const connected = all.filter((c) => c.configured);
   return (

@@ -1,5 +1,6 @@
 import type { Ticket } from '@/lib/data';
 import { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES } from './sla-targets';
+import { workspaceInHand } from './workspace-in-hand';
 
 export { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES };
 
@@ -182,29 +183,7 @@ export async function createPolicy(
       const { db } = await import('@/db');
       const schema = await import('@/db/schema');
 
-      // Use the authenticated user's workspace, fall back to env/first workspace
-      let wsId = workspaceId ?? null;
-      if (!wsId) {
-        const { eq } = await import('drizzle-orm');
-        const workspaceName = process.env.CLIAAS_WORKSPACE;
-        if (workspaceName) {
-          const byName = await db
-            .select({ id: schema.workspaces.id })
-            .from(schema.workspaces)
-            .where(eq(schema.workspaces.name, workspaceName))
-            .limit(1);
-          wsId = byName[0]?.id ?? null;
-        }
-        if (!wsId) {
-          const rows = await db
-            .select({ id: schema.workspaces.id })
-            .from(schema.workspaces)
-            .orderBy(schema.workspaces.createdAt)
-            .limit(1);
-          wsId = rows[0]?.id ?? null;
-        }
-      }
-
+      const wsId = workspaceId ?? await workspaceInHand();
       if (wsId) {
         const [row] = await db
           .insert(schema.slaPolicies)

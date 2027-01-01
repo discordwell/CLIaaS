@@ -17,62 +17,6 @@ describe('Phase 0: RBAC enforcement', () => {
     vi.restoreAllMocks();
   });
 
-  describe('requirePerm wrapper', () => {
-    it('falls through to requireRole when RBAC disabled', async () => {
-      process.env.RBAC_ENABLED = 'false';
-      const { requirePerm } = await import('@/lib/rbac/check');
-      const req = buildGetRequest('/test', {
-        headers: buildAuthHeaders({ ...TEST_USER, role: 'agent' }),
-      });
-      const result = await requirePerm(req, 'tickets:view');
-      expect('user' in result).toBe(true);
-    });
-
-    it('falls through with correct fallback role', async () => {
-      process.env.RBAC_ENABLED = 'false';
-      process.env.DATABASE_URL = 'postgresql://dummy:dummy@localhost/dummy';
-      const { requirePerm } = await import('@/lib/rbac/check');
-      // viewer role < admin fallback => should fail
-      const req = buildGetRequest('/test', {
-        headers: buildAuthHeaders({ ...TEST_USER, role: 'viewer' }),
-      });
-      const result = await requirePerm(req, 'admin:settings', 'admin');
-      expect('error' in result).toBe(true);
-    });
-
-    it('checks permission bitfield when RBAC enabled', async () => {
-      process.env.RBAC_ENABLED = 'true';
-      const { requirePerm } = await import('@/lib/rbac/check');
-      const { encodeBitfield } = await import('@/lib/rbac/bitfield');
-
-      const bitfield = encodeBitfield(['tickets:view']);
-      const req = buildGetRequest('/test', {
-        headers: {
-          ...buildAuthHeaders(TEST_USER),
-          'x-user-permissions': bitfield.toString(),
-        },
-      });
-      const result = await requirePerm(req, 'tickets:view');
-      expect('user' in result).toBe(true);
-    });
-
-    it('denies when permission bit not set', async () => {
-      process.env.RBAC_ENABLED = 'true';
-      const { requirePerm } = await import('@/lib/rbac/check');
-      const { encodeBitfield } = await import('@/lib/rbac/bitfield');
-
-      const bitfield = encodeBitfield(['tickets:view']); // only tickets:view
-      const req = buildGetRequest('/test', {
-        headers: {
-          ...buildAuthHeaders(TEST_USER),
-          'x-user-permissions': bitfield.toString(),
-        },
-      });
-      const result = await requirePerm(req, 'admin:settings');
-      expect('error' in result).toBe(true);
-    });
-  });
-
   describe('light_agent blocked from public reply', () => {
     it('light_agent has no tickets:reply_public permission', async () => {
       const { BUILTIN_ROLE_MATRIX } = await import('@/lib/rbac/constants');
@@ -90,23 +34,6 @@ describe('Phase 0: RBAC enforcement', () => {
       expect(collabPerms).toContain('tickets:reply_internal');
       expect(collabPerms).not.toContain('tickets:reply_public');
       expect(collabPerms).not.toContain('customers:view');
-    });
-  });
-
-  describe('JWT permission bitfield', () => {
-    it('createToken includes p claim when RBAC enabled', async () => {
-      process.env.RBAC_ENABLED = 'true';
-      vi.doMock('next/headers', () => ({
-        cookies: vi.fn().mockResolvedValue({
-          get: vi.fn(), set: vi.fn(), delete: vi.fn(),
-        }),
-      }));
-      const { createToken, verifyToken } = await import('@/lib/auth');
-      const token = await createToken(TEST_USER);
-      expect(token).toBeTruthy();
-      // Verify the token can be decoded
-      const decoded = await verifyToken(token);
-      expect(decoded).toBeTruthy();
     });
   });
 });

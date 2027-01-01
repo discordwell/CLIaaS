@@ -1,11 +1,13 @@
-import type { Metadata } from "next";
-import SignIn from "@/components/portal/SignIn";
-import Tickets from "@/components/portal/Tickets";
-import { linkWorks, signedIn } from "@/components/portal/way";
+import { notFound, redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+import { portalDesk, slugOfDesk } from "@/lib/portal/desk";
 
-export const metadata: Metadata = { title: "Your tickets" };
 export const dynamic = "force-dynamic";
 
+/** Without a short name: the only desk there is, or the one of the teammate who looks. Never just any. */
 export default async function PortalPage() {
-  return (await signedIn()) ? <Tickets mails={linkWorks()} /> : <SignIn mails={linkWorks()} />;
+  const session = await getSession();
+  const slug = session ? await slugOfDesk(session.workspaceId) : (await portalDesk())?.slug;
+  if (!slug) notFound();
+  redirect(`/portal/${slug}`);
 }

@@ -14,7 +14,7 @@ import { unpackInto } from './wire';
 
 export async function withImporter(request: Request, run: (importer: Importer, user: AuthUser) => Promise<Response>): Promise<Response> {
   // An import makes customers and teammates: that is for whoever runs the workspace.
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
   try {
     return await run(await importerFor(auth.user.workspaceId), auth.user);

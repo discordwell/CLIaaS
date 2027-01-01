@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { buildAuthHeaders } from '@/__tests__/helpers';
 
 /**
  * Tests for MFA setup hijacking prevention.
@@ -52,12 +53,7 @@ describe('MFA setup hijack prevention', () => {
   function makeAuthRequest() {
     return new Request('http://localhost:3000/api/auth/mfa/setup', {
       method: 'POST',
-      headers: {
-        'x-user-id': 'user-1',
-        'x-workspace-id': 'ws-1',
-        'x-user-role': 'admin',
-        'x-user-email': 'admin@test.com',
-      },
+      headers: buildAuthHeaders(),
     }) as unknown as import('next/server').NextRequest;
   }
 

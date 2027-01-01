@@ -3,7 +3,8 @@ import Link from "next/link";
 import Page, { Empty } from "@/components/Page";
 import { plain } from "@/lib/article-text";
 import { daysAgo } from "@/lib/ago";
-import { deskOfPage } from "@/lib/desk/page";
+import { deskAndRight } from "@/lib/desk/page";
+import { searchable, searchWords } from "@/lib/desk/searchable";
 
 export const metadata: Metadata = { title: "Articles" };
 export const dynamic = "force-dynamic";
@@ -13,10 +14,10 @@ const READERS = { public: "", internal: "team only", draft: "draft" };
 
 export default async function ArticlesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  const desk = await deskOfPage();
+  const { desk, mayChange } = await deskAndRight("kb:edit");
   const [all, { proposals }] = await Promise.all([desk.store.library(), desk.store.activity(daysAgo(DAYS))]);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const articles = all.filter((a) => words.every((w) => `${a.title}\n${a.category}\n${a.body}`.toLowerCase().includes(w)));
+  const words = searchWords(q);
+  const articles = all.filter((a) => { const text = words.length ? searchable(`${a.title}\n${a.category}\n${a.body}`) : ""; return words.every((w) => text.includes(w)); });
   const used = new Map<string, number>();
   for (const p of proposals) if (p.state === "sent") for (const id of new Set(p.sources.map((s) => s.id))) used.set(id, (used.get(id) ?? 0) + 1);
   const shelves = Map.groupBy(articles, (a) => a.category);
@@ -25,7 +26,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
     <Page title="Articles" actions={
       <>
         {all.length > 0 && <form className="w-full sm:w-64"><input className="input" type="search" name="q" defaultValue={q} placeholder="Search" aria-label="Search articles" /></form>}
-        <Link className="btn btn-main" href="/kb/new">New article</Link>
+        {mayChange && <Link className="btn btn-main" href="/kb/new">New article</Link>}
       </>
     }>
       {!all.length ? (

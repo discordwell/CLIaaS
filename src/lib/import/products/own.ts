@@ -78,6 +78,7 @@ export function settleOwn(own: OwnRecords, build: Builder, provider?: string): v
     intake.ticket({
       id, number: ref(t.number) ?? undefined, where: `ticket ${id}`, subject: str(t.subject), status: str(t.status), priority: str(t.priority), channel: str(t.channel),
       requester: who(t.requester), assignee: who(t.assignee), tags: names(t.tags), createdAt: t.createdAt, updatedAt: t.updatedAt,
+      ...(str(t.said) ? { said: str(t.said)! } : {}), ...(t.quiet === true ? { quiet: true } : {}),
     });
     tickets.set(ref(t.id)!, { into: intake, id });
   }

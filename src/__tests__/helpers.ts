@@ -3,12 +3,13 @@
  * Provides JWT creation, request builders, and common fixtures.
  */
 
-import { createToken, type SessionUser } from '@/lib/auth';
+import { createHmac } from 'crypto';
+import type { SessionUser } from '@/lib/auth';
 
 // ---- Test Fixtures ----
 
 export const TEST_USER: SessionUser = {
-  id: 'test-user-001',
+  id: '00000000-0000-4000-8000-000000000001',
   email: 'agent@cliaas.test',
   name: 'Test Agent',
   role: 'admin',
@@ -17,7 +18,7 @@ export const TEST_USER: SessionUser = {
 };
 
 export const TEST_USER_AGENT: SessionUser = {
-  id: 'test-user-002',
+  id: '00000000-0000-4000-8000-000000000002',
   email: 'agent2@cliaas.test',
   name: 'Second Agent',
   role: 'agent',
@@ -27,11 +28,18 @@ export const TEST_USER_AGENT: SessionUser = {
 
 // ---- Token Helpers ----
 
-/**
- * Create a valid JWT token for the given user (defaults to TEST_USER).
- */
-export async function createTestToken(user: SessionUser = TEST_USER): Promise<string> {
-  return createToken(user);
+/** From now on the program knows this account, as if it had just asked the database. */
+export function knowAccount(user: SessionUser, more: { active?: boolean; sessionVersion?: number } = {}): void {
+  const known = (globalThis.__cliaasAccounts ??= new Map());
+  known.set(user.id, { account: { active: true, sessionVersion: 0, ...user, ...more }, until: Infinity });
+}
+
+/** A session of this user (TEST_USER by default), whom the program then knows. */
+export function createTestToken(user: SessionUser = TEST_USER): string {
+  knowAccount(user);
+  const part = (x: unknown) => Buffer.from(JSON.stringify(x)).toString('base64url');
+  const said = `${part({ alg: 'HS256' })}.${part({ id: user.id, v: 0, exp: Math.floor(Date.now() / 1000) + 3600 })}`;
+  return `${said}.${createHmac('sha256', process.env.AUTH_SECRET || 'cliaas-dev-secret-change-in-production').update(said).digest('base64url')}`;
 }
 
 // ---- Request Builders ----
@@ -128,20 +136,9 @@ export function buildPatchRequest(
   });
 }
 
-/**
- * Build headers that simulate middleware-set auth headers.
- * Useful for testing route-level auth guards (requireAuth, requireRole).
- */
-export function buildAuthHeaders(
-  user: Partial<SessionUser> = TEST_USER,
-): Record<string, string> {
-  return {
-    'x-user-id': user.id ?? TEST_USER.id,
-    'x-workspace-id': user.workspaceId ?? TEST_USER.workspaceId,
-    'x-user-role': user.role ?? TEST_USER.role,
-    'x-user-email': user.email ?? TEST_USER.email,
-  };
-}
+/** The headers of a request by this user. */
+export const buildAuthHeaders = (user: Partial<SessionUser> = TEST_USER): Record<string, string> =>
+  ({ cookie: `cliaas-session=${createTestToken({ ...TEST_USER, ...user })}` });
 
 /**
  * Build a DELETE Request with optional auth token.

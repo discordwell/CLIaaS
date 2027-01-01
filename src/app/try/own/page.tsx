@@ -22,7 +22,7 @@ export default async function OwnPage() {
         <h1 className="text-4xl font-bold leading-tight tracking-tight">Your own desk</h1>
         {home === null && (
           <>
-            <p className="mt-4 text-lg leading-relaxed text-zinc-600">An account gives you an empty desk. Then you bring your tickets, or start with the next one.</p>
+            <p className="mt-4 text-lg leading-relaxed text-zinc-600">An account gives you an empty desk. Then you connect your mailbox, or bring the tickets you have.</p>
             <div className="mt-8 flex flex-wrap items-center gap-6">
               <Link href="/sign-up" className={main}>Sign up</Link>
               <Link href="/sign-in" className={link}>Sign in</Link>
@@ -30,12 +30,12 @@ export default async function OwnPage() {
           </>
         )}
         {home === "account" && (
-          <div className="mt-8 flex flex-wrap items-center gap-6">{go("/tickets", "Back to my tickets", main)}{go("/import", "Import tickets", link)}</div>
+          <div className="mt-8 flex flex-wrap items-center gap-6">{go("/tickets", "Back to my tickets", main)}{go("/settings/email", "Connect your mailbox", link)}{go("/import", "Import tickets", link)}</div>
         )}
         {home === "files" && (
           <>
             <p className="mt-4 text-lg leading-relaxed text-zinc-600">There are no accounts here: this installation keeps one desk in files, and everybody who can open this page works at it.</p>
-            <div className="mt-8 flex flex-wrap items-center gap-6">{go("/tickets", "Open this desk", main)}{go("/import", "Import tickets", link)}</div>
+            <div className="mt-8 flex flex-wrap items-center gap-6">{go("/tickets", "Open this desk", main)}{go("/settings/email", "Connect your mailbox", link)}{go("/import", "Import tickets", link)}</div>
           </>
         )}
         <dl className="mt-14 border-t border-zinc-950">

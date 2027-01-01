@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { requirePerm } from '@/lib/rbac';
-import { VALID_SCOPES } from '@/lib/api-auth';
+import { KEY_SCOPES, requirePerm } from '@/lib/rbac';
 import { createApiKey, listApiKeys } from '@/lib/api-keys';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 
@@ -11,7 +10,7 @@ export const dynamic = 'force-dynamic';
  * GET /api/api-keys — List all active API keys for the workspace.
  */
 export async function GET(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:api_keys');
   if ('error' in auth) return auth.error;
 
   try {
@@ -29,7 +28,7 @@ export async function GET(request: NextRequest) {
  * POST /api/api-keys — Create a new API key. Returns the raw key once.
  */
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:api_keys');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<{
@@ -68,7 +67,7 @@ export async function POST(request: NextRequest) {
 
     // Validate scopes
     if (scopes && scopes.length > 0) {
-      const validSet = new Set<string>(VALID_SCOPES);
+      const validSet = new Set(KEY_SCOPES);
       const invalid = scopes.filter(s => !validSet.has(s));
       if (invalid.length > 0) {
         return NextResponse.json(

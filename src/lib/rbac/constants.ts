@@ -127,17 +127,23 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'time:log': 'Log time',
 };
 
-/**
- * Built-in role → permission key matrix.
- * Each role gets the listed permission keys by default.
- */
-export const BUILTIN_ROLE_MATRIX: Record<BuiltinRole, readonly string[]> = {
-  owner: [...PERMISSION_KEYS],
+const VIEWS = PERMISSION_KEYS.filter((key) => key.endsWith(':view'));
 
-  admin: PERMISSION_KEYS.filter((k) => k !== 'admin:billing'),
+/**
+ * Who may do what: the one table, and every route asks for one of these keys.
+ * In words: a viewer reads everything and changes nothing; an agent works on
+ * tickets, articles and customers; what holds for the whole desk (rules, reply
+ * times, what agents may send, team, keys, webhooks, import, the portal) is for
+ * admins, and the bill for the owner. An API key is at most an agent
+ * (lib/api-keys.ts).
+ */
+export const BUILTIN_ROLE_MATRIX: Record<BuiltinRole, readonly PermissionKey[]> = {
+  owner: PERMISSION_KEYS,
+
+  admin: PERMISSION_KEYS.filter((key) => key !== 'admin:billing'),
 
   agent: [
-    'tickets:view',
+    ...VIEWS,
     'tickets:reply_public',
     'tickets:reply_internal',
     'tickets:create',
@@ -145,38 +151,23 @@ export const BUILTIN_ROLE_MATRIX: Record<BuiltinRole, readonly string[]> = {
     'tickets:update_priority',
     'tickets:update_assignee',
     'tickets:merge',
-    'kb:view',
     'kb:edit',
-    'customers:view',
     'customers:edit',
     'customers:merge',
-    'analytics:view',
-    'automation:view',
-    'channels:view',
-    'qa:view',
     'qa:review',
-    'forums:view',
-    'campaigns:view',
-    'time:view',
     'time:log',
   ],
 
-  light_agent: [
-    'tickets:view',
-    'tickets:reply_internal',
-    'kb:view',
-    'customers:view',
-    'forums:view',
-  ],
+  /** Reads and writes notes. */
+  light_agent: [...VIEWS, 'tickets:reply_internal'],
 
-  collaborator: [
-    'tickets:view',
-    'tickets:reply_internal',
-  ],
+  /** Only tickets this person was added to: a route has to look at which ones (`requirePerm` with `singleTickets`). */
+  collaborator: ['tickets:view', 'tickets:reply_internal'],
 
-  viewer: [
-    'kb:view',
-    'analytics:view',
-    'forums:view',
-  ],
+  viewer: VIEWS,
 };
+
+/** What a key can be limited to: `tickets:read`, `tickets:write` and so on, or `*` for everything an agent may. Writing includes reading. */
+export const KEY_SCOPES: readonly string[] = [
+  '*', ...new Set(BUILTIN_ROLE_MATRIX.agent.map((key) => key.split(':')[0]).flatMap((area) => [`${area}:read`, `${area}:write`])),
+];

@@ -4,9 +4,12 @@
  * falls off again when it refuses.
  */
 
-import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Policy } from '@/lib/desk/types';
-import { Memory, type TextKind } from './memory';
-import { keepReplyTimes, newest } from './views';
+import { snippetOf } from '@/lib/desk/fold';
+import { newId, planChange } from '@/lib/desk/plan';
+import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Outgoing, Policy, Teammate } from '@/lib/desk/types';
+import { Memory, type Decision, type TextKind } from './memory';
+import { keepReplyTimes, newest, readyToSearch } from './views';
+import { sentText } from './words';
 
 export interface Step { ref: string; action: Action }
 type Failure = { ok: false; code: 'not_found' | 'invalid' | 'conflict' | 'offline' | 'signed_out'; error: string; newer?: unknown[] };
@@ -14,24 +17,23 @@ export type Outcome = Extract<ActResult, { ok: true }> | Failure;
 
 interface Overlay { id: number; ids: ReadonlySet<string>; change: (row: DeskRow) => DeskRow }
 
-/** Replies on their way: they wait here for a moment, so that they can be taken back. */
-export interface Outgoing {
-  id: number;
-  steps: Step[];
-  /** What stands in the thread meanwhile. */
-  text: string | null;
-  kind: 'reply' | 'edit' | 'approve';
-  at: number;
+/** A decision of which this page waits to hear the end. */
+export interface Pending extends Decision {
+  /** By the clock of this machine. */
   goesAt: number;
+  /** The desk could not be reached yet. */
+  unheard: boolean;
+  tries: number;
   overlay: number;
-  lastAt: Map<string, string>;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
-interface Undoable { ids: string[]; out?: Outgoing; run: () => void }
+interface Undoable { ids: string[]; out?: Pending; run: () => void }
 
 export interface Notice {
   text: string;
+  /** Instead of the text: how long this can still be taken back. */
+  out?: Pending;
   tone: 'plain' | 'bad';
   undo?: boolean;
   /** Opens this ticket. */
@@ -39,7 +41,7 @@ export interface Notice {
   href?: { to: string; name: string };
 }
 
-const HOLD_BACK_MS = 5_000;
+const HOLD_SECONDS = 5;
 const AT_ONCE = 500;
 const KEEP_THREADS = 300;
 const OFFLINE: Failure = { ok: false, code: 'offline', error: 'No connection. Nothing was changed.' };
@@ -60,6 +62,11 @@ export function applyEdits(row: DeskRow, edits: Edits): DeskRow {
   };
 }
 
+/** How a ticket stands when the answer that is on its way has gone out. */
+const answered = (row: DeskRow, { sets, body, at }: Outgoing): DeskRow => ({
+  ...row, ...sets, proposal: null, handoff: null, claim: null, lastFrom: 'us', lastAt: at, waitingSince: null, snippet: snippetOf(body),
+});
+
 export class DeskClient {
   state: 'loading' | 'ready' | 'failed' = 'loading';
   /** Off: changes of others do not arrive. */
@@ -67,11 +74,13 @@ export class DeskClient {
   signedOut = false;
   me: Actor = { kind: 'person', name: 'You' };
   sample = false;
-  people: Actor[] = [];
+  /** A viewer: sees everything here and changes nothing. */
+  readOnly = false;
+  people: Teammate[] = [];
   policy: Policy = { mode: 'propose', minConfidence: 0.9 };
   memory!: Memory;
   notice: Notice | null = null;
-  outgoing: Outgoing[] = [];
+  outgoing: Pending[] = [];
   /** Counts up with every change of the tickets shown. */
   version = 0;
   loadError = '';
@@ -90,6 +99,8 @@ export class DeskClient {
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
   private ids = 0;
+  /** Gone out since somebody was last told. */
+  private untold = 0;
   private stopped = false;
   /** Server clock minus ours. */
   private skew = 0;
@@ -120,7 +131,7 @@ export class DeskClient {
 
   private over(row: DeskRow): DeskRow {
     for (const o of this.overlays) if (o.ids.has(row.id)) row = o.change(row);
-    return row;
+    return row.outgoing ? answered(row, row.outgoing) : row;
   }
 
   find(ref: string): DeskRow | undefined {
@@ -158,6 +169,11 @@ export class DeskClient {
     this.hangUp();
     this.leave();
     clearTimeout(this.noticeTimer);
+    // The desk sends them without us; the next visit asks what became of them.
+    for (const out of this.outgoing.splice(0)) clearTimeout(out.timer);
+    this.overlays = [];
+    this.undoables = [];
+    this.shownRows = null;
   }
 
   private async load(): Promise<void> {
@@ -165,7 +181,7 @@ export class DeskClient {
       const res = await fetch('/api/desk', { credentials: 'same-origin' });
       if (res.status === 401) return this.endSession();
       if (!res.ok) throw new Error(res.status === 403 ? 'You may not see tickets here.' : 'The tickets could not be loaded.');
-      const body = (await res.json()) as { me: Actor; sample: boolean; people: Actor[]; policy: Policy; rows: DeskRow[]; cursor: string };
+      const body = (await res.json()) as { me: Actor; sample: boolean; readOnly?: boolean; people: Teammate[]; policy: Policy; rows: DeskRow[]; cursor: string };
       if (this.stopped) return;
       const date = Date.parse(res.headers.get('date') ?? '');
       // The header has whole seconds only.
@@ -173,6 +189,7 @@ export class DeskClient {
       this.rows = new Map(body.rows.sort(newest).map((r) => [r.id, r]));
       this.me = body.me;
       this.sample = body.sample;
+      this.readOnly = !!body.readOnly;
       this.people = body.people;
       this.policy = body.policy;
       keepReplyTimes(body.policy.replyWithin);
@@ -182,8 +199,9 @@ export class DeskClient {
       for (const t of this.threads.values()) t.stale = true;
       this.state = 'ready';
       this.touch();
+      readyToSearch(this.all());
       this.listen();
-      void this.checkLeft();
+      for (const decision of this.memory.decisions()) if (!this.outgoing.some((o) => o.steps[0].id === decision.steps[0].id)) this.follow(decision);
       if (this.watching) void this.loadThread(this.watching);
     } catch (err) {
       if (this.stopped) return;
@@ -244,6 +262,7 @@ export class DeskClient {
       if (!res.ok) throw new Error(String(res.status));
       this.take((await res.json()) as Changes);
       this.listen();
+      if (this.watching) void this.loadThread(this.watching);
     } catch {
       this.lost();
     }
@@ -286,10 +305,15 @@ export class DeskClient {
     if (running) return running;
     if (known) known.stale = false;
     const run = (async () => {
+      let again = 300;
       try {
         const res = await fetch(`/api/desk/tickets/${encodeURIComponent(id)}`);
         if (res.status === 401) return this.endSession();
-        if (!res.ok) return;
+        if (!res.ok) {
+          // A ticket that is gone does not come back; a desk that stumbled does.
+          again = res.status === 404 ? 0 : 2_000;
+          return;
+        }
         const thread = (await res.json()) as DeskThread;
         this.threads.delete(id);
         this.threads.set(id, { thread, stale: false });
@@ -300,10 +324,12 @@ export class DeskClient {
         else if (!row) this.rows.set(id, thread.ticket);
         this.touch(!row);
       } catch {
-        if (known) known.stale = true;
+        again = 2_000;
       } finally {
         this.fetching.delete(id);
-        if (this.watching === id && this.threads.get(id)?.stale) setTimeout(() => { if (this.watching === id) void this.loadThread(id); }, 300);
+        const now = this.threads.get(id);
+        if (now && now === known && again !== 300) now.stale = true;
+        if (again && this.watching === id && (!now || now.stale)) setTimeout(() => { if (this.watching === id) void this.loadThread(id); }, again);
       }
     })();
     this.fetching.set(id, run);
@@ -330,20 +356,24 @@ export class DeskClient {
   }
 
   private async post(url: string, body: unknown, expect: number): Promise<Outcome[]> {
+    const all = (one: Failure) => Array<Outcome>(expect).fill(one);
     try {
       const text = JSON.stringify(body);
-      // `keepalive`: what was sent arrives also when the page is closed in the same moment.
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text, keepalive: text.length < 30_000 });
+      // `keepalive`: what was sent arrives also when the page is closed in the same moment. A browser lets 64 KB travel like that.
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text, keepalive: new Blob([text]).size < 60_000 });
       if (res.status === 401) {
         this.endSession();
-        return Array<Outcome>(expect).fill({ ok: false, code: 'signed_out', error: 'You are signed out.' });
+        return all({ ok: false, code: 'signed_out', error: 'You are signed out.' });
       }
       const answer = (await res.json()) as (Outcome & { results?: undefined }) | { ok: boolean; results: Outcome[]; error?: string };
+      const error = (answer as Failure).error ?? 'That did not work.';
+      // The desk is not itself: that says nothing about what was asked.
+      if (res.status === 429 || (res.status >= 500 && res.status !== 507)) return all({ ok: false, code: 'offline', error });
       const results = answer.results ?? [answer as Outcome];
       for (const r of results) if (r.ok) this.put(r.ticket);
-      return results.length === expect ? results : Array<Outcome>(expect).fill({ ok: false, code: 'invalid', error: (answer as Failure).error ?? 'That did not work.' });
+      return results.length === expect ? results : all({ ok: false, code: 'invalid', error });
     } catch {
-      return Array<Outcome>(expect).fill(OFFLINE);
+      return all(OFFLINE);
     }
   }
 
@@ -398,90 +428,120 @@ export class DeskClient {
     this.report([result], [id]);
   }
 
-  /** Holds a reply back for some seconds, then sends it. */
-  hold(kind: Outgoing['kind'], steps: Step[], text: string | null, label: string): void {
-    const now = new Date(this.now).toISOString();
-    const ids = steps.map((s) => s.ref);
-    const rows = ids.map((id) => this.row(id)!);
-    const lastAt = new Map(rows.map((r) => [r.id, r.lastAt]));
-    const byId = new Map(steps.map((s) => [s.ref, s.action]));
-    const drafts = new Map(ids.map((id) => [id, this.thread(id)?.proposals.find((p) => p.state === 'waiting')]));
-    const overlay = this.lay(ids, (row) => {
-      const action = byId.get(row.id)!;
-      const asked = 'edits' in action ? action.edits : undefined;
-      const edits: Edits = { ...(action.type === 'approve' ? drafts.get(row.id)?.edits : undefined), ...asked };
-      if (!edits.status && (row.status === 'open' || (action.type === 'reply' && row.status === 'on_hold'))) edits.status = 'pending';
-      if (action.type === 'reply' && !row.assignee && edits.assignee === undefined) edits.assignee = this.me;
-      return { ...applyEdits(row, edits), proposal: null, handoff: null, claim: null, lastFrom: 'us', lastAt: now, waitingSince: null, snippet: text ?? drafts.get(row.id)?.body ?? row.snippet };
-    });
-    const out: Outgoing = { id: ++this.ids, steps, text, kind, at: this.now, goesAt: Date.now() + HOLD_BACK_MS, overlay, lastAt, timer: setTimeout(() => void this.go(out), HOLD_BACK_MS) };
+  /** Sends answers. The desk holds each for some seconds and then sends it by itself, whatever becomes of this page. */
+  decide(kind: Decision['kind'], steps: Array<{ ref: string; action: Outgoing['action'] }>): void {
+    const decision: Decision = { kind, at: Date.now(), undone: false, steps: steps.map((s) => ({ ...s, id: newId() })) };
+    this.memory.keepDecision(decision);
+    for (const s of steps) this.claimed.delete(s.ref);
+    this.follow(decision);
+  }
+
+  private follow(decision: Decision): void {
+    const ids = decision.steps.map((s) => s.ref);
+    const out: Pending = { ...decision, goesAt: decision.at + HOLD_SECONDS * 1_000, unheard: false, tries: 0, overlay: this.lay(ids, this.expected(decision)) };
     this.outgoing.push(out);
-    for (const id of ids) this.claimed.delete(id);
-    this.undoables.push({ ids, out, run: () => {
-      this.drop(out);
-      this.say({ text: 'Not sent.', tone: 'plain' });
-    } });
-    this.say({ text: `${label}.`, tone: 'plain', undo: true }, HOLD_BACK_MS);
+    if (!out.undone) {
+      this.undoables.push({ ids, out, run: () => this.takeBack(out) });
+      this.say({ text: '', out, tone: 'plain', undo: true }, 0);
+    }
+    void this.ask(out);
   }
 
-  outgoingFor(id: string): Outgoing | undefined {
-    return this.outgoing.find((o) => o.lastAt.has(id));
+  /** The same rules as on the server say how the tickets will look, before the server has said anything. */
+  private expected({ steps }: Decision): (row: DeskRow) => DeskRow {
+    const now = new Date(this.now);
+    const held = new Map(steps.map(({ ref, id, action }) => {
+      const thread = this.thread(ref);
+      const ticket = this.rows.get(ref);
+      const plan = thread && ticket && planChange({ ...thread, ticket }, { ...action, hold: { id, seconds: HOLD_SECONDS } }, this.me, this.policy, now);
+      return [ref, plan && 'patch' in plan ? plan.patch?.outgoing : undefined];
+    }));
+    return (row) => ({ ...row, outgoing: held.get(row.id) ?? row.outgoing });
   }
 
-  private drop(out: Outgoing): void {
+  /** Tells the desk of a decision, or asks what became of it: for the desk that is the same. */
+  private async ask(out: Pending): Promise<void> {
     clearTimeout(out.timer);
+    const { undone } = out;
+    const results = await this.run(out.steps.map(({ ref, id, action }) => ({ ref, action: undone ? { type: 'withdraw', id } : { ...action, hold: { id, seconds: HOLD_SECONDS } } })));
+    // Left, or taken back meanwhile: then another question is on its way.
+    if (!this.outgoing.includes(out) || out.undone !== undone) return;
+    const again = (ms: number) => { clearTimeout(out.timer); out.timer = setTimeout(() => void this.ask(out), ms); };
+    out.unheard = results.some((r) => !r.ok && (r.code === 'offline' || r.code === 'signed_out'));
+    if (out.unheard) {
+      if (!this.signedOut) again(Math.min(10_000, 1_000 * 2 ** out.tries++));
+      return this.changed();
+    }
+    this.lift(out.overlay);
+    const held = results.filter((r) => r.ok && r.did === 'hold');
+    if (!held.length) return this.ended(out, results);
+    // Heard of it just now: the seconds begin.
+    if (held.some((r) => r.ok && r.events.length)) out.goesAt = Date.now() + HOLD_SECONDS * 1_000;
+    again(Math.max(200, out.goesAt + 100 - Date.now()));
+    this.changed();
+  }
+
+  private ended(out: Pending, results: Outcome[]): void {
     this.outgoing = this.outgoing.filter((o) => o !== out);
     this.undoables = this.undoables.filter((u) => u.out !== out);
-    this.lift(out.overlay);
-  }
-
-  private async go(out: Outgoing): Promise<void> {
-    this.undoables = this.undoables.filter((u) => u.out !== out);
-    const held = out.steps.filter((s) => {
-      const row = this.rows.get(s.ref);
-      return row && row.lastFrom === 'customer' && row.lastAt > out.lastAt.get(s.ref)!;
-    });
-    const steps = out.steps.filter((s) => !held.includes(s));
-    const results = steps.length ? await this.deliver(out, steps) : [];
-    this.drop(out);
-    const back = [...held, ...steps.filter((_, i) => !results[i].ok)].map((s) => s.ref);
-    if (back.length) this.returned(back);
-    if (held.length) {
-      const id = held[0].ref;
-      this.say({ text: `Not sent: ${this.rows.get(id)!.requester.name} wrote again meanwhile.`, tone: 'bad', ticketId: id }, 0);
+    this.memory.forgetDecision(out);
+    const refs = out.steps.map((s) => s.ref);
+    const went = results.map((r) => (out.undone ? !r.ok : r.ok));
+    if (out.kind !== 'approve') refs.forEach((ref, i) => { if (went[i]) this.memory.keep(ref, out.kind as 'reply' | 'edit', ''); });
+    this.touch();
+    if (out.undone) {
+      const late = went.indexOf(true);
+      if (late < 0) this.say({ text: 'Not sent.', tone: 'plain' });
+      else this.say({ text: `Too late: ${went.length > 1 ? `${went.filter(Boolean).length} of them have` : 'it has'} gone out already.`, tone: 'bad', ticketId: refs[late] }, 0);
+      return;
     }
-    this.report(results, steps.map((s) => s.ref), 'Not sent: ');
+    const back = refs.filter((_, i) => !went[i]);
+    if (back.length) this.returned(back);
+    const sent = results.filter((r) => r.ok);
+    this.untold += sent.length;
+    if (this.report(results, refs, 'Not sent: ')) return;
+    // Something newer is being said: that somebody can still take back.
+    if (this.notice && this.notice.out !== out) return;
+    this.say({ ...sentText(sent[0].ticket.requester.name, sent[0].delivery, this.untold, this.sample), tone: 'plain' });
+    this.untold = 0;
   }
 
-  /** The text is forgotten only when it has arrived; if the page closes before that, the next visit looks (`checkLeft`). */
-  private async deliver(out: Outgoing, steps: Step[]): Promise<Outcome[]> {
-    const { kind, text } = out;
-    if (kind !== 'approve') for (const s of steps) this.memory.leaving(s.ref, kind);
-    const results = await this.run(steps);
-    if (kind !== 'approve') steps.forEach((s, i) => this.memory.keep(s.ref, kind, results[i].ok ? '' : text ?? ''));
-    return results;
+  private takeBack(out: Pending): void {
+    out.undone = true;
+    out.tries = 0;
+    this.memory.keepDecision(out);
+    this.lift(out.overlay);
+    out.overlay = this.lay(out.steps.map((s) => s.ref), (row) => ({ ...row, outgoing: null }));
+    this.hush();
+    void this.ask(out);
+  }
+
+  /** This person's decision on a ticket, or what somebody else is sending. */
+  pendingFor(id: string): Pending | undefined {
+    return this.outgoing.find((o) => !o.undone && o.steps.some((s) => s.ref === id));
   }
 
   /** Says what did not work. Quiet when everything did. */
-  private report(results: Outcome[], ids: string[], prefix = ''): void {
+  private report(results: Outcome[], ids: string[], prefix = ''): boolean {
     const failed = results.flatMap((r, i) => (r.ok ? [] : [{ r, id: ids[i] }]));
     if (failed.length) {
       const { r, id } = failed[0];
-      if (r.code === 'signed_out') return;
+      if (r.code === 'signed_out') return true;
       const known = this.threads.get(id);
       if (known) known.stale = true;
       void this.loadThread(id);
       const which = this.rows.get(id);
       const others = failed.length > 1 ? ` (and ${failed.length - 1} more)` : '';
       this.say({ text: `${prefix}${which ? `#${which.number}: ` : ''}${r.error}${others}`, tone: 'bad', ticketId: id }, 0);
-      return;
+      return true;
     }
     const undelivered = results.find((r) => r.ok && r.delivery && !r.delivery.ok);
     if (undelivered?.ok) this.say({ text: `#${undelivered.ticket.number} is saved but did not go out: ${undelivered.delivery!.error}`, tone: 'bad', ticketId: undelivered.ticket.id }, 0);
+    return !!undelivered;
   }
 
   /** Takes the last thing back. Returns the tickets it was about. */
-  undo(): { ids: string[]; out?: Outgoing } | null {
+  undo(): { ids: string[]; out?: Pending } | null {
     const last = this.undoables.pop();
     last?.run();
     return last ?? null;
@@ -559,11 +619,18 @@ export class DeskClient {
     if (document.hidden) {
       // A browser allows six connections to one address: tabs in the background give theirs back.
       this.retry = setTimeout(() => { if (document.hidden) this.hangUp(); }, 10_000);
-      if (matchMedia('(pointer: coarse)').matches) this.flush();
-    } else if (!this.source && this.state === 'ready' && !this.signedOut) void this.reconnect();
+      return;
+    }
+    if (!this.source && this.state === 'ready' && !this.signedOut) void this.reconnect();
+    for (const out of this.outgoing) void this.ask(out);
   };
   private readonly onOffline = () => this.lost();
-  private readonly onOnline = () => { this.tries = 0; clearTimeout(this.retry); void this.reconnect(); };
+  private readonly onOnline = () => {
+    this.tries = 0;
+    clearTimeout(this.retry);
+    void this.reconnect();
+    for (const out of this.outgoing) void this.ask(out);
+  };
   private readonly onLeave = () => this.leave();
 
   private listenToPage(on: boolean): void {
@@ -574,31 +641,7 @@ export class DeskClient {
     window[act]('pagehide', this.onLeave);
   }
 
-  /** Whatever still waits goes out now. */
-  private flush(): void {
-    for (const out of this.outgoing.splice(0)) {
-      clearTimeout(out.timer);
-      this.undoables = this.undoables.filter((u) => u.out !== out);
-      void this.deliver(out, out.steps).then((results) => {
-        this.lift(out.overlay);
-        this.report(results, out.steps.map((s) => s.ref), 'Not sent: ');
-      });
-    }
-  }
-
   private leave(): void {
-    this.flush();
     for (const id of [...this.claimed.keys()]) this.release(id);
-  }
-
-  /** Replies that were on their way when the page was closed: did they arrive? */
-  private async checkLeft(): Promise<void> {
-    for (const { ticketId, kind, text } of this.memory.left()) {
-      await this.loadThread(ticketId);
-      const thread = this.thread(ticketId);
-      if (!thread) continue;
-      this.memory.keep(ticketId, kind as TextKind, thread.messages.some((m) => m.body === text.trim()) ? '' : text, thread.ticket.lastAt);
-      this.touch();
-    }
   }
 }

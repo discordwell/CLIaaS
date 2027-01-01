@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import type { SurveyType, SurveyTrigger } from '@/lib/data-provider/types';
 import { requirePerm } from '@/lib/rbac';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,24 +21,17 @@ const demoConfigs: Map<SurveyType, {
  * GET /api/surveys/config — list all survey configs
  */
 export async function GET(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   try {
     if (process.env.DATABASE_URL) {
       try {
-        const { db } = await import('@/db');
+        const { db } = (await tryDb())!;
         const schema = await import('@/db/schema');
         const { eq } = await import('drizzle-orm');
 
-        const workspaces = await db
-          .select({ id: schema.workspaces.id })
-          .from(schema.workspaces)
-          .limit(1);
-        const workspaceId = workspaces[0]?.id;
-        if (!workspaceId) {
-          return NextResponse.json({ configs: [] });
-        }
+        const { workspaceId } = auth.user;
 
         const rows = await db
           .select()
@@ -78,7 +72,7 @@ export async function GET(request: NextRequest) {
  * PUT /api/surveys/config — update a survey config (upsert by surveyType)
  */
 export async function PUT(request: NextRequest) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   try {
@@ -111,18 +105,11 @@ export async function PUT(request: NextRequest) {
 
     if (process.env.DATABASE_URL) {
       try {
-        const { db } = await import('@/db');
+        const { db } = (await tryDb())!;
         const schema = await import('@/db/schema');
         const { eq, and } = await import('drizzle-orm');
 
-        const workspaces = await db
-          .select({ id: schema.workspaces.id })
-          .from(schema.workspaces)
-          .limit(1);
-        const workspaceId = workspaces[0]?.id;
-        if (!workspaceId) {
-          return NextResponse.json({ error: 'No workspace configured' }, { status: 500 });
-        }
+        const { workspaceId } = auth.user;
 
         // Check if config exists
         const existing = await db

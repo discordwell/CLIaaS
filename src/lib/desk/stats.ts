@@ -47,8 +47,10 @@ const median = (values: number[]): number | null => at([...values].sort((a, b) =
 
 export function countStats(input: {
   rows: DeskRow[]; activity: Activity; days: number; timeZone: string; now: Date; replyWithin?: Record<Priority, number>;
+  /** Who works here now, under their present names. */
+  team?: Actor[];
 }): Stats {
-  const { rows, activity, days, timeZone, now, replyWithin } = input;
+  const { rows, activity, days, timeZone, now, replyWithin, team = [] } = input;
   const hourly = days === 1;
   const calendar = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' });
@@ -76,11 +78,15 @@ export function countStats(input: {
 
   interface Tally extends Omit<Who, 'tickets' | 'wait'> { tickets: Set<string>; waits: number[] }
   const people = new Map<string, Tally>();
+  // A person is who they are also under a new name; of an agent the id is only one run of it.
+  const byId = new Map(team.flatMap((p) => (p.kind === 'person' && p.id ? [[p.id, p.name]] : [])));
+  const byName = new Map([...byId].map(([id, name]) => [name, id]));
   const tally = (actor: Actor): Tally => {
-    const key = `${actor.kind}:${actor.name}`;
+    const id = actor.kind === 'person' ? actor.id ?? byName.get(actor.name) : undefined;
+    const key = `${actor.kind}:${id ?? actor.name}`;
     const known = people.get(key);
     if (known) return known;
-    const fresh: Tally = { actor: { kind: actor.kind, name: actor.name }, replies: 0, tickets: new Set(), waits: [], asWritten: 0, edited: 0, rejected: 0 };
+    const fresh: Tally = { actor: { kind: actor.kind, name: (id && byId.get(id)) ?? actor.name }, replies: 0, tickets: new Set(), waits: [], asWritten: 0, edited: 0, rejected: 0 };
     people.set(key, fresh);
     return fresh;
   };

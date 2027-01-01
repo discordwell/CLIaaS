@@ -7,6 +7,7 @@
 import { createHash, randomUUID } from 'crypto';
 import { readJsonlFile, writeJsonlFile } from '@/lib/jsonl-store';
 import { createLogger } from '@/lib/logger';
+import { workspaceInHand } from '@/lib/workspace-in-hand';
 import { walEnqueue, walFlush } from '@/lib/audit-wal';
 
 const logger = createLogger('secure-audit');
@@ -97,16 +98,7 @@ async function persistToDb(record: SecureAuditEntry): Promise<void> {
   const { db } = await import('@/db');
   const schema = await import('@/db/schema');
 
-  // Use the workspaceId from the record if provided, otherwise try first workspace
-  let workspaceId = record.workspaceId;
-  if (!workspaceId) {
-    const workspaceRows = await db
-      .select({ id: schema.workspaces.id })
-      .from(schema.workspaces)
-      .limit(1);
-    workspaceId = workspaceRows[0]?.id;
-    if (!workspaceId) return;
-  }
+  const workspaceId = record.workspaceId ?? await workspaceInHand();
 
   await db.insert(schema.auditEvents).values({
     workspaceId,

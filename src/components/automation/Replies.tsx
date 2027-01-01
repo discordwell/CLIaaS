@@ -15,9 +15,14 @@ async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> 
   return answer;
 }
 
-const PLACEHOLDERS = "{{customer.name}}, {{ticket.subject}} and {{agent.name}} are filled in.";
+const PLACEHOLDERS = "{{customer.first_name}}, {{customer.name}}, {{ticket.subject}} and {{agent.name}} are filled in.";
 
-export default function Replies({ choices }: { choices: Choices }) {
+const onCtrlEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.repeat) { e.preventDefault(); e.currentTarget.requestSubmit(); }
+};
+
+/** `macros`: may change them, too. A macro belongs to the whole desk. */
+export default function Replies({ choices, macros: mayMacros }: { choices: Choices; macros: boolean }) {
   const [canned, setCanned] = useState<Canned[] | null>(null);
   const [macros, setMacros] = useState<Macro[] | null>(null);
   const [error, setError] = useState("");
@@ -63,12 +68,12 @@ export default function Replies({ choices }: { choices: Choices }) {
               ))}
             </ul>
           </section>
-          <section>
+          <section className={mayMacros ? undefined : "reads"}>
             <div className="flex items-center justify-between gap-3">
               <h2>Macros</h2>
               {!(form && "macro" in form && !form.macro.id) && <button className="btn" onClick={() => setForm({ macro: { id: "", name: "", actions: [] } })}>New macro</button>}
             </div>
-            <p className="hint max-w-[68ch]">Several steps at once. In the inbox press Ctrl K and type its name. A reply is put into the reply box, you send it yourself.</p>
+            <p className="hint max-w-[68ch]">A macro does several steps at once: put in a text, add a tag, change the status. In the inbox press Ctrl K and type its name. A reply is put into the reply box, you send it yourself.{!mayMacros && " Only admins change them."}</p>
             {form && "macro" in form && !form.macro.id && <MacroForm start={form.macro} choices={choices} act={act} close={() => setForm(null)} />}
             <ul className={macros.length ? "list" : undefined}>
               {macros.map((m) => (
@@ -111,7 +116,7 @@ function CannedForm({ start, act, close }: { start: Canned; act: Act; close: () 
     setBusy(false);
   };
   return (
-    <form className="mt-3 grid max-w-[640px] gap-3 pb-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form className="mt-3 grid max-w-[640px] gap-3 pb-3" onKeyDown={onCtrlEnter} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <label className="field"><span>Name</span><input className="input" autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} required maxLength={120} /></label>
       <label className="field"><span>Text</span><textarea className="input" rows={7} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} required /></label>
       <div className="flex gap-2"><button className="btn btn-main" disabled={busy}>Save</button><button type="button" className="btn btn-bare" onClick={close}>Cancel</button></div>
@@ -130,7 +135,7 @@ function MacroForm({ start, choices, act, close }: { start: Macro; choices: Choi
     setBusy(false);
   };
   return (
-    <form className="mt-3 grid gap-3 pb-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form className="mt-3 grid gap-3 pb-3" onKeyDown={onCtrlEnter} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <Lists choices={choices} />
       <label className="field max-w-[420px]"><span>Name</span><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
       <Actions known={MACRO_ACTIONS} steps={steps} onChange={setSteps} choices={choices} />

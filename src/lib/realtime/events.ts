@@ -59,6 +59,7 @@ class EventBus {
 
   emit(event: AppEvent): void {
     event.timestamp = event.timestamp || Date.now();
+    event.workspaceId ??= event.data.workspaceId as string | undefined;
 
     // Type-specific listeners
     const typed = this.listeners.get(event.type);

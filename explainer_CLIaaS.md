@@ -237,7 +237,7 @@ POST   /api/push                           Push notification registration
 POST   /api/push/send                      Send push notification
 POST   /api/interop/export                 Data export (JSON/CSV)
 POST   /api/interop/import                 Data import
-POST   /api/email/inbound                  Inbound email webhook
+POST   /api/email/inbound/<key>            A provider posts mails; the key is the desk's
 GET    /api/chat/sessions                  Chat sessions
 GET    /api/chat/widget.js                 Embeddable chat widget JS
 GET    /api/integrations/slack             Slack integration

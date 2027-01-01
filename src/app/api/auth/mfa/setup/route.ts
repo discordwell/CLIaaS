@@ -1,7 +1,7 @@
 import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { requirePerm } from '@/lib/rbac';
+import { requirePerson } from '@/lib/rbac';
 import {
   generateTotpSecret,
   generateTotpUrl,
@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
  * The setup is not finalized until the user verifies a code via /api/auth/mfa/verify.
  */
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerson(request);
   if ('error' in auth) return auth.error;
 
   try {

@@ -163,11 +163,6 @@ describe('10.4: KB MCP tools registry', () => {
 // ── 10.5: Portal KB branding ────────────────────────────────
 
 describe('10.5: Portal KB branding', () => {
-  it('portal KB layout exports default component', async () => {
-    const mod = await import('@/app/portal/kb/layout');
-    expect(mod.default).toBeDefined();
-  });
-
   it('BrandThemeProvider exports useBrandTheme hook', async () => {
     const mod = await import('@/components/BrandThemeProvider');
     expect(mod.default).toBeDefined();

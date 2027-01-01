@@ -90,6 +90,10 @@
   .btn-bare:hover:not(:disabled) { border-color: transparent; color: var(--ink); background: var(--wash); }
   .btn-bad:hover:not(:disabled) { color: var(--late); }
 
+  /* What somebody may not change (components/Only.tsx): the words stay, the buttons go. */
+  .reads .btn { display: none; }
+  .reads .input { background: var(--wash); border-color: var(--line); }
+
   .field { display: block; }
   .field > span, .hint { display: block; font-size: 13px; line-height: 18px; color: var(--dim); }
   .field > span { margin-bottom: 4px; }

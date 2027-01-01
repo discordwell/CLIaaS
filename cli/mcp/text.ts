@@ -4,7 +4,7 @@ import {
   ago, articlesFor, eventText, isFree, isRule, overviewOf, sameHour, shortId, since, statusWord, type News,
 } from '../desk.js';
 import { SELF } from '../self.js';
-import { byUrgency, waitsSince } from '@/lib/desk';
+import { byUrgency, cameOld, waitsSince } from '@/lib/desk';
 import type { Actor, Article, DeskMessage, DeskRow, DeskThread, Edits, Policy } from '@/lib/desk';
 
 const ARTICLE_CHARS = 2_500;
@@ -58,7 +58,7 @@ export function overviewText(rows: DeskRow[], policy: Policy, me: Actor, place: 
   return [
     `You are ${me.name}, at ${place}. ${policyText(policy)}`,
     '',
-    `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.map(waitsSince).reduce((a, b) => (a < b ? a : b)))}.` : '.'}`,
+    `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.map(waitsSince).reduce((a, b) => (a < b ? a : b)))}.` : '.'}${o.toAnswer.some(cameOld) ? ` ${o.toAnswer.filter(cameOld).length} came in old with an import: they are last in line, and what you write on them always waits for a person.` : ''}`,
     `Drafts waiting for a person: ${o.drafts.length}. Handed over to people: ${o.handedOver.length}. Waiting for the customer: ${o.pending}. On hold: ${o.onHold}. Done: ${o.solved}.`,
     ...(mine.length ? [`You hold: ${mine.map((t) => `#${t.number}`).join(', ')}. Finish these first: read_ticket shows them again.`] : []),
     ...(others.length ? [`Others at work: ${others.map((t) => `${called(t.claim!.actor, me)} on #${t.number}`).join(', ')}.`] : []),
@@ -108,14 +108,14 @@ export function ticketText(thread: DeskThread, articles: Article[], options: { m
   const rules = articles.filter(isRule);
   return [
     `#${t.number} ${t.subject}`,
-    `${statusWord(t.status)}, priority ${t.priority}, ${t.assignee ? `assigned to ${called(t.assignee)}` : 'assigned to nobody'}, by ${t.channel}, ${t.tags.length ? `tags ${t.tags.join(', ')}` : 'no tags'}`,
+    `${statusWord(t.status)}, priority ${t.priority}, ${t.assignee ? `assigned to ${called(t.assignee)}` : 'assigned to nobody'}, by ${t.channel === 'manual' ? 'hand' : t.channel}, ${t.tags.length ? `tags ${t.tags.join(', ')}` : 'no tags'}`,
     `Customer: ${t.requester.name}${t.requester.email && t.requester.email !== t.requester.name ? ` <${t.requester.email}>` : ''}${t.requester.company ? `, ${t.requester.company}` : ''}${t.requester.plan ? `, plan ${t.requester.plan}` : ''}`,
     ...(claim ? [claim] : []),
     ...(t.handoff ? [`Handed over by ${t.handoff.actor.name}, a person has to take it: ${t.handoff.why}`] : []),
     '',
     '## Conversation',
     conversation(thread, options.full ?? false),
-    ...(waiting ? ['', `## Draft by ${waiting.actor.name}, waits for a person (${percent(waiting.confidence)} sure)`, quoted(waiting.body)] : []),
+    ...(waiting ? ['', `## Draft by ${waiting.actor.name}, waits for a person${waiting.confidence ? ` (${percent(waiting.confidence)} sure)` : ''}`, quoted(waiting.body)] : []),
     ...rejected.flatMap((p) => ['', `## Rejected draft by ${p.actor.name}: ${p.rejectedBecause ?? 'no reason given'} (${p.decidedBy ? called(p.decidedBy) : 'a person'}). Do not send this again:`, quoted(cut(p.body, 600, 'cut'))]),
     ...(others.length ? ['', '## Other tickets of this customer', ...others.slice(0, 8).map((o) => `#${o.number} ${statusWord(o.status)}, ${ago(o.createdAt)}: ${o.subject}`)] : []),
     ...(near.length ? ['', '## Others who wrote within the same hour', ...near.map((o) => `#${o.number} ${o.requester.name}: ${o.subject}`)] : []),

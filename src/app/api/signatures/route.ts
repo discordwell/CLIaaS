@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { getSignatures, createSignature } from '@/lib/canned/signature-store';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
     const userId = url.searchParams.get('user') === 'me' ? auth.user.id : url.searchParams.get('user') ?? undefined;
 
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and, desc } = await import('drizzle-orm');
 
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerm(request, 'tickets:reply_public');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<{
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 

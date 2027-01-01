@@ -10,6 +10,9 @@ const STATIC_ASSETS = [
 
 // Install: pre-cache shell assets (not HTML pages — those use network-first)
 self.addEventListener('install', (event) => {
+  // Past this worker altogether. Returning from the fetch handler is not enough: a request that is on its
+  // way while its page is left (`keepalive`) is cut off when it came through here, and with it an answer.
+  if (event.addRoutes) event.waitUntil(event.addRoutes({ condition: { urlPattern: new URLPattern({ pathname: '/api/*' }) }, source: 'network' }));
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
   );

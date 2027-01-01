@@ -5,7 +5,7 @@ import { spawnSync } from 'child_process';
 import { fstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { PRIORITIES, STATUSES, waitsSince } from '@/lib/desk';
+import { PRIORITIES, STATUSES, cameOld, waitsSince } from '@/lib/desk';
 import type { ActResult, Action, DeskRow, DeskThread, Edits, Priority, Status } from '@/lib/desk';
 import {
   Unknown, articleCalled, changeText, openHere, overviewOf, personCalled, placeOf, rankArticles, shortId, takeNext, threadOf, type DeskClient,
@@ -131,7 +131,7 @@ export async function showDesk(): Promise<void> {
     const longest = o.toAnswer.reduce<DeskRow | null>((a, b) => (!a || waitsSince(b) < waitsSince(a) ? b : a), null);
     print([
       at(desk, place), '',
-      count(o.toAnswer.length, `need a reply${longest ? dim(`, the longest since ${new Date(waitsSince(longest)).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`) : ''}`),
+      count(o.toAnswer.length, `need a reply${longest ? dim(`, the longest since ${new Date(waitsSince(longest)).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`) : ''}${o.toAnswer.some(cameOld) ? dim(`, ${o.toAnswer.filter(cameOld).length} came in old with an import`) : ''}`),
       count(o.drafts.length, 'drafts to approve', waiting),
       count(o.handedOver.length, 'handed over by an agent', waiting),
       count(o.pending + o.onHold, `wait for the customer or for something else, ${o.solved} are done`),

@@ -1,118 +1,60 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
-import { verifyPassword } from '@/lib/password';
-import { createToken, createIntermediateToken, setSessionCookie } from '@/lib/auth';
+import { accountsAt, sameAddress } from '@/lib/auth/account';
+import { createIntermediateToken, startSession } from '@/lib/auth';
+import { codeIsRight, hasSecondFactor } from '@/lib/auth/mfa-helpers';
+import { rememberUrl } from '@/lib/auth/url';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
-import { validateEmail } from '@/lib/email-validation';
+import { hashPassword, verifyPassword } from '@/lib/password';
+import { getClientIp } from '@/lib/security/client-ip';
+import { checkRateLimit } from '@/lib/security/rate-limiter';
 
 export const dynamic = 'force-dynamic';
 
+const TRIES = { windowMs: 10 * 60_000, maxRequests: 10 };
+/** From wherever: nobody tries a password list from a thousand machines. */
+const TRIES_IN_ALL = { windowMs: 10 * 60_000, maxRequests: 100 };
+
+/** Compared with when there is no such account, so that the time taken does not say so. */
+let nobody: Promise<string> | undefined;
+
 export async function POST(request: Request) {
-  const parsed = await parseJsonBody(request);
+  const parsed = await parseJsonBody<{ email?: string; password?: string; code?: string }>(request);
   if ('error' in parsed) return parsed.error;
+  const { email, password, code } = parsed.data;
+  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+    return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
+  }
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ error: 'Database not configured. Set DATABASE_URL to enable auth.' }, { status: 503 });
+  }
+
+  const address = sameAddress(email);
+  if (!checkRateLimit(`signin:${getClientIp(request)}:${address}`, TRIES).allowed || !checkRateLimit(`signin:${address}`, TRIES_IN_ALL).allowed) {
+    return NextResponse.json({ error: 'Too many tries. Wait ten minutes, or ask for a new link.' }, { status: 429 });
+  }
 
   try {
-    const { email, password } = parsed.data;
-
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: 'Email and password are required' },
-        { status: 400 }
-      );
+    // The same address may be known to several desks: the password says which is meant.
+    const accounts = (await accountsAt(address)).filter((a) => a.passwordHash);
+    if (!accounts.length) await verifyPassword(password, await (nobody ??= hashPassword('nobody')));
+    let shutOut = false;
+    for (const account of accounts) {
+      if (!(await verifyPassword(password, account.passwordHash!))) continue;
+      if (account.status !== 'active') { shutOut = true; continue; }
+      if (await hasSecondFactor(account.id)) {
+        if (!code) return NextResponse.json({ mfaRequired: true, intermediateToken: await createIntermediateToken(account) });
+        const checked = await codeIsRight(account.id, String(code));
+        if (checked !== true) return NextResponse.json({ error: checked, mfaRequired: true }, { status: 401 });
+      }
+      await startSession(account);
+      await rememberUrl(request, account);
+      const { id, name, role, workspaceId } = account;
+      return NextResponse.json({ user: { id, email: account.email, name, role }, workspaceId });
     }
-    const emailCheck = validateEmail(email);
-    if (!emailCheck.valid) {
-      return NextResponse.json(
-        { error: emailCheck.reason },
-        { status: 400 }
-      );
-    }
-
-    if (!process.env.DATABASE_URL) {
-      return NextResponse.json(
-        { error: 'Database not configured. Set DATABASE_URL to enable auth.' },
-        { status: 503 }
-      );
-    }
-
-    const { db } = await import('@/db');
-    const schema = await import('@/db/schema');
-
-    // Find user by email (join to get workspace and tenant)
-    const rows = await db
-      .select({
-        id: schema.users.id,
-        email: schema.users.email,
-        name: schema.users.name,
-        role: schema.users.role,
-        status: schema.users.status,
-        passwordHash: schema.users.passwordHash,
-        workspaceId: schema.users.workspaceId,
-        tenantId: schema.workspaces.tenantId,
-      })
-      .from(schema.users)
-      .innerJoin(schema.workspaces, eq(schema.workspaces.id, schema.users.workspaceId))
-      .where(eq(schema.users.email, email))
-      .limit(1);
-
-    const user = rows[0];
-    if (!user || !user.passwordHash) {
-      return NextResponse.json(
-        { error: 'Invalid email or password' },
-        { status: 401 }
-      );
-    }
-
-    if (user.status !== 'active') {
-      return NextResponse.json(
-        { error: 'Account is disabled' },
-        { status: 403 }
-      );
-    }
-
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      return NextResponse.json(
-        { error: 'Invalid email or password' },
-        { status: 401 }
-      );
-    }
-
-    const sessionUser = {
-      id: user.id,
-      email: user.email!,
-      name: user.name,
-      role: user.role as 'owner' | 'admin' | 'agent',
-      workspaceId: user.workspaceId,
-      tenantId: user.tenantId,
-    };
-
-    // Check if MFA is enabled for this user
-    const mfaRows = await db
-      .select({ enabledAt: schema.userMfa.enabledAt })
-      .from(schema.userMfa)
-      .where(eq(schema.userMfa.userId, user.id))
-      .limit(1);
-
-    if (mfaRows[0]?.enabledAt) {
-      // MFA is enabled — return intermediate token instead of full session
-      const intermediateToken = await createIntermediateToken(sessionUser);
-      return NextResponse.json({
-        mfaRequired: true,
-        intermediateToken,
-      });
-    }
-
-    // No MFA — issue full session
-    const token = await createToken(sessionUser);
-    await setSessionCookie(token);
-
-    return NextResponse.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
-      workspaceId: user.workspaceId,
-    });
+    return shutOut
+      ? NextResponse.json({ error: 'This account was closed. Ask an admin of your team.' }, { status: 403 })
+      : NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
   } catch (err) {
-    const message = safeErrorMessage(err, 'Sign-in failed');
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: safeErrorMessage(err, 'Sign-in failed') }, { status: 500 });
   }
 }

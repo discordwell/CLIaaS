@@ -2,12 +2,15 @@
 
 import { newId } from './plan';
 import type { Desk } from './desk';
-import type { Article } from './types';
+import { HOUSE_RULES, type Article } from './types';
+
+/** Agents answer by the house rules: what comes with an API key must not write its own. */
+export const ONLY_ADMINS = 'Only an admin changes the house rules.';
 
 export type ArticleInput = Partial<Pick<Article, 'title' | 'body' | 'category' | 'visibility'>>;
 
 /** Without an id a new one. Says what is wrong instead of an article when it cannot be saved. */
-export async function writeArticle(desk: Desk, input: ArticleInput, id?: string): Promise<Article | string | null> {
+export async function writeArticle(desk: Desk, input: ArticleInput, { id, mayRule }: { id?: string; /** May change the house rules: whoever may say what agents do. */ mayRule: boolean }): Promise<Article | string | null> {
   const known = id ? (await desk.store.library()).find((a) => a.id === id) : undefined;
   if (id && !known) return null;
   const article: Article = {
@@ -18,6 +21,7 @@ export async function writeArticle(desk: Desk, input: ArticleInput, id?: string)
     visibility: input.visibility ?? known?.visibility ?? 'public',
     updatedAt: new Date().toISOString(),
   };
+  if (!mayRule && [known?.category, article.category].includes(HOUSE_RULES)) return ONLY_ADMINS;
   if (!article.title) return 'The article needs a title.';
   if (!article.body) return 'The article is empty.';
   if (article.body.length > 200_000) return 'The article is too long.';

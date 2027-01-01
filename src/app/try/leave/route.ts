@@ -4,7 +4,7 @@ import { homeOf } from '@/lib/desk/visit';
 
 export const dynamic = 'force-dynamic';
 
-const AWAY = ['/import', '/tickets', '/'];
+const AWAY = ['/settings/email', '/import', '/tickets', '/'];
 
 /** Back to where the visitor belongs, or on to `to`. "Try it" opens the same sample desk again, for two days. */
 export async function POST(request: NextRequest) {

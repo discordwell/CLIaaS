@@ -7,8 +7,8 @@ import { requirePerm } from "@/lib/rbac";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const authResult = await requirePerm(request, "tickets:read");
-  if (authResult instanceof Response) return authResult;
+  const authResult = await requirePerm(request, 'tickets:view');
+  if ('error' in authResult) return authResult.error;
   try {
     const [tickets, kbArticles, rules, policies, connectors] = await Promise.all([
       loadTickets(),
@@ -33,9 +33,11 @@ export async function GET(request: Request) {
       try {
         const { db } = await import("@/db");
         const schema = await import("@/db/schema");
+        const { eq } = await import("drizzle-orm");
         const rows = await db
           .select({ id: schema.users.id })
           .from(schema.users)
+          .where(eq(schema.users.workspaceId, authResult.user.workspaceId))
           .limit(2);
         hasTeam = rows.length > 1;
       } catch {

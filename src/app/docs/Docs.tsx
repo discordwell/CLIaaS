@@ -1,32 +1,47 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { GUIDE, WORDS } from "./guide";
 import { REQUESTS, SECTIONS } from "./sections";
 
 interface Operation { summary?: string; tags?: string[]; parameters?: Array<{ name: string; in: string; required?: boolean }>; requestBody?: unknown }
 interface Spec { paths: Record<string, Record<string, Operation>>; tags?: Array<{ name: string; description?: string }> }
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
+const PARTS = { guide: "Using the desk", cli: "Command line and agents", api: "API" };
+type Part = keyof typeof PARTS;
+
+/** Links from elsewhere: /docs#agents opens the part in which that stands. */
+const partOf = (id: string): Part => (id === "api" ? "api" : SECTIONS.some((s) => s.id === id) ? "cli" : "guide");
 
 export default function Docs() {
-  const [part, setPart] = useState<"cli" | "api">("cli");
+  const [part, setPart] = useState<Part>("guide");
   const [spec, setSpec] = useState<Spec | null | "failed">(null);
 
   const load = useCallback(() => {
     setSpec(null);
     fetch("/api/docs").then(async (res) => setSpec(res.ok ? ((await res.json()) as Spec) : "failed")).catch(() => setSpec("failed"));
   }, []);
-  useEffect(() => { if (window.location.hash === "#api") setPart("api"); }, []);
+  useEffect(() => {
+    const follow = () => {
+      const id = window.location.hash.slice(1);
+      if (!id) return;
+      setPart(partOf(id));
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
   useEffect(() => { if (part === "api") load(); }, [part, load]);
 
   return (
     <div className="page">
       <h1>Documentation</h1>
       <div className="tabs" role="group" aria-label="Parts">
-        <button aria-pressed={part === "cli"} onClick={() => setPart("cli")}>Command line and agents</button>
-        <button aria-pressed={part === "api"} onClick={() => setPart("api")}>API</button>
+        {(Object.keys(PARTS) as Part[]).map((p) => <button key={p} aria-pressed={part === p} onClick={() => setPart(p)}>{PARTS[p]}</button>)}
       </div>
-      {part === "cli" ? SECTIONS.map((s) => (
+      {part === "guide" ? <Guide /> : part === "cli" ? SECTIONS.map((s) => (
         <section key={s.title} id={s.id} className="scroll-mt-4">
           <h2>{s.title}</h2>
           <p className="text-dim">{s.about}</p>
@@ -41,6 +56,37 @@ export default function Docs() {
       )) : spec === "failed" ? (
         <p className="mt-6">The list could not be loaded. <button className="link" onClick={load}>Try again</button></p>
       ) : !spec ? <p className="mt-6 text-dim">Loading</p> : <Api spec={spec} />}
+    </div>
+  );
+}
+
+function Guide() {
+  return (
+    <div className="mt-6 text-[15px] leading-relaxed md:grid md:grid-cols-[180px_minmax(0,62ch)] md:gap-x-10">
+      <nav aria-label="Chapters" className="max-md:mb-8 md:sticky md:top-6 md:self-start">
+        <ul className="grid gap-1.5 max-md:grid-cols-2 max-md:gap-x-4">
+          {GUIDE.map((c) => <li key={c.id}><a className="text-dim hover:text-ink" href={`#${c.id}`}>{c.title}</a></li>)}
+          <li><a className="text-dim hover:text-ink" href="#words">Words</a></li>
+        </ul>
+      </nav>
+      <div>
+        {GUIDE.map((c) => (
+          <section key={c.id} id={c.id} className="scroll-mt-6 first:!mt-0 !mt-11">
+            <h2 className="!text-[18px] !leading-7">{c.title}</h2>
+            <p>{c.about}</p>
+            <ol className="mt-3 grid gap-2">
+              {c.steps.map((step, i) => <li key={step} className="grid grid-cols-[1.5rem_1fr]"><span className="mono text-dim">{i + 1}</span><span>{step}</span></li>)}
+            </ol>
+            {c.also && <p className="mt-3 text-dim">{c.also}</p>}
+          </section>
+        ))}
+        <section id="words" className="scroll-mt-6 !mt-11">
+          <h2 className="!text-[18px] !leading-7">Words</h2>
+          <dl className="list">
+            {WORDS.map(([word, means]) => <div key={word} className="grid gap-x-6 py-2 sm:grid-cols-[150px_minmax(0,1fr)]"><dt className="font-medium text-ink">{word}</dt><dd>{means}</dd></div>)}
+          </dl>
+        </section>
+      </div>
     </div>
   );
 }

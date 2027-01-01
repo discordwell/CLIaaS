@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ export async function GET(
       );
     }
 
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 
@@ -115,7 +116,7 @@ export async function PATCH(
       );
     }
 
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 

@@ -1,109 +1,41 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
-import { loadTickets } from '@/lib/data';
+import { NextResponse, type NextRequest } from 'next/server';
+import { linkBase, urlOf } from '@/lib/auth/url';
+import { validateEmail } from '@/lib/email-validation';
+import { canSend } from '@/lib/mail/send';
+import { parseJsonBody } from '@/lib/parse-json-body';
+import { withPortal } from '@/lib/portal/desk';
 import { generateToken } from '@/lib/portal/magic-link';
 import { sendMagicLink } from '@/lib/portal/send-magic-link';
-import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
-import { validateEmail } from '@/lib/email-validation';
-import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
 import { getClientIp } from '@/lib/security/client-ip';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/security/rate-limiter';
 
 export const dynamic = 'force-dynamic';
 
-// Rate limit configs
 const EMAIL_RATE_LIMIT = { windowMs: 5 * 60_000, maxRequests: 3 };
 const IP_RATE_LIMIT = { windowMs: 15 * 60_000, maxRequests: 10 };
 
+const tooMany = (limit: ReturnType<typeof checkRateLimit>, config: typeof IP_RATE_LIMIT) =>
+  NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429, headers: getRateLimitHeaders(limit, config) });
+
+/** Mails a customer the link to all their tickets. Says the same whether they have any or not. */
 export async function POST(request: NextRequest) {
-  try {
-    // IP-level rate limit (10 requests per 15 min)
-    const clientIp = getClientIp(request);
-    const ipLimit = checkRateLimit(`magic-link:ip:${clientIp}`, IP_RATE_LIMIT);
-    if (!ipLimit.allowed) {
-      return NextResponse.json(
-        { error: 'Too many requests. Please try again later.' },
-        { status: 429, headers: getRateLimitHeaders(ipLimit, IP_RATE_LIMIT) }
-      );
-    }
+  const ipLimit = checkRateLimit(`magic-link:ip:${getClientIp(request)}`, IP_RATE_LIMIT);
+  if (!ipLimit.allowed) return tooMany(ipLimit, IP_RATE_LIMIT);
+  const parsed = await parseJsonBody<{ email?: string }>(request);
+  if ('error' in parsed) return parsed.error;
+  const emailCheck = validateEmail(parsed.data.email ?? '');
+  if (!emailCheck.valid) return NextResponse.json({ error: emailCheck.reason }, { status: 400 });
+  const email = parsed.data.email!.trim().toLowerCase();
 
-    const parsed = await parseJsonBody<{ email?: string }>(request);
-    if ('error' in parsed) return parsed.error;
-    const { email } = parsed.data;
-
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email is required' },
-        { status: 400 }
-      );
-    }
-
-    const emailCheck = validateEmail(email);
-    if (!emailCheck.valid) {
-      return NextResponse.json(
-        { error: emailCheck.reason },
-        { status: 400 }
-      );
-    }
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    // Per-email rate limit (3 requests per 5 min)
-    const emailLimit = checkRateLimit(`magic-link:email:${normalizedEmail}`, EMAIL_RATE_LIMIT);
-    if (!emailLimit.allowed) {
-      return NextResponse.json(
-        { error: 'Too many requests for this email. Please try again later.' },
-        { status: 429, headers: getRateLimitHeaders(emailLimit, EMAIL_RATE_LIMIT) }
-      );
-    }
-
-    // Check if the customer exists in the DB
-    if (process.env.DATABASE_URL) {
-      try {
-        const { db } = await import('@/db');
-        const schema = await import('@/db/schema');
-        const { eq } = await import('drizzle-orm');
-
-        await db
-          .select({ id: schema.customers.id, email: schema.customers.email })
-          .from(schema.customers)
-          .where(eq(schema.customers.email, normalizedEmail))
-          .limit(1);
-      } catch {
-        // DB unavailable, fall through to JSONL
-      }
-    }
-
-    // Generate a magic-link token
-    const token = generateToken(normalizedEmail);
-
-    // In production, send email with the verification link.
-    // For now, return the token and a link for dev/demo use.
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000';
-    const verifyUrl = `${baseUrl}/api/portal/auth/verify?token=${token.token}`;
-
-    // Send the magic link (logs in dev, emails in production)
-    await sendMagicLink(normalizedEmail, verifyUrl);
-
-    // Check if the email has tickets for the response
-    const tickets = await loadTickets();
-    const hasTickets = tickets.some(
-      (t) => t.requester.toLowerCase() === normalizedEmail
-    );
-
-    const isDev = process.env.NODE_ENV !== 'production';
-
-    return NextResponse.json({
-      ok: true,
-      email: normalizedEmail,
-      hasTickets,
-      // Only expose verifyUrl and token in dev mode
-      ...(isDev && { verifyUrl }),
-      ...(isDev && { token: token.token }),
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { error: safeErrorMessage(err, 'Authentication failed') },
-      { status: 500 }
-    );
-  }
+  return withPortal(request, async (desk) => {
+    // The link goes to an address we know, never to one the request claims. On one's own machine there is nobody to fool.
+    const base = desk.workspaceId ? await linkBase(desk.workspaceId) : urlOf(request);
+    if (!base || !(await canSend(desk.workspaceId))) return NextResponse.json({ error: 'This desk cannot send mail yet.' }, { status: 503 });
+    const emailLimit = checkRateLimit(`magic-link:email:${email}`, EMAIL_RATE_LIMIT);
+    if (!emailLimit.allowed) return tooMany(emailLimit, EMAIL_RATE_LIMIT);
+    const { token } = generateToken(email);
+    // Not waited for: how long it takes, and whether it worked, says something about the address.
+    void sendMagicLink(desk, email, `${base}/api/portal/auth/verify?token=${token}&desk=${desk.slug}`);
+    return NextResponse.json({ ok: true, email });
+  });
 }

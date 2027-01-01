@@ -3,7 +3,11 @@ import Link from "next/link";
 import Page from "@/components/Page";
 import { span } from "@/lib/ago";
 import { mailStatus } from "@/lib/email/status";
+import { companyName } from "@/lib/company";
+import { openMail } from "@/lib/mail/store";
 import { mayAdminister, visitorOfPage } from "@/lib/desk/page";
+import { slugOfDesk } from "@/lib/portal/desk";
+import { holdsConnectors } from "@/lib/workspace-in-hand";
 import { listWebhooks } from "@/lib/webhooks";
 import { getAllConnectorStatuses } from "@/lib/connector-service";
 import { UNFINISHED, unfinishedOn } from "@/lib/features/unfinished";
@@ -20,27 +24,34 @@ export default async function SettingsPage() {
   const team = people.filter((p) => p.kind === "person").length;
   const tags = new Set(rows.flatMap((r) => r.tags)).size;
   const hooks = admin ? listWebhooks(user.workspaceId).filter((w) => w.enabled).length : 0;
-  const helpdesks = admin ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
+  const connects = admin && (await holdsConnectors(user.workspaceId));
+  const helpdesks = connects ? getAllConnectorStatuses().filter((c) => c.configured).map((c) => c.name) : [];
   const mail = mailStatus();
+  const company = accounts ? await companyName(user.workspaceId) : "";
+  const mailbox = admin ? (await (await openMail(accounts ? user.workspaceId : undefined)).box()) : null;
+  const mailNow = mailbox?.connection ? (mailbox.reading?.problem ? `${mailbox.connection.address}: does not answer` : mailbox.connection.address) : mail.out ? `goes out by ${mail.out}` : "not connected";
 
   const groups: Array<[string, Array<Line | false>]> = [
     ["You", [accounts && { href: "/settings/profile", name: "Name and password", about: "How you are called and how you sign in", now: desk.me.name }]],
     ["The desk", [
+      accounts && admin && { href: "/settings/company", name: "Company", about: "What customers and teammates read", now: company },
       accounts && admin && { href: "/settings/team", name: "Team", about: "Who works here and what they may do", now: `${team} ${team === 1 ? "person" : "people"}` },
       { href: "/settings/reply-times", name: "Reply times", about: "When a ticket is late", now: policy.replyWithin && `urgent ${span(policy.replyWithin.urgent)}, normal ${span(policy.replyWithin.normal)}` },
       { href: "/settings/tags", name: "Tags", about: "Rename them, put two together, throw one away", now: tags ? String(tags) : "none yet" },
       accounts && user.role === "owner" && { href: "/billing", name: "Plan and billing", about: "What you pay and what you use" },
     ]],
     ["In and out", [
-      { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
-      admin && { href: "/settings/email", name: "E-mail", about: "How tickets come in and answers go out", now: mail.out ? `goes out by ${mail.out}` : "not connected" },
-      admin && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
-      admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
+      { href: "/settings/portal", name: "Customer portal", about: "Where customers read articles, write to you and follow their tickets", now: accounts ? `/portal/${await slugOfDesk(user.workspaceId)}` : undefined },
+      admin && { href: "/settings/email", name: "E-mail", about: "Mails become tickets, answers go out", now: mailNow },
+      admin && { href: "/import", name: "Import", about: "Tickets and customers from your old helpdesk or a spreadsheet" },
+      connects && { href: "/settings/connections", name: "Other helpdesks", about: "Work here while the tickets stay there", now: helpdesks.join(", ") || "none connected" },
+    ]],
+    ["For a technician", [
       accounts && admin && { href: "/settings/api-keys", name: "API keys", about: "For agents and programs that work on this desk" },
+      admin && { href: "/settings/webhooks", name: "Webhooks", about: "Tell another program when something happens", now: hooks ? String(hooks) : "none" },
     ]],
     ["More", [
-      { href: "/portal", name: "Customer portal", about: "Where customers see their tickets and read articles" },
-      { href: "/docs", name: "Documentation", about: "Command line, agents, API" },
+      { href: "/docs", name: "Documentation", about: "How to use the desk, in plain words" },
     ]],
   ];
 
@@ -71,7 +82,7 @@ export default async function SettingsPage() {
           <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.map((u) => <Link key={u.name} className="link" href={u.open ?? u.pages[0]}>{u.name}</Link>)}</p>
         </section>
       ) : (
-        <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off. CLIAAS_UNFINISHED=1 switches them on.</p>
+        <p className="hint mt-5 max-w-[68ch]">{UNFINISHED.length} more parts, from campaigns to workforce planning, are in the program but not finished, and switched off.</p>
       )}
       {!accounts && <p className="hint mt-6 max-w-[60ch]">This desk is files on this machine. Accounts, a team and API keys come with a database (DATABASE_URL).</p>}
     </Page>

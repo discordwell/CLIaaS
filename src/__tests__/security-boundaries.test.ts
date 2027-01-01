@@ -315,117 +315,6 @@ describe('4.2 Authorization & RBAC', () => {
     });
   });
 
-  describe('requireRole blocks lower roles', () => {
-    it('allows owner to access admin-level resource', async () => {
-      process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
-      const { requireRole } = await import('@/lib/api-auth');
-
-      const request = new Request('http://localhost:3000/api/test', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'owner',
-          'x-user-email': 'owner@test.com',
-        },
-      });
-
-      const result = await requireRole(request, 'admin');
-      expect('user' in result).toBe(true);
-    });
-
-    it('allows admin to access admin-level resource (equal role)', async () => {
-      process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
-      const { requireRole } = await import('@/lib/api-auth');
-
-      const request = new Request('http://localhost:3000/api/test', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'admin',
-          'x-user-email': 'admin@test.com',
-        },
-      });
-
-      const result = await requireRole(request, 'admin');
-      expect('user' in result).toBe(true);
-    });
-
-    it('blocks agent from accessing admin-level resource', async () => {
-      process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
-      const { requireRole } = await import('@/lib/api-auth');
-
-      const request = new Request('http://localhost:3000/api/test', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'agent',
-          'x-user-email': 'agent@test.com',
-        },
-      });
-
-      const result = await requireRole(request, 'admin');
-      expect('error' in result).toBe(true);
-      if ('error' in result) {
-        expect(result.error.status).toBe(403);
-        const body = await result.error.json();
-        expect(body.error).toMatch(/insufficient permissions/i);
-      }
-    });
-
-    it('blocks viewer from accessing agent-level resource', async () => {
-      process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
-      const { requireRole } = await import('@/lib/api-auth');
-
-      const request = new Request('http://localhost:3000/api/test', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'viewer',
-          'x-user-email': 'viewer@test.com',
-        },
-      });
-
-      const result = await requireRole(request, 'agent');
-      expect('error' in result).toBe(true);
-      if ('error' in result) {
-        expect(result.error.status).toBe(403);
-      }
-    });
-
-    it('blocks collaborator from accessing light_agent-level resource', async () => {
-      process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
-      const { requireRole } = await import('@/lib/api-auth');
-
-      const request = new Request('http://localhost:3000/api/test', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'collaborator',
-          'x-user-email': 'collab@test.com',
-        },
-      });
-
-      const result = await requireRole(request, 'light_agent');
-      expect('error' in result).toBe(true);
-      if ('error' in result) {
-        expect(result.error.status).toBe(403);
-      }
-    });
-
-    it('blocks unauthenticated user with 401 before role check', async () => {
-      process.env.DATABASE_URL = 'postgres://test:test@localhost/test';
-      const { requireRole } = await import('@/lib/api-auth');
-
-      const request = new Request('http://localhost:3000/api/test');
-
-      const result = await requireRole(request, 'viewer');
-      expect('error' in result).toBe(true);
-      if ('error' in result) {
-        expect(result.error.status).toBe(401);
-      }
-    });
-  });
-
   describe('permission bitfield encode/decode round-trips correctly', () => {
     it('round-trips a subset of permissions', async () => {
       const { encodeBitfield, decodeBitfield } = await import('@/lib/rbac/bitfield');
@@ -695,8 +584,8 @@ describe('4.4 Input Validation', () => {
         '{{__proto__.constructor}}',
         { customer: { name: 'Test' } },
       );
-      // __proto__ is blocked, so the variable should resolve to empty string
-      expect(result).toBe('');
+      // __proto__ is blocked, so the placeholder stays as it is
+      expect(result).toBe('{{__proto__.constructor}}');
     });
 
     it('blocks constructor traversal', async () => {
@@ -706,7 +595,7 @@ describe('4.4 Input Validation', () => {
         '{{constructor.prototype}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{constructor.prototype}}');
     });
 
     it('blocks prototype traversal', async () => {
@@ -716,7 +605,7 @@ describe('4.4 Input Validation', () => {
         '{{customer.prototype}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{customer.prototype}}');
     });
 
     it('blocks __defineGetter__ traversal', async () => {
@@ -726,7 +615,7 @@ describe('4.4 Input Validation', () => {
         '{{customer.__defineGetter__}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{customer.__defineGetter__}}');
     });
 
     it('blocks __lookupGetter__ traversal', async () => {
@@ -736,7 +625,7 @@ describe('4.4 Input Validation', () => {
         '{{customer.__lookupGetter__}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{customer.__lookupGetter__}}');
     });
 
     it('allows legitimate variable paths', async () => {
@@ -752,14 +641,14 @@ describe('4.4 Input Validation', () => {
       expect(result).toBe('Hello Alice, your ticket T-123 has status open.');
     });
 
-    it('returns empty string for unknown variables', async () => {
+    it('leaves unknown variables as they are', async () => {
       const { resolveMergeVariables } = await import('@/lib/canned/merge');
 
       const result = resolveMergeVariables(
         '{{nonexistent.path}}',
         { customer: { name: 'Test' } },
       );
-      expect(result).toBe('');
+      expect(result).toBe('{{nonexistent.path}}');
     });
   });
 

@@ -9,7 +9,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'admin:users', 'admin');
+  const auth = await requirePerm(request, 'admin:users');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;
@@ -36,13 +36,13 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'admin:users', 'admin');
+  const auth = await requirePerm(request, 'admin:users');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;
 
   try {
-    await removeUser(id, auth.user.workspaceId, auth.user.id);
+    await removeUser(id, auth.user.workspaceId, auth.user);
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
     const message = safeErrorMessage(err, 'Remove failed');

@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
 import { getSignature, updateSignature, deleteSignature } from '@/lib/canned/signature-store';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export async function GET(
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 
@@ -39,7 +40,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerm(request, 'tickets:reply_public');
   if ('error' in auth) return auth.error;
   const { id } = await params;
 
@@ -50,7 +51,7 @@ export async function PATCH(
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 
@@ -89,13 +90,13 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerm(request, 'tickets:reply_public');
   if ('error' in auth) return auth.error;
   const { id } = await params;
 
   try {
     if (process.env.DATABASE_URL) {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 

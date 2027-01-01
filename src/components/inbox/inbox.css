@@ -23,6 +23,8 @@
   .yes { background: var(--go); color: var(--go-ink); font-weight: 600; }
   .yes kbd { color: var(--go-ink); opacity: 0.85; }
   .yes:hover:not(:disabled) { filter: brightness(1.12); }
+  /* Not to be pressed yet: as long as SEEN_MS in model.ts. */
+  .yes.soon { background: linear-gradient(var(--go), var(--go)) no-repeat color-mix(in srgb, var(--go) 60%, #000); animation: ib-soon 600ms linear; }
   .more { color: var(--dim); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
   .more:hover { color: var(--ink); }
 
@@ -44,7 +46,7 @@
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); grid-template-rows: minmax(0, 1fr); }
   .cols > * { min-width: 0; min-height: 0; }
   .list { display: flex; flex-direction: column; container: list / inline-size; border-right: 1px solid var(--line); position: relative; }
-  .list > .none { position: absolute; inset: 40px 0 auto; padding-left: 40px; pointer-events: none; }
+  .list > .none { position: absolute; inset: 0 0 auto; padding: 8px 0 0 40px; border: 0; pointer-events: none; }
   .rows { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .rows:focus-visible { outline: 0; }
   .all { position: relative; }
@@ -190,7 +192,8 @@
   .whys .ph h2, .text .ph .sure { display: none; }
   .whys .ph { padding-top: 0; }
   .whys:has(li) { padding-top: 6px; border-top: 1px solid var(--line); }
-  .text .way { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .text .ph { position: relative; flex-wrap: wrap; row-gap: 0; padding-left: var(--gut); }
+  .text .ph time { position: absolute; left: 0; }
   @container tick (min-width: 660px) {
     .wide .mat, .one .mat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); }
     .mat .text { padding-bottom: 8px; }
@@ -217,6 +220,8 @@
   .then input:focus-visible + .m { outline: 1px solid var(--ink); }
   .then.given { padding: 0 var(--pad) 4px var(--gut); color: var(--dim); font-size: 12px; }
   .way { color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .way.stays { color: var(--wait); }
+  .way a { text-decoration: underline; text-underline-offset: 3px; }
   .act { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 11px var(--pad) 11px var(--gut); background: var(--paper); color: var(--text); }
   .act .then { margin-left: auto; padding-left: 8px; }
   .decide.prop .act { border-top: 1px solid var(--line); }
@@ -236,7 +241,7 @@
   /* a person writes */
   .pen, .comp { display: flex; flex-direction: column; min-height: 0; }
   .comp { border-top: 2px solid var(--ink); }
-  .to { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; padding: 9px var(--pad) 0 var(--gut); color: var(--dim); font-size: 12px; }
+  .to { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; white-space: nowrap; padding: 9px var(--pad) 0 var(--gut); color: var(--dim); font-size: 12px; }
   .to b { font-weight: 600; color: var(--ink); font-size: 13px; }
   .to button:hover { color: var(--ink); }
   .crossed { padding: 4px var(--pad) 0 var(--gut); color: var(--wait); }
@@ -334,7 +339,13 @@
   .new-ticket input, .new-ticket textarea, .new-ticket select { border-bottom: 1px solid var(--faint); padding: 6px 0; font-size: 15px; color: var(--ink); resize: vertical; }
   .new-ticket :is(input, textarea, select):focus { border-color: var(--ink); }
   .new-ticket select { width: max-content; padding-right: 8px; }
-  .new-ticket .yes { justify-self: start; height: 34px; padding: 0 14px; }
+  .new-ticket .act { padding: 0; }
+  .new-ticket .two { display: grid; grid-template-columns: max-content 1fr 1fr; gap: 20px; }
+  .who-asks .opts { border: 1px solid var(--line); border-top: 0; max-height: none; }
+  .known { display: flex; flex-wrap: wrap; gap: 0 10px; padding-top: 6px; color: var(--dim); }
+  .known b { color: var(--ink); font-weight: 600; }
+  .known button { text-decoration: underline; text-underline-offset: 3px; }
+  .sh h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
   @media (max-width: 1180px) and (min-width: 761px) {
     .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
@@ -418,9 +429,11 @@
     /* The draft's text runs into the bar, which says enough; only a draft that is out of sight is announced. */
     .talk:has(> .mat.prop) + .below { display: none; }
     .talk[data-unread] ~ .below.prop { display: block; align-self: stretch; height: 40px; margin-top: -40px; padding: 0 16px; line-height: 40px; font-size: 14px; text-align: left; font-weight: 600; background: var(--paper); color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-    .ph { padding: 14px 16px 0; }
+    .ph, .text .ph { padding: 14px 16px 0; }
     .ph time, .sure i, .whys .ph { display: none; }
     .text .ph .sure { display: flex; }
+    .text .way { order: 1; flex-basis: 100%; }
+    .act > .yes.read { background: var(--ink); color: var(--paper); }
     .draft { font-size: 16px; line-height: 24px; }
     .why li { grid-template-columns: 20px minmax(0, 1fr); padding: 4px 16px; font-size: 14px; line-height: 19px; }
     .e .why { margin: 10px -16px 0; }
@@ -438,6 +451,7 @@
     .to b { font-size: 15px; }
     .to button { min-height: 32px; }
     .comp textarea { font-size: 16px; line-height: 24px; min-height: 96px; }
+    .first-day .act { flex-wrap: wrap; border: 0; padding-left: 0; }
     .comp .act { border: 0; flex-wrap: wrap; }
     .idle { padding: 6px 4px; }
     .idle button { height: 46px; font-size: 15px; }
@@ -461,15 +475,18 @@
     .pal input { height: 56px; }
     .sheet header button { min-height: 44px; font-size: 15px; }
     .keys { columns: 1; }
-    .new-ticket .yes { height: 46px; justify-self: stretch; text-align: center; font-size: 15px; }
+    .new-ticket .two { grid-template-columns: 1fr 1fr; gap: 14px; }
+    .new-ticket .act { flex-wrap: wrap; }
     .new-ticket input, .new-ticket textarea { font-size: 16px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .live i, .slow { animation: none; }
+    .yes.soon { animation-timing-function: step-end; }
     .bar i { transition: none; }
   }
 }
 
 @keyframes ib-blink { 50% { opacity: 0; } }
+@keyframes ib-soon { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
 @keyframes ib-late { from { opacity: 0; } to { opacity: 0; } }

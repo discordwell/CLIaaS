@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
 import { PERMISSION_KEYS } from '@/lib/rbac/constants';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;
@@ -28,7 +29,7 @@ export async function GET(
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { customRolePermissions, customRoles } = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 
@@ -65,7 +66,7 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const { id } = await params;
@@ -96,7 +97,7 @@ export async function PUT(
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const { customRolePermissions, customRoles } = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 

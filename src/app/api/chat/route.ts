@@ -25,6 +25,8 @@ export const dynamic = 'force-dynamic';
  * Optional: &after=timestamp to get only new messages (long-poll style).
  */
 export async function GET(request: NextRequest) {
+  const auth = await requirePerm(request, 'tickets:view');
+  if ('error' in auth) return auth.error;
   const { searchParams } = request.nextUrl;
   const sessionId = searchParams.get('sessionId');
 
@@ -73,7 +75,7 @@ export async function GET(request: NextRequest) {
  *   { action: "typing", sessionId: "...", role: "customer"|"agent", typing: boolean }
  */
 export async function POST(request: NextRequest) {
-  const auth = await requirePerm(request, 'tickets:view');
+  const auth = await requirePerm(request, 'tickets:reply_public');
   if ('error' in auth) return auth.error;
 
   const parsed = await parseJsonBody<Record<string, unknown>>(request);

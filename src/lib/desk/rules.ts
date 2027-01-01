@@ -56,7 +56,7 @@ export async function runRules(desk: Desk, ref: string, event: RuleMoment, text:
     }, actor);
     if (note?.trim()) await desk.act(before.id, { type: 'note', body: note }, actor);
     if (done.ok) changed = ticket = done.ticket;
-    void remember(rule, before.id, event, found, desk.options.workspaceId);
+    await remember(rule, before.id, event, found, desk.options.workspaceId);
   }
   return changed;
 }
@@ -70,11 +70,15 @@ async function workflowRules(desk: Desk): Promise<Rule[]> {
 
 /** For those who ask about a rule and not about a ticket: `rule_get`, the audit report. */
 async function remember(rule: Rule, ticketId: string, event: string, found: ExecutionResult, workspaceId?: string): Promise<void> {
-  const { persistAuditEntry } = await import('../automation/audit-store');
-  await persistAuditEntry({
-    id: crypto.randomUUID(), ruleId: rule.id, ruleName: rule.name, ruleType: rule.type, ticketId, event, actions: found.changes, changes: found.changes,
-    matched: true, actionsExecuted: found.actionsExecuted, errors: found.errors, timestamp: new Date().toISOString(), dryRun: false, workspaceId,
-  }).catch(() => undefined);
+  try {
+    const { persistAuditEntry } = await import('../automation/audit-store');
+    await persistAuditEntry({
+      id: crypto.randomUUID(), ruleId: rule.id, ruleName: rule.name, ruleType: rule.type, ticketId, event, actions: found.changes, changes: found.changes,
+      matched: true, actionsExecuted: found.actionsExecuted, errors: found.errors, timestamp: new Date().toISOString(), dryRun: false, workspaceId,
+    });
+  } catch {
+    // The rule has acted and the ticket's own history says so.
+  }
 }
 
 async function personCalled(desk: Desk, name: unknown): Promise<Actor | null | undefined> {

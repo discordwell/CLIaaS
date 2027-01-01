@@ -67,31 +67,6 @@ export async function sendEmail(
   };
 }
 
-export async function sendTicketReply(params: {
-  ticketId: string;
-  customerEmail: string;
-  subject: string;
-  body: string;
-  bodyHtml?: string;
-  agentName?: string;
-  originalMessageId?: string;
-}): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const domain = process.env.NEXT_PUBLIC_BASE_URL?.replace(/https?:\/\//, '') || 'cliaas.com';
-  const threadId = `<ticket-${params.ticketId}@${domain}>`;
-
-  return sendEmail({
-    to: params.customerEmail,
-    subject: params.subject.startsWith('Re:') ? params.subject : `Re: ${params.subject}`,
-    text: params.body,
-    html: params.bodyHtml || `<div>${params.body.replace(/\n/g, '<br>')}</div>`,
-    inReplyTo: params.originalMessageId || threadId,
-    references: [threadId, params.originalMessageId].filter(Boolean).join(' '),
-    from: params.agentName
-      ? `${params.agentName} via CLIaaS <noreply@${domain}>`
-      : undefined,
-  });
-}
-
 export async function sendNotification(params: {
   to: string;
   template: string;

@@ -7,6 +7,7 @@ import type { Rule } from '@/lib/automation/engine';
 import type { RuleConditions } from '@/lib/automation/conditions';
 import type { RuleAction } from '@/lib/automation/actions';
 import { persistAuditEntry } from '@/lib/automation/audit-store';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
       if (!process.env.DATABASE_URL) {
         return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
       }
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const schema = await import('@/db/schema');
       const { eq, and } = await import('drizzle-orm');
 

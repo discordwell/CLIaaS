@@ -1,169 +1,42 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_USER, knowAccount } from '@/__tests__/helpers';
 
-// We need to test the module with different env vars, so we dynamically import
-describe('auth', () => {
-  const originalEnv = process.env;
-
+// The secret is read once: a module of its own for each case.
+describe('sessions', () => {
   beforeEach(() => {
-    process.env = { ...originalEnv };
     vi.resetModules();
+    vi.stubEnv('DATABASE_URL', 'postgres://nobody@localhost/none');
+    globalThis.__cliaasIntermediateTokens = new Map();
+    knowAccount(TEST_USER);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('open the account they were made for, and say nothing else about it', async () => {
+    const { createToken, verifyToken } = await import('@/lib/auth');
+    const token = await createToken(TEST_USER);
+    expect(await verifyToken(token)).toEqual(TEST_USER);
+    expect(Object.keys(JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())).sort()).toEqual(['exp', 'iat', 'id', 'v']);
   });
 
-  afterEach(() => {
-    process.env = originalEnv;
+  it('open nothing when they are made up or changed', async () => {
+    const { createToken, verifyToken } = await import('@/lib/auth');
+    const [head, body, signature] = (await createToken(TEST_USER)).split('.');
+    for (const token of ['', 'not.a.jwt', `${head}.${body}x.${signature}`]) expect(await verifyToken(token)).toBeNull();
   });
 
-  it('createToken returns a JWT string', async () => {
+  it('are not to be had without a secret in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('AUTH_SECRET', '');
     const { createToken } = await import('@/lib/auth');
-    const token = await createToken({
-      id: 'u1',
-      email: 'a@b.com',
-      name: 'Alice',
-      role: 'admin',
-      workspaceId: 'ws1',
-      tenantId: 't1',
-    });
-    expect(typeof token).toBe('string');
-    expect(token.split('.')).toHaveLength(3);
+    await expect(createToken(TEST_USER)).rejects.toThrow('AUTH_SECRET environment variable is required in production');
   });
 
-  it('verifyToken decodes a valid token', async () => {
-    const { createToken, verifyToken } = await import('@/lib/auth');
-    const user = {
-      id: 'u1',
-      email: 'a@b.com',
-      name: 'Alice',
-      role: 'admin' as const,
-      workspaceId: 'ws1',
-      tenantId: 't1',
-    };
-    const token = await createToken(user);
-    const decoded = await verifyToken(token);
-    expect(decoded).toMatchObject(user);
-  });
-
-  it('verifyToken returns null for invalid token', async () => {
-    const { verifyToken } = await import('@/lib/auth');
-    const result = await verifyToken('not.a.jwt');
-    expect(result).toBeNull();
-  });
-
-  it('verifyToken returns null for empty string', async () => {
-    const { verifyToken } = await import('@/lib/auth');
-    const result = await verifyToken('');
-    expect(result).toBeNull();
-  });
-
-  it('round-trip preserves all user fields', async () => {
-    const { createToken, verifyToken } = await import('@/lib/auth');
-    const user = {
-      id: 'user-42',
-      email: 'bob@example.com',
-      name: 'Bob',
-      role: 'agent' as const,
-      workspaceId: 'ws-99',
-      tenantId: 'ten-1',
-    };
-    const token = await createToken(user);
-    const decoded = await verifyToken(token);
-    expect(decoded?.id).toBe(user.id);
-    expect(decoded?.email).toBe(user.email);
-    expect(decoded?.name).toBe(user.name);
-    expect(decoded?.role).toBe(user.role);
-    expect(decoded?.workspaceId).toBe(user.workspaceId);
-    expect(decoded?.tenantId).toBe(user.tenantId);
-  });
-
-  it('verifyToken rejects a tampered token', async () => {
-    const { createToken, verifyToken } = await import('@/lib/auth');
-    const token = await createToken({
-      id: 'u1',
-      email: 'a@b.com',
-      name: 'Alice',
-      role: 'admin',
-      workspaceId: 'ws1',
-      tenantId: 't1',
-    });
-    // Tamper with the payload
-    const parts = token.split('.');
-    parts[1] = parts[1] + 'x';
-    const tampered = parts.join('.');
-    const result = await verifyToken(tampered);
-    expect(result).toBeNull();
-  });
-
-  it('throws in production when AUTH_SECRET is missing', async () => {
-    (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
-    delete process.env.AUTH_SECRET;
-    const { createToken } = await import('@/lib/auth');
-    await expect(
-      createToken({ id: 'u1', email: 'a@b.com', name: 'A', role: 'admin', workspaceId: 'ws1', tenantId: 't1' }),
-    ).rejects.toThrow('AUTH_SECRET environment variable is required in production');
-  });
-
-  it('uses fallback secret in development', async () => {
-    (process.env as Record<string, string | undefined>).NODE_ENV = 'development';
-    delete process.env.AUTH_SECRET;
-    const { createToken, verifyToken } = await import('@/lib/auth');
-    const token = await createToken({
-      id: 'u1',
-      email: 'a@b.com',
-      name: 'A',
-      role: 'admin',
-      workspaceId: 'ws1',
-      tenantId: 't1',
-    });
-    const decoded = await verifyToken(token);
-    expect(decoded?.id).toBe('u1');
-  });
-
-  describe('intermediate tokens', () => {
-    beforeEach(() => {
-      globalThis.__cliaasIntermediateTokens = new Map();
-    });
-
-    const testUser = {
-      id: 'mfa-user-1',
-      email: 'mfa@example.com',
-      name: 'MFA User',
-      role: 'agent' as const,
-      workspaceId: 'ws-mfa',
-      tenantId: 'ten-mfa',
-    };
-
-    it('createIntermediateToken produces a valid JWT', async () => {
-      const { createIntermediateToken } = await import('@/lib/auth');
-      const token = await createIntermediateToken(testUser);
-      expect(typeof token).toBe('string');
-      expect(token.split('.')).toHaveLength(3);
-    });
-
-    it('verifyIntermediateToken round-trips — returns matching SessionUser', async () => {
-      const { createIntermediateToken, verifyIntermediateToken } = await import('@/lib/auth');
-      const token = await createIntermediateToken(testUser);
-      const decoded = await verifyIntermediateToken(token);
-      expect(decoded).toMatchObject(testUser);
-    });
-
-    it('replay prevention — second verify returns null', async () => {
-      const { createIntermediateToken, verifyIntermediateToken } = await import('@/lib/auth');
-      const token = await createIntermediateToken(testUser);
-      expect(await verifyIntermediateToken(token)).toMatchObject(testUser);
-      expect(await verifyIntermediateToken(token)).toBeNull();
-    });
-
-    it('verifyToken rejects intermediate tokens (mfaPending check)', async () => {
-      const { createIntermediateToken, verifyToken } = await import('@/lib/auth');
-      const token = await createIntermediateToken(testUser);
-      const result = await verifyToken(token);
-      expect(result).toBeNull();
-    });
-
-    it('verifyIntermediateToken returns null for a regular session token', async () => {
-      const { createToken, verifyIntermediateToken } = await import('@/lib/auth');
-      const token = await createToken(testUser);
-      const result = await verifyIntermediateToken(token);
-      expect(result).toBeNull();
-    });
+  it('do not begin with the password alone when a second factor is on', async () => {
+    const { createIntermediateToken, createToken, verifyIntermediateToken, verifyToken } = await import('@/lib/auth');
+    const halfway = await createIntermediateToken(TEST_USER);
+    expect(await verifyToken(halfway)).toBeNull();
+    expect(await verifyIntermediateToken(halfway)).toEqual({ id: TEST_USER.id });
+    expect(await verifyIntermediateToken(halfway)).toBeNull(); // once
+    expect(await verifyIntermediateToken(await createToken(TEST_USER))).toBeNull();
   });
 });

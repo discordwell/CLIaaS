@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { TEST_USER_AGENT, buildAuthHeaders } from '@/__tests__/helpers';
 
 /**
  * Auth enforcement sweep test.
@@ -95,20 +96,15 @@ describe('auth enforcement', () => {
   });
 
   describe('admin-level routes return 403 for agent role', () => {
-    it('GET /api/analytics returns 403 for agent', async () => {
-      const req = new NextRequest('http://localhost:3000/api/analytics', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'agent',
-          'x-user-email': 'agent@test.com',
-        },
+    it('GET /api/audit returns 403 for agent', async () => {
+      const req = new NextRequest('http://localhost:3000/api/audit', {
+        headers: buildAuthHeaders(TEST_USER_AGENT),
       });
-      const { GET } = await import('@/app/api/analytics/route');
+      const { GET } = await import('@/app/api/audit/route');
       const res = await GET(req);
       expect(res.status).toBe(403);
       const body = await res.json();
-      expect(body.error).toMatch(/insufficient permissions/i);
+      expect(body.error).toMatch(/only an admin/i);
     });
   });
 
@@ -180,18 +176,13 @@ describe('auth enforcement', () => {
 
     it('GET /api/surveys/config returns 403 for agent role', async () => {
       const req = new NextRequest('http://localhost:3000/api/surveys/config', {
-        headers: {
-          'x-user-id': 'user-1',
-          'x-workspace-id': 'ws-1',
-          'x-user-role': 'agent',
-          'x-user-email': 'agent@test.com',
-        },
+        headers: buildAuthHeaders(TEST_USER_AGENT),
       });
       const { GET } = await import('@/app/api/surveys/config/route');
       const res = await GET(req);
       expect(res.status).toBe(403);
       const body = await res.json();
-      expect(body.error).toMatch(/insufficient permissions/i);
+      expect(body.error).toMatch(/only an admin/i);
     });
 
     it('GET /api/surveys/responses returns 401 without auth', async () => {

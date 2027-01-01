@@ -9,7 +9,7 @@ import { eventBus } from '@/lib/realtime/events';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: NextRequest) {
-  const authResult = await requirePerm(request, 'tickets:merge', 'admin');
+  const authResult = await requirePerm(request, 'tickets:merge');
   if ('error' in authResult) return authResult.error;
 
   try {
@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
       type: 'ticket:unmerged',
       data: { mergeLogId },
       timestamp: Date.now(),
+      workspaceId: authResult.user.workspaceId,
     });
 
     return NextResponse.json({ status: 'ok', mergeLogId, undone: true });

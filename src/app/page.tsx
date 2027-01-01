@@ -106,6 +106,19 @@ export default async function Home() {
           </div>
         </section>
 
+        {/* ── Mailbox ── */}
+        <section className="mt-24 gap-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <h2 className={H2}>Connect your mailbox</h2>
+          <div>
+            <p className={`${LEAD} lg:mt-1`}>
+              Enter support@yourfirm.com and its password. Mails become tickets, and answers go out from the same address into the same thread.
+            </p>
+            <p className={LEAD}>
+              Works with Gmail, iCloud, Fastmail, Zoho, GMX, IONOS and every server that speaks IMAP. Not yet with Microsoft 365.
+            </p>
+          </div>
+        </section>
+
         {/* ── Import ── */}
         <section className="mt-24 gap-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <h2 className={H2}>Bring your tickets</h2>

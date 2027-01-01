@@ -76,23 +76,6 @@ export async function getUserBitfield(
   return encodeBitfield(keys);
 }
 
-/**
- * Resolve a user's permissions from their role and check a single permission.
- * Used as fallback when the JWT has no bitfield claim.
- */
-export async function resolveAndCheck(role: string, permission: string): Promise<boolean> {
-  const keys = await resolveUserPermissions(role);
-  return keys.includes(permission);
-}
-
-/**
- * Resolve a user's permissions and check if ANY of the given permissions are present.
- */
-export async function resolveAndCheckAny(role: string, permissions: string[]): Promise<boolean> {
-  const keys = await resolveUserPermissions(role);
-  return permissions.some(p => keys.includes(p));
-}
-
 /** Look up built-in role permissions from the hardcoded matrix. */
 function getBuiltinPermissions(role: string): string[] {
   const perms = BUILTIN_ROLE_MATRIX[role as BuiltinRole];

@@ -18,7 +18,7 @@ export default function NameWorkspace({ token }: { token: string }) {
   return (
     <form className="mt-5 grid gap-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
       {error && <p className="bad" role="alert">{error}</p>}
-      <label className="field"><span>Name of your company or team</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus autoComplete="organization" /></label>
+      <label className="field"><span>Your company: customers and teammates see it</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus autoComplete="organization" /></label>
       <button className="btn btn-main" disabled={busy}>Create the desk</button>
     </form>
   );

@@ -101,7 +101,7 @@ const labelled = (label: string, texts: string[], color = dim): string[] =>
 export function draftLines(p: Proposal): string {
   const then = editsText(p.edits);
   return [
-    right(`${nameOf(p.actor)}${waiting(', draft')}`, cells(clean(p.actor.name)) + 7, `${Math.round(p.confidence * 100)} % sure, ${ago(p.at)}`),
+    right(`${nameOf(p.actor)}${waiting(', draft')}`, cells(clean(p.actor.name)) + 7, `${p.confidence ? `${Math.round(p.confidence * 100)} % sure, ` : ''}${ago(p.at)}`),
     wrap(p.body),
     '',
     ...labelled('Why', p.reasons),
@@ -116,7 +116,7 @@ export const onIt = (t: DeskRow): string => (t.claim!.actor.name === 'You' ? 'Yo
 export function threadLines(thread: DeskThread): string {
   const { ticket: t, others } = thread;
   const draft = thread.proposals.find((p) => p.state === 'waiting');
-  const events = thread.events.filter((e) => ['status', 'priority', 'assign', 'reject', 'handoff', 'delivery_failed'].includes(e.type) && (e.why || e.type === 'delivery_failed'));
+  const events = thread.events.filter((e) => ['status', 'priority', 'assign', 'reject', 'handoff', 'delivery_failed', 'held_back'].includes(e.type) && (e.why || e.type === 'delivery_failed'));
   const story = [
     ...thread.messages.map((m) => ({ at: m.at, text: messageLines(m) })),
     ...events.map((e) => ({ at: e.at, text: wrap(`${e.actor.name} ${eventText(e)}`, '· ').split('\n').map((l) => dim(l)).join('\n') })),

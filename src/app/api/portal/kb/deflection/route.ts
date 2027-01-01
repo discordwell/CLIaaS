@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
+import { withPortal } from '@/lib/portal/desk';
+import { tryDb } from '@/lib/store-helpers';
+import { workspaceInHand } from '@/lib/workspace-in-hand';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +13,7 @@ export const dynamic = 'force-dynamic';
  * Public endpoint — no auth required.
  * Writes to kb_deflections table if DB is available, else silently succeeds.
  */
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   try {
     const parsed = await parseJsonBody<{
       articleId?: string;
@@ -32,25 +35,17 @@ export async function POST(request: NextRequest) {
     // Write to DB if available
     if (process.env.DATABASE_URL) {
       try {
-        const { db } = await import('@/db');
+        const { db } = (await tryDb())!;
         const schema = await import('@/db/schema');
 
-        // Get first workspace for portal deflections
-        const workspaces = await db
-          .select({ id: schema.workspaces.id })
-          .from(schema.workspaces)
-          .limit(1);
-
-        if (workspaces.length > 0) {
-          await db.insert(schema.kbDeflections).values({
-            workspaceId: workspaces[0].id,
-            articleId: articleId || null,
-            query: query.trim(),
-            source: source ?? 'portal',
-            sessionId: sessionId ?? null,
-            deflected: deflected ?? false,
-          });
-        }
+        await db.insert(schema.kbDeflections).values({
+          workspaceId: await workspaceInHand(),
+          articleId: articleId || null,
+          query: query.trim().slice(0, 500),
+          source: source ?? 'portal',
+          sessionId: sessionId ?? null,
+          deflected: deflected ?? false,
+        });
       } catch {
         // DB unavailable — silently succeed
       }
@@ -64,3 +59,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = (request: NextRequest): Promise<Response> => withPortal(request, () => post(request));

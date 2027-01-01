@@ -42,23 +42,8 @@ export function requireRagPool(): Pool {
   return pool;
 }
 
-/**
- * Returns the default workspace ID from the main application database.
- * This queries the main DB (DATABASE_URL), not the RAG DB.
- */
-export async function getDefaultWorkspaceId(): Promise<string> {
-  const pool = getMainPool();
-  if (!pool) {
-    throw new Error(
-      'DATABASE_URL is not set. Needed to resolve workspace ID from the main database.',
-    );
-  }
-  const result = await pool.query('SELECT id FROM workspaces LIMIT 1');
-  if (result.rows.length === 0) {
-    throw new Error('No workspace found. Run "cliaas db seed" or create a workspace first.');
-  }
-  return result.rows[0].id;
-}
+/** Whose desk the command works on. */
+export const getDefaultWorkspaceId = async (): Promise<string> => (await import('@/lib/workspace-in-hand')).workspaceInHand();
 
 /**
  * Returns true if a separate RAG database is configured (RAG_DATABASE_URL is set).

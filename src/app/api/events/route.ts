@@ -36,6 +36,8 @@ export async function GET(request: Request) {
       // Subscribe to all events
       unsubscribe = eventBus.onAny((event: AppEvent) => {
         try {
+          // Of one's own desk only. What does not say whose it is goes to nobody.
+          if (process.env.DATABASE_URL && event.workspaceId !== auth.user.workspaceId) return;
           // Filter by ticketId if specified
           if (filterTicketId && event.data?.ticketId && event.data.ticketId !== filterTicketId) {
             return;

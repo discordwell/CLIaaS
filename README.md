@@ -35,6 +35,7 @@ Your own tickets: open `/import` and drop the export of Zendesk, Freshdesk, Inte
 | **Customers, articles, automation, reports** | Who asks, what the answers rest on, rules and ready answers, numbers counted from the desk |
 | **Command line** | The same desk in the terminal |
 | **MCP server** | 15 tools with which an agent clears the queue |
+| **Your mailbox** | Enter support@yourfirm.com and its password: mails become tickets, answers go out from there |
 | **Import and sync** | Files of every common helpdesk; ten connectors keep a desk in step with Zendesk, Freshdesk, Groove, HelpCrunch, Kayako, Kayako Classic, Intercom, Help Scout, Zoho Desk or HubSpot |
 | **Customer portal** | Customers write, follow their ticket, read the articles |
 

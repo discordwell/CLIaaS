@@ -2,6 +2,7 @@ import { safeErrorMessage } from '@/lib/parse-json-body';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { requirePerm } from '@/lib/rbac';
+import { tryDb } from '@/lib/store-helpers';
 
 export async function PATCH(
   request: NextRequest,
@@ -17,7 +18,7 @@ export async function PATCH(
   }
 
   try {
-    const { db } = await import('@/db');
+    const { db } = (await tryDb())!;
     const schema = await import('@/db/schema');
     const { eq, and } = await import('drizzle-orm');
 

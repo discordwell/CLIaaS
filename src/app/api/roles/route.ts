@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * GET /api/roles — List all built-in roles with their permission counts.
  */
 export async function GET(request: Request) {
-  const auth = await requirePerm(request, 'admin:settings', 'admin');
+  const auth = await requirePerm(request, 'admin:settings');
   if ('error' in auth) return auth.error;
 
   const roles = Object.entries(BUILTIN_ROLE_MATRIX).map(([role, perms]) => ({

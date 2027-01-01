@@ -80,6 +80,7 @@ export const channelTypeEnum = pgEnum('channel_type', [
   'teams',
   'telegram',
   'sdk',
+  'manual',
   'other',
 ]);
 
@@ -187,11 +188,18 @@ export const workspaces = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
     name: text('name').notNull(),
+    /** The address of its customer pages: /portal/<slug> */
+    slug: text('slug'),
+    /** Addresses it had before. They still lead here: customers keep the links to their tickets. */
+    formerSlugs: text('former_slugs').array().notNull().default([]),
+    /** How its admins reach the program. For links in mails: a request may claim any host, and a link must not follow that. */
+    url: text('url'),
     timezone: text('timezone').notNull().default('UTC'),
     defaultInboxId: uuid('default_inbox_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   table => ({
+    workspacesSlugIdx: uniqueIndex('workspaces_slug_idx').on(table.slug),
     workspaceTenantNameIdx: uniqueIndex('workspaces_tenant_name_idx').on(
       table.tenantId,
       table.name,
@@ -210,6 +218,11 @@ export const users = pgTable(
     name: text('name').notNull(),
     role: userRoleEnum('role').notNull().default('agent'),
     status: userStatusEnum('status').notNull().default('active'),
+    /** Counted up when the password changes: sessions of an older number end. */
+    sessionVersion: integer('session_version').notNull().default(0),
+    /** An invitation or a new sign-in link, as a hash. It opens once. */
+    linkHash: text('link_hash'),
+    linkUntil: timestamp('link_until', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -378,8 +391,11 @@ export const tickets = pgTable(
     /** Who has it in hand, and an agent's request for a person: see Claim and Handoff in lib/desk/types. */
     claim: jsonb('claim'),
     handoff: jsonb('handoff'),
+    /** An answer that goes out in a moment: see Outgoing there. */
+    outgoing: jsonb('outgoing'),
   },
   table => ({
+    ticketsOutgoingIdx: index('tickets_outgoing_idx').on(table.workspaceId).where(sql`outgoing is not null`),
     ticketsWorkspaceUpdatedIdx: index('tickets_workspace_updated_idx').on(table.workspaceId, table.updatedAt),
     ticketsWorkspaceStatusIdx: index('tickets_workspace_status_idx').on(
       table.workspaceId,
@@ -430,6 +446,10 @@ export const messages = pgTable(
     authorName: text('author_name'),
     /** The person who released what an agent wrote. */
     approvedBy: text('approved_by'),
+    /** When it came by mail: see DeskMessage in lib/desk/types. */
+    mail: jsonb('mail'),
+    /** Where a reply went: see Delivery in lib/desk/types. */
+    delivery: jsonb('delivery'),
     body: text('body').notNull(),
     bodyHtml: text('body_html'),
     bodyRedacted: text('body_redacted'),
@@ -463,6 +483,48 @@ export const attachments = pgTable(
   table => ({
     attachmentsWorkspaceIdx: index('attachments_workspace_idx').on(table.workspaceId),
     attachmentsMessageIdx: index('attachments_message_idx').on(table.messageId),
+  }),
+);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+/** Bytes of the attachments that are kept here, under the id of the attachment. */
+export const fileContents = pgTable('file_contents', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  bytes: bytea('bytes').notNull(),
+});
+
+/** One mailbox per desk: see lib/mail/types. */
+export const mailboxes = pgTable('mailboxes', {
+  workspaceId: uuid('workspace_id').primaryKey().references(() => workspaces.id, { onDelete: 'cascade' }),
+  key: text('key').notNull().unique(),
+  settings: jsonb('settings').notNull(),
+  connection: jsonb('connection'),
+  reading: jsonb('reading'),
+  /** The one process that reads it, and until when. */
+  reader: text('reader'),
+  readerUntil: timestamp('reader_until', { withTimezone: true }),
+});
+
+/** Every mail that came in or went out. */
+export const mails = pgTable(
+  'mails',
+  {
+    id: uuid('id').notNull(),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+    messageId: text('message_id').notNull(),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    leftOut: text('left_out'),
+    /** The rest of MailRecord. */
+    detail: jsonb('detail').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  table => ({
+    mailsPk: primaryKey({ columns: [table.workspaceId, table.id] }),
+    mailsMessageIdx: index('mails_message_idx').on(table.workspaceId, table.messageId),
+    mailsTicketIdx: index('mails_ticket_idx').on(table.ticketId),
+    mailsAtIdx: index('mails_at_idx').on(table.workspaceId, table.at),
   }),
 );
 

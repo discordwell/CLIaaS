@@ -1,5 +1,24 @@
 # Session Summaries
 
+## 2027-01-01T06:00Z — The product, used for the first time: a desk that works, an inbox like Linear's, Claude Code clears the queue, less of everything
+
+Goal: somebody who opens the project tomorrow sees at once that it became better. Method: use it first, build six pieces side by side in worktrees, let strangers use each (a person off the street, a support agent for a day, a developer with the README, somebody leaving Zendesk, an office manager signing up), repair what they hit.
+
+**What using it showed on the first evening:** nobody could answer a ticket (Postgres: "Cannot determine source from ticket ID"; files: every write threw; MCP `ticket_reply` said `sent: true` and stored nothing). Demo mode opened empty, the public demo was a fake terminal, many pages showed invented numbers, every CLI command hung, `db:setup` failed.
+
+- **The desk** (`src/lib/desk`, see ARCHITECTURE.md): one write path for web, CLI, MCP, portal, rules, mail; files or Postgres; who did what and why; drafts with reasons; claims; held answers that survive a restart.
+- **Inbox** (`src/components/inbox`): 10,000 tickets, all by key, live. Design compared in three versions.
+- **/try**: a sample company (`fixtures/demo-desk`) per visitor, no account. Front page to approved answer in two clicks.
+- **CLI/MCP**: 15 tools instead of 219 (2,400 instead of 25,200 tokens), `scripts/play-queue.ts` plays the scene. npm package is 0.2.0, **not published**.
+- **Less**: six menu entries; unfinished parts switched off in `src/lib/features/unfinished.ts` (`CLIAAS_UNFINISHED=1`), verdict per page in `docs/pages.md`. Only invented data and replaced code were deleted.
+- **Import** (`src/lib/import`): files of six helpdesks, CSV, Excel, ZIP; what is wrong is listed; take out again. `scripts/make-dirty-exports.ts` proves it.
+- **Mailbox** (`src/lib/mail`): IMAP in, SMTP out, one per desk.
+- **Accounts and portal**: see the security lines below.
+
+**Security, live until the next deploy:** anybody could join a company's desk by signing up with an address at its domain; single sign-on opened accounts of other workspaces; incoming mail and portal tickets went to the first workspace in the database; rights taken away held only from the next sign-in; an API key could make further keys.
+
+**Deploy:** schema changes come with `drizzle-kit push` (migrations 0031 and later say the same). Rules that were only logged until now will act.
+
 ## 2026-06-24T03:45Z — Business-hours core rewrite: cross-midnight (overnight) windows + DST-correct day math (the SLA-critical bug 3 prior passes deferred), with tests
 
 Took on the contained, high-value `src/lib/wfm/business-hours.ts` bugs that prior passes (2026-06-17 / 2026-06-23) flagged as "warranting a dedicated reviewed effort" — they feed SLA breach math (`src/lib/sla.ts`) and routing (`routing/availability.ts`, `routing/engine.ts`). Confirmed no validation anywhere rejects `end < start` schedules (the API POST and CLI store them as-is), so overnight configs could already be persisted and were silently broken; supporting them is strictly additive. Rewrote the module around one correct primitive rather than patching five functions independently.
@@ -315,33 +334,12 @@ Subsequent flow: existing mq=MOVE Commence pop next tick → Mission_Move Enter_
 
 **Remaining SCG13 t114 divergence (Δcalls=-3, TS has 3 EXTRA):** TS fires 4 Mission_Guard calls at t114, WASM fires 1. Indicates TS patrol scan at tick 113 (next 14-tick cycle) is over-clearing. Need to refine Greatest_Threat (per-unit weapon range) or check team's MissionTarget state more carefully — possibly some teams in WASM had MissionTarget already cleared (advanced to next mission).
 
-## 2026-05-01T03:30Z — Phase 7B Doing-state port completed (structurally landed, no divergence advance)
-
-**Phase 7B scaffolding + integration landed in 3 commits:**
-- `e99b0282` — added 'gesture' to entity.doing enum + isDoingInterruptible() helper
-- `0163b33e` — wired isDoingInterruptible() into STAGE E Commence gate; updated missionAI.ts Random_Animate sites to set doing='gesture'
-- `32540907` — reverted niat=7 experiment that regressed SCG06 (76→10) and SCG13 (101→100)
-
-**Result:** Doing-state tracking now mirrors C++ MasterDoControls.Interrupt for infantry. STAGE E Commence gate gates on doing-interruptibility for infantry, niat-timer for vehicles. Behavior identical to baseline because doingAI transitions gesture→stand_ready exactly when niat reaches 0.
-
-**WASM trace findings (test-scg13ea-wasm-doing.ts):** SCG13EA USSR E1 (61,67) WASM trace:
-- Tick 91 end: doing=0 (DO_STAND_READY), mt=0 — about to fire Mission_Guard
-- Tick 92: Mission_Guard fires, sets Doing=16 (DO_GESTURE1), IdleTimer=59, mt=15
-- Ticks 92-97: doing=16 stable (6-tick gesture animation)
-- Tick 98: doing=0 (transitions back, animation complete)
-- Tick 99: Commence pops MOVE from queue → m=MOVE, mt=0; ALSO mq=GUARD (source unclear — possibly team coord transition)
-- Tick 100: Commence pops GUARD → m=GUARD, mt=0
-- Tick 101: Mission_Guard fires (the missing 60043 RNG call)
-
-**TS sequence:** team activation at tick 92 sets niat=8, expires tick 99 (1 tick LATE relative to WASM's tick 98 transition). But niat=7 broke other scenarios — fix isn't simply uniform niat reduction.
-
-**Remaining work for full SCG13 t101 fix:**
-- Identify what queued GUARD on the WASM unit at tick 99 (team coord? Mission_Move?). TS isn't replicating this transition.
-- The unit needs to land in m=GUARD at tick 100 end so Mission_Guard fires at tick 101 (tag 60043 — the missing call).
-
-Phase 7B scaffolding is in place; future session can add per-Class DoControls or Doing transitions to extend coverage. All 51,379 vitest pass; divergence preserved at baseline.
-
 # Key Findings
+
+- **Tickets have one way in and out: `src/lib/desk`** (2027-01-01). A new surface calls `desk.act(ref, action)`; nothing writes `tickets` or `messages` by itself. Both stores must behave alike.
+- **No "first workspace".** An installation serves several companies. Whoever cannot say whose request it is refuses it.
+- **Hide, do not delete** (the owner): what is unfinished goes on the list in `src/lib/features/unfinished.ts`. Delete only what was replaced or showed invented data.
+- **First-time users find what tests do not.** Five of them with a role each and no knowledge of the code found the double click that sent two answers, answers lost on reload, and a stranger on the desk.
 
 - **Next 16 params contract has no automatic type gate**: `typescript.ignoreBuildErrors: true` (kept deliberately so VPS deploys can't be blocked by type noise) plus CI running `pnpm typecheck` before any build means the generated `.next/types` page-prop assertions never run in CI. `src/__tests__/next16-app-router-params.test.ts` is the standing guard — when adding dynamic routes, type `params`/`searchParams` as `Promise<...>` and await them.
 

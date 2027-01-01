@@ -80,6 +80,7 @@ export const MORE: Record<string, More> = {
   jira: { about: 'Jira', load: async () => (await import('./engineering.js')).registerJiraCommands },
   linear: { about: 'Linear', load: async () => (await import('./engineering.js')).registerLinearCommands },
   rag: { about: 'semantic search (pgvector)', load: async () => (await import('./rag.js')).registerRagCommands },
+  'sign-in-link': { about: 'a new password for somebody, on the server', load: async () => (await import('./sign-in-link.js')).registerSignInLinkCommand },
   sync: { about: 'keep in step with another helpdesk', load: async () => (await import('./sync.js')).registerSyncCommands },
   migrate: { about: 'move from one helpdesk to another', load: async () => (await import('./migrate.js')).registerMigrateCommand },
   zendesk: { about: 'Zendesk', load: async () => (await import('./zendesk.js')).registerZendeskCommands },

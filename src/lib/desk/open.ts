@@ -25,6 +25,14 @@ export async function openWorkspace(workspaceId?: string): Promise<Desk> {
   return new Desk(await databaseStore(workspaceId), { me, sample: false, workspaceId, announce: true });
 }
 
+/** Sends the answers whose time came while no program was running or the database was away: looking at a ticket is enough. */
+export async function catchUp(): Promise<void> {
+  if (!process.env.DATABASE_URL) return void await (await openWorkspace()).rows();
+  const [{ getDb }, { tickets }, { isNotNull }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+  const held = (await getDb()?.select({ id: tickets.id, workspaceId: tickets.workspaceId }).from(tickets).where(isNotNull(tickets.outgoing))) ?? [];
+  for (const { id, workspaceId } of held) await (await openWorkspace(workspaceId)).thread(id);
+}
+
 /** For the CLI and the MCP server, which say who is asking (cli/desk.ts). Null: a person who has not said their name. */
 export async function openDesk(me: Actor | null, dir?: string): Promise<Desk> {
   if (dir || !process.env.DATABASE_URL) return new Desk(openLocalStore(dir), { me: me ?? localPerson(), sample: false, announce: false });
@@ -47,27 +55,6 @@ async function teammate(workspaceId: string, called: string | undefined): Promis
       : `Nobody at this desk is called ${called} (CLIAAS_USER). There are: ${names}`);
 }
 
-/** Somebody whose session still lives although they were shut out. */
-export class ShutOut extends Error {}
-
-const KNOW_FOR_MS = 30_000;
-const known = new Map<string, { name: string; active: boolean; until: number }>();
-
-/** After somebody has changed their name. */
-export const forgetName = (userId: string): void => void known.delete(userId);
-
-export async function nameOf(user: AuthUser): Promise<string> {
-  let person = known.get(user.id);
-  if (!person || person.until < Date.now()) {
-    const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
-    const [row] = (await getDb()?.select({ name: users.name, status: users.status }).from(users).where(eq(users.id, user.id)).limit(1)) ?? [];
-    person = { name: row?.name || user.email || 'Teammate', active: row?.status === 'active', until: Date.now() + KNOW_FOR_MS };
-    known.set(user.id, person);
-  }
-  if (!person.active) throw new ShutOut('This account was closed.');
-  return person.name;
-}
-
 /** The agent a program says it is. The session keeps two agents of the same name apart: they must not share a claim. */
 function agentIn(headers: Headers): Actor | null {
   const sent = headers.get('x-cliaas-agent');
@@ -85,6 +72,6 @@ export async function deskFor(user: AuthUser, headers: Headers): Promise<Desk> {
   if (!process.env.DATABASE_URL) return new Desk(openLocalStore(), { me: agentIn(headers) ?? localPerson(), sample: false, announce: true });
   const me: Actor = user.authType === 'api-key'
     ? agentIn(headers) ?? { kind: 'agent', name: user.name || 'Agent' }
-    : { kind: 'person', id: user.id, name: await nameOf(user) };
+    : { kind: 'person', id: user.id, name: user.name || user.email || 'Teammate' };
   return new Desk(await databaseStore(user.workspaceId), { me, sample: false, workspaceId: user.workspaceId, announce: true });
 }

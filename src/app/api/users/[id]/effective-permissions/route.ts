@@ -3,6 +3,7 @@ import { requirePerm } from '@/lib/rbac';
 import { resolveUserPermissions, getUserBitfield } from '@/lib/rbac/permissions';
 import { BUILTIN_ROLE_MATRIX } from '@/lib/rbac/constants';
 import type { BuiltinRole } from '@/lib/rbac/types';
+import { tryDb } from '@/lib/store-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export async function GET(
 
   if (process.env.DATABASE_URL) {
     try {
-      const { db } = await import('@/db');
+      const { db } = (await tryDb())!;
       const { users } = await import('@/db/schema');
       const { eq } = await import('drizzle-orm');
       const [user] = await db

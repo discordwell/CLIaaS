@@ -175,13 +175,13 @@ describe('3.7 Canned Responses & Macros', () => {
       expect(resolved).toBe('Best regards,\nBob Smith (bob@company.com)');
     });
 
-    it('replaces unknown variables with empty string', async () => {
+    it('leaves unknown variables in sight', async () => {
       const { resolveMergeVariables } = await import('@/lib/canned/merge');
 
       const template = 'Hello {{customer.name}}, ticket {{ticket.id}}';
       const resolved = resolveMergeVariables(template, {});
 
-      expect(resolved).toBe('Hello , ticket ');
+      expect(resolved).toBe(template);
     });
 
     it('blocks prototype pollution paths (__proto__, constructor, prototype)', async () => {
@@ -200,8 +200,8 @@ describe('3.7 Canned Responses & Macros', () => {
           ticket: { subject: 'Safe' },
           customer: { name: 'Safe' },
         });
-        // Should resolve to empty string (blocked), not leak internal data
-        expect(resolved).toBe('');
+        // Blocked: the placeholder stays, no internal data leaks
+        expect(resolved).toBe(tmpl);
       }
 
       // Verify that safe patterns still work after the check
@@ -580,47 +580,13 @@ describe('3.10 Ticket Merge & Split', () => {
       expect(data.error).toContain('primaryTicketId');
     });
 
-    it('rejects merge with invalid UUID format', async () => {
+    it('says so when one of the tickets is not on this desk', async () => {
       const { POST } = await import('@/app/api/tickets/merge/route');
-
-      const req = new NextRequest(
-        'http://localhost:3000/api/tickets/merge',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            primaryTicketId: 'not-a-uuid',
-            mergedTicketIds: ['also-not-a-uuid'],
-          }),
-        },
-      );
-
-      const res = await POST(req);
-      expect(res.status).toBe(400);
-      const data = await res.json();
-      expect(data.error).toContain('UUID');
-    });
-
-    it('merge fails gracefully in JSONL mode (requires DB)', async () => {
-      const { POST } = await import('@/app/api/tickets/merge/route');
-
-      const req = new NextRequest(
-        'http://localhost:3000/api/tickets/merge',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            primaryTicketId: '550e8400-e29b-41d4-a716-446655440000',
-            mergedTicketIds: ['550e8400-e29b-41d4-a716-446655440001'],
-          }),
-        },
-      );
-
-      const res = await POST(req);
-      // JSONL provider throws "Merge operations require a database"
-      expect(res.status).toBe(500);
-      const data = await res.json();
-      expect(data.error).toContain('database');
+      const res = await POST(new NextRequest('http://localhost:3000/api/tickets/merge', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ primaryTicketId: 'nobody-has-this', mergedTicketIds: ['nor-this'] }),
+      }));
+      expect(res.ok).toBe(false);
+      expect((await res.json()).error).toContain('not here');
     });
   });
 
