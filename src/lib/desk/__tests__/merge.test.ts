@@ -38,6 +38,15 @@ describe('merging tickets in files', () => {
     expect(() => store().unmerge(id)).toThrow('apart already');
   });
 
+  it('does not give the number of a merged ticket to a new one', async () => {
+    const [first, second] = [await program().create({ subject: 'One', body: 'x', requester: { name: 'jo' } }), await program().create({ subject: 'Two', body: 'x', requester: { name: 'jo' } })];
+    const [{ id }] = store().merge(first.ticket.id, [second.ticket.id], { kind: 'person', name: 'Mina' });
+    const third = await program().create({ subject: 'Three', body: 'x', requester: { name: 'jo' } });
+    store().unmerge(id);
+    expect(new Set([first, second, third].map((t) => t.ticket.number)).size).toBe(3);
+    expect((await program().thread(second.ticket.number))!.ticket.id).toBe(second.ticket.id);
+  });
+
   it('waits for an answer that is on its way: a ticket that is gone would never send it', async () => {
     await program().act('b', { type: 'reply', body: 'Hello', hold: { id: newId(), seconds: 5 } });
     expect(() => store().merge('a', ['b'], { kind: 'person', name: 'Mina' })).toThrow('on its way');

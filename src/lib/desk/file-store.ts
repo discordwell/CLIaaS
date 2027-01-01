@@ -280,9 +280,9 @@ export class FileStore implements DeskStore {
     else this.byRequester.set(key, [row.id]);
   }
 
+  /** Its number stays taken: it may come back. */
   private remove({ row }: TicketState): void {
     this.tickets.delete(row.id);
-    if (this.byNumber.get(row.number) === row.id) this.byNumber.delete(row.number);
     const key = row.requester.email ?? row.requester.id ?? row.requester.name;
     const left = this.byRequester.get(key)?.filter((id) => id !== row.id);
     if (left?.length) this.byRequester.set(key, left);
