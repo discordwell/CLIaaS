@@ -27,7 +27,7 @@ const PLANS: Array<{ name: string; price: React.ReactNode; note: React.ReactNode
 
 const QUESTIONS: Array<[question: string, answer: string]> = [
   ["Where is my data?", "Self-hosted: on your machine, in plain files or your Postgres. Hosted: in our database, apart from every other company."],
-  ["Is the model included?", "In Pro Hosted, yes. Self-hosted you use your own key, or Claude Code with the plan you have. Without either, a simple agent looks answers up in your articles."],
+  ["Is the model included?", "Pro Hosted comes with unlimited AI queries. Self-hosted you use your own key, or Claude Code with the plan you have. Without either, a simple agent looks answers up in your articles."],
   ["Who reads my customers' mail?", "Your team. When a model drafts an answer, that ticket goes to its maker, Anthropic or OpenAI. With a model on your own server it goes nowhere."],
   ["Can it write to a customer by itself?", "Only if you allow it. Until then every answer waits for a person."],
 ];
