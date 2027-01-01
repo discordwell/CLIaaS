@@ -1,12 +1,12 @@
 /** The desk in words for a model: everything it needs, nothing twice, no JSON. */
 
 import {
-  ago, articlesFor, eventText, isFree, isRule, overviewOf, sameHour, since, statusWord, type News,
+  ago, articlesFor, eventText, isFree, isRule, overviewOf, sameHour, shortId, since, statusWord, type News,
 } from '../desk.js';
-import { byUrgency, waitsSince } from '@/lib/desk';
+import { SELF } from '../self.js';
+import { byUrgency, cameOld, waitsSince } from '@/lib/desk';
 import type { Actor, Article, DeskMessage, DeskRow, DeskThread, Edits, Policy } from '@/lib/desk';
 
-const FULL_ARTICLES = 3;
 const ARTICLE_CHARS = 2_500;
 const MESSAGE_CHARS = 3_000;
 const CONVERSATION_CHARS = 14_000;
@@ -50,15 +50,15 @@ export function rowText(t: DeskRow): string {
     + `${t.assignee ? `, assigned to ${called(t.assignee)}` : ''}${t.tags.length ? `, tags ${t.tags.join(', ')}` : ''}`;
 }
 
-export function overviewText(rows: DeskRow[], policy: Policy, me: Actor): string {
+export function overviewText(rows: DeskRow[], policy: Policy, me: Actor, place: string): string {
   const o = overviewOf(rows);
-  if (!o.all) return 'This desk has no tickets yet. A person fills it with `cliaas import FILE` or, to try it out, `cliaas demo`.';
+  if (!o.all) return `This desk (${place}) has no tickets yet. A person fills it with \`${SELF} import FILE\` or, to try it out, \`${SELF} demo\`.`;
   const mine = o.inHand.filter((t) => t.claim!.actor.id === me.id && t.claim!.actor.name === me.name);
   const others = o.inHand.filter((t) => !mine.includes(t));
   return [
-    `You are ${me.name}. ${policyText(policy)}`,
+    `You are ${me.name}, at ${place}. ${policyText(policy)}`,
     '',
-    `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.map(waitsSince).reduce((a, b) => (a < b ? a : b)))}.` : '.'}`,
+    `Need an answer: ${o.toAnswer.length}${o.toAnswer.length ? `, of which ${o.free.length} are free to take. The longest waits ${since(o.toAnswer.map(waitsSince).reduce((a, b) => (a < b ? a : b)))}.` : '.'}${o.toAnswer.some(cameOld) ? ` ${o.toAnswer.filter(cameOld).length} came in old with an import: they are last in line, and what you write on them always waits for a person.` : ''}`,
     `Drafts waiting for a person: ${o.drafts.length}. Handed over to people: ${o.handedOver.length}. Waiting for the customer: ${o.pending}. On hold: ${o.onHold}. Done: ${o.solved}.`,
     ...(mine.length ? [`You hold: ${mine.map((t) => `#${t.number}`).join(', ')}. Finish these first: read_ticket shows them again.`] : []),
     ...(others.length ? [`Others at work: ${others.map((t) => `${called(t.claim!.actor, me)} on #${t.number}`).join(', ')}.`] : []),
@@ -92,7 +92,7 @@ function conversation(thread: DeskThread, full: boolean): string {
 }
 
 export function articleText(a: Article, at = Infinity): string {
-  return `[${a.id}] ${a.title}\n${cut(a.body, at, `read_article ${a.id}`)}`;
+  return `[${shortId(a.id)}] ${a.title}\n${cut(a.body, at, `read_article ${shortId(a.id)}`)}`;
 }
 
 export function ticketText(thread: DeskThread, articles: Article[], options: { me: Actor; rows?: DeskRow[]; full?: boolean }): string {
@@ -102,8 +102,8 @@ export function ticketText(thread: DeskThread, articles: Article[], options: { m
     : `${called(t.claim.actor, options.me)} is working on it until ${t.claim.until.slice(11, 16)} UTC. Leave it to them.`);
   const waiting = proposals.find((p) => p.state === 'waiting');
   const rejected = proposals.filter((p) => p.state === 'rejected').slice(0, 3);
-  const ranked = articlesFor(thread, articles);
-  const [best, next] = [ranked.slice(0, FULL_ARTICLES), ranked.slice(FULL_ARTICLES, FULL_ARTICLES + 4)];
+  const { fits, others: more } = articlesFor(thread, articles);
+  const titles = more.map((a) => `[${shortId(a.id)}] ${a.title}`).join('; ');
   const near = sameHour(t, options.rows ?? []);
   const rules = articles.filter(isRule);
   return [
@@ -120,10 +120,9 @@ export function ticketText(thread: DeskThread, articles: Article[], options: { m
     ...(others.length ? ['', '## Other tickets of this customer', ...others.slice(0, 8).map((o) => `#${o.number} ${statusWord(o.status)}, ${ago(o.createdAt)}: ${o.subject}`)] : []),
     ...(near.length ? ['', '## Others who wrote within the same hour', ...near.map((o) => `#${o.number} ${o.requester.name}: ${o.subject}`)] : []),
     '',
-    ...(best.length
-      ? ['## Articles that may fit (name the id in `sources`)', best.map((a) => articleText(a, ARTICLE_CHARS)).join('\n\n'),
-        ...(next.length ? ['', `Others: ${next.map((a) => `[${a.id}] ${a.title}`).join('; ')}`] : [])]
-      : ['## Articles', 'None fits. Try search_articles with other words.']),
+    ...(fits.length
+      ? ['## Articles that may fit (name the id in `sources`)', fits.map((a) => articleText(a, ARTICLE_CHARS)).join('\n\n'), ...(titles ? ['', `Others, for read_article: ${titles}`] : [])]
+      : ['## Articles', titles ? `None stands out. The nearest, for read_article: ${titles}` : 'None fits. Try search_articles with other words.']),
     ...(rules.length ? ['', '## House rules', rules.map((r) => r.body).join('\n')] : []),
   ].join('\n');
 }

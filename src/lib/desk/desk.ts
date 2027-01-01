@@ -1,11 +1,12 @@
 /** The desk everybody works at: rules (plan.ts) + storage + what leaves the house (deliver.ts). */
 
 import { deliverReply, mirror, route, type Way } from './deliver';
+import { searchWords } from './searchable';
 import { newId, planChange } from './plan';
 import { runRules, type RuleMoment } from './rules';
 import { countStats, type Stats } from './stats';
 import type {
-  Action, ActResult, Actor, Article, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
+  Action, ActResult, Actor, Article, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status, Teammate,
 } from './types';
 
 export interface DeskOptions extends Way {
@@ -36,7 +37,7 @@ export class Desk {
   }
 
   search(query: string): Promise<DeskRow[]> {
-    return this.store.search(query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8));
+    return this.store.search(searchWords(query).slice(0, 8));
   }
 
   articles(): Promise<Article[]> {
@@ -64,7 +65,7 @@ export class Desk {
   }
 
   /** Teammates and agents, the one asking first. */
-  async people(): Promise<Actor[]> {
+  async people(): Promise<Teammate[]> {
     const seen = new Set<string>();
     return [this.me, ...(await this.store.people())].filter((p) => {
       const key = `${p.kind}:${p.name}`;
@@ -164,13 +165,18 @@ export class Desk {
     await notifyMentioned({ messageId: note.id, ticketId: note.ticketId, body: note.body, userIds: named.map((p) => p.id!), user: { name: author.name, email: '', workspaceId } });
   }
 
+  /** What is stored stays stored when nobody can be told: an error here would be taken for "not done", and it would be done twice. */
   private async tell(event: 'ticket.created' | 'ticket.updated' | 'ticket.resolved' | 'message.created', ticket: DeskRow, more: Record<string, unknown>): Promise<void> {
     if (!this.options.announce) return;
-    const { dispatch } = await import('../events/dispatcher');
-    dispatch(event, {
-      ticketId: ticket.id, id: ticket.id, externalId: ticket.number, subject: ticket.subject, status: ticket.status, priority: ticket.priority,
-      requester: ticket.requester.email ?? ticket.requester.name, assignee: ticket.assignee?.name, tags: ticket.tags, source: ticket.source ?? 'cliaas',
-      createdAt: ticket.createdAt, workspaceId: this.options.workspaceId, ...more,
-    });
+    try {
+      const { dispatch } = await import('../events/dispatcher');
+      dispatch(event, {
+        ticketId: ticket.id, id: ticket.id, externalId: ticket.number, subject: ticket.subject, status: ticket.status, priority: ticket.priority,
+        requester: ticket.requester.email ?? ticket.requester.name, assignee: ticket.assignee?.name, tags: ticket.tags, source: ticket.source ?? 'cliaas',
+        createdAt: ticket.createdAt, workspaceId: this.options.workspaceId, ...more,
+      });
+    } catch (err) {
+      console.error('[desk] webhooks and the rest were not told', err);
+    }
   }
 }

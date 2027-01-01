@@ -78,7 +78,7 @@ export async function readZip(blob: Blob, report: Report, label: string): Promis
   let end = tail.byteLength - 22;
   while (end >= 0 && tail.getUint32(end, true) !== 0x06054b50) end--;
   if (end < 0) {
-    report.add('truncated', label);
+    report.add('truncated', { where: label });
     return [];
   }
   let listSize = tail.getUint32(end + 12, true);
@@ -111,12 +111,12 @@ export async function readZip(blob: Blob, report: Report, label: string): Promis
     at += 46 + nameLength + extraLength + noteLength;
 
     if (/[\\/]$/.test(name) || /(^|[\\/])(__MACOSX[\\/]|\.DS_Store$|Thumbs\.db$|\._)/.test(name)) continue;
-    if (outside(name) || (mode & 0o170000) === LINK) { report.add('unsafe_path', `${label}: ${name}`); continue; }
-    if (flags & 1) { report.add('locked', `${label}: ${name}`); continue; }
-    if (method !== 0 && method !== 8) { report.add('unknown_file', `${label}: ${name}`); continue; }
+    if (outside(name) || (mode & 0o170000) === LINK) { report.add('unsafe_path', { where: label, text: name }); continue; }
+    if (flags & 1) { report.add('locked', { where: label, text: name }); continue; }
+    if (method !== 0 && method !== 8) { report.add('unknown_file', { where: label, text: name }); continue; }
     packedInAll += packed;
     // Entries that share the same bytes are how a small file becomes petabytes.
-    if (packedInAll > blob.size) { report.add('zip_bomb', `${label}: ${name}`); return entries; }
+    if (packedInAll > blob.size) { report.add('zip_bomb', { where: label, text: name }); return entries; }
     const [packedSize, start] = [packed, headerAt];
     entries.push({
       name, size, packed,
@@ -150,11 +150,11 @@ export async function* openAll(sources: Source[], report: Report, depth = 0): As
       for (const entry of entries) {
         const label = `${name}/${entry.name}`;
         if (/\.(zip|gz|xlsx)$/i.test(entry.name)) {
-          if (depth >= DEPTH) { report.add('unknown_file', label); continue; }
+          if (depth >= DEPTH) { report.add('unknown_file', { where: label }); continue; }
           try {
             yield* openAll([{ name: label, blob: await toBlob(entry.open()) }], report, depth + 1);
           } catch (err) {
-            report.add(err instanceof TooBig ? 'zip_bomb' : 'truncated', label);
+            report.add(err instanceof TooBig ? 'zip_bomb' : 'truncated', { where: label });
           }
         } else {
           yield { name: label, bytes: entry.open() };

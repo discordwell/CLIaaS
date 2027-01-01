@@ -14,8 +14,7 @@ async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> 
   return answer;
 }
 
-/** `owner`: also the admins' links; an admin makes none for the owner, who would then be them. */
-export default function Team({ me, owner }: { me: string; owner: boolean }) {
+export default function Team({ me }: { me: string }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState("");
   const [inviting, setInviting] = useState(false);
@@ -55,7 +54,13 @@ export default function Team({ me, owner }: { me: string; owner: boolean }) {
                         {!ROLES[m.role] && <option value={m.role}>{m.role.replace(/_/g, " ")}</option>}
                         {Object.entries(ROLES).map(([role, words]) => <option key={role} value={role}>{words}</option>)}
                       </select>
-                      {m.status !== "disabled" && (owner || m.role !== "owner") && (
+                      {m.status !== "disabled" && !m.email && (
+                        // An import can know somebody by name only.
+                        <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); const email = new FormData(e.currentTarget).get("email"); void act(async () => show(m.name, (await call<{ link: string }>(`/api/users/${m.id}/link`, "POST", { email })).link, true)); }}>
+                          <input className="input !h-[30px] !w-44" type="email" name="email" required placeholder="E-mail to sign in with" aria-label={`E-mail of ${m.name}`} autoCapitalize="none" /><button className="btn btn-bare">Invitation link</button>
+                        </form>
+                      )}
+                      {m.status !== "disabled" && m.email && (
                         <button className="btn btn-bare" title={fresh ? "An invitation to pass on" : "For somebody who forgot the password"} onClick={() => act(async () => show(m.name, (await call<{ link: string }>(`/api/users/${m.id}/link`, "POST")).link, fresh))}>{fresh ? "Invitation link" : "New sign-in link"}</button>
                       )}
                       {m.status === "disabled" ? <button className="btn btn-bare" onClick={() => act(() => call(`/api/users/${m.id}`, "PATCH", { status: "active" }))}>Let in again</button>

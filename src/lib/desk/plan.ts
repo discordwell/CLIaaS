@@ -3,6 +3,7 @@
  * what somebody wants to do, say which `Change` follows.
  */
 
+import { cameOld } from './due';
 import {
   PRIORITIES, STATUSES,
   type Action, type ActResult, type Actor, type Change, type DeskEvent, type DeskMessage,
@@ -96,7 +97,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
       if (!body) return refuse('invalid', 'The reply is empty.');
       const stale = arrivedSince(thread, action.seen);
       if (stale) return stale;
-      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence)) {
+      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence && !cameOld(ticket))) {
         return planChange(thread, {
           type: 'propose', body, reasons: action.reasons ?? [], sources: action.sources, doubt: action.doubt,
           confidence: action.confidence ?? 0, edits: action.edits,
@@ -211,23 +212,33 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
     case 'handoff': {
       const why = action.why?.trim();
       if (!why) return refuse('invalid', 'Say why a person has to take over.');
+      if (action.to && action.to.kind !== 'person') return refuse('invalid', 'Only a person can take over.');
+      const given = applyEdits(thread, action.to ? { assignee: action.to } : undefined, event);
       return change({
-        events: [event({ type: 'handoff', why })],
+        events: [event({ type: 'handoff', why }), ...given.events],
         proposals: thread.proposals.filter((p) => p.state === 'waiting' && samePerson(p.actor, actor))
           .map((p): Proposal => ({ ...p, state: 'replaced', decidedBy: actor, decidedAt: at })),
-        patch: { handoff: { actor, why, at }, claim: null, ...(ticket.assignee?.kind === 'agent' ? { assignee: null } : {}) },
+        patch: { handoff: { actor, why, at }, claim: null, ...(ticket.assignee?.kind === 'agent' ? { assignee: null } : {}), ...given.patch },
       });
     }
 
     case 'undo': {
       const undone = new Set(thread.events.flatMap((e) => (e.undoes ? [e.undoes] : [])));
-      const reversible = new Set(['status', 'priority', 'assign', 'tags']);
+      const reversible = new Set(['status', 'priority', 'assign', 'tags', 'handoff']);
+      // A handover that gave the ticket to somebody is two events of the same moment, the handover first.
+      const wasGiven = (e: DeskEvent) => e.type === 'assign' && thread.events.some((h) => h.type === 'handoff' && h.at === e.at && samePerson(h.actor, e.actor));
       const target = action.eventId
         ? thread.events.find((e) => e.id === action.eventId)
-        : [...thread.events].reverse().find((e) => reversible.has(e.type) && !undone.has(e.id) && samePerson(e.actor, actor) && !e.undoes);
+        : [...thread.events].reverse().find((e) => reversible.has(e.type) && !undone.has(e.id) && samePerson(e.actor, actor) && !e.undoes && !wasGiven(e));
       if (!target) return refuse('invalid', 'There is nothing to undo.');
-      if (!reversible.has(target.type)) return refuse('invalid', 'Only status, priority, assignee and tags can be taken back. A sent reply stays sent.');
+      if (!reversible.has(target.type)) return refuse('invalid', 'Only a handover, status, priority, assignee and tags can be taken back. A sent reply stays sent.');
       if (undone.has(target.id)) return refuse('conflict', 'That was taken back already.');
+      if (target.type === 'handoff') {
+        if (ticket.handoff?.at !== target.at) return refuse('conflict', 'A person has taken this ticket over already.');
+        const given = thread.events.find((e) => e.at === target.at && wasGiven(e));
+        const before = given && ticket.assignee?.name === given.to ? applyEdits(thread, { assignee: given.was ?? null }, event) : { patch: {}, events: [] };
+        return change({ events: [event({ type: 'undo', undoes: target.id }), ...before.events], patch: { handoff: null, ...before.patch } });
+      }
       const list = (s?: string | null) => (s ? s.split(', ') : []);
       const back: Edits =
         target.type === 'status' ? { status: target.from as Edits['status'] }

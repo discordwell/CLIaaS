@@ -69,13 +69,14 @@ export async function workspaceInHand(): Promise<string> {
   const db = getDb();
   if (!db) throw new WhichDesk('The database cannot be reached.');
   const all = await desks(db);
+  if (!all.length) throw new WhichDesk('The database has no workspace yet. Sign up in the web app first.');
   const word = process.env.CLIAAS_WORKSPACE?.trim();
+  const names = `${all.slice(0, 5).map((w) => w.slug ?? w.name).join(', ')}${all.length > 5 ? ' ...' : ''}`;
   if (word) {
     const found = called(all, word);
-    if (!found) throw new WhichDesk(`There is no workspace called ${word} (CLIAAS_WORKSPACE).`);
+    if (!found) throw new WhichDesk(`There is no workspace called ${word} (CLIAAS_WORKSPACE). There are: ${names}`);
     return found.id;
   }
-  if (!all.length) throw new WhichDesk('The database has no workspace yet. Sign up in the web app first.');
-  if (all.length > 1) throw new WhichDesk(`This database holds ${all.length} desks. Say which with CLIAAS_WORKSPACE: ${all.slice(0, 5).map((w) => w.slug ?? w.name).join(', ')}${all.length > 5 ? ' ...' : ''}`);
+  if (all.length > 1) throw new WhichDesk(`This database holds ${all.length} desks. Say which with CLIAAS_WORKSPACE: ${names}`);
   return all[0].id;
 }

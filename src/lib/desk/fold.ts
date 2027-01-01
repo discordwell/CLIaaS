@@ -43,15 +43,19 @@ export function applyChange(state: TicketState, change: Change): boolean {
       if (patch[key] !== undefined) (state.row as unknown as Record<string, unknown>)[key] = patch[key];
     }
   }
-  if (change.message) state.messages.push(change.message);
+  if (change.message) {
+    // An import can bring messages that are newer than what was written here.
+    const after = state.messages.findLastIndex((m) => m.at <= change.message!.at);
+    state.messages.splice(after + 1, 0, change.message);
+  }
   for (const p of change.proposals ?? []) {
     const i = state.proposals.findIndex((q) => q.id === p.id);
     if (i >= 0) state.proposals[i] = p;
     else state.proposals.unshift(p);
   }
   state.events.push(...change.events);
-  // Taking a ticket in hand is not news about the ticket.
-  if (change.message || change.events.some((e) => e.type !== 'claim' && e.type !== 'release')) state.row.updatedAt = change.at;
+  // Taking a ticket in hand is not news about the ticket, and coming in does not make it younger.
+  if (change.message || change.events.some((e) => e.type !== 'claim' && e.type !== 'release' && e.type !== 'imported')) state.row.updatedAt = change.at;
   summarize(state);
   return true;
 }

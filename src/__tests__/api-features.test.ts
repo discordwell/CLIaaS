@@ -2019,7 +2019,7 @@ describe('Comprehensive API Feature Tests', () => {
         });
         const res = await GET(req);
         expect(res.status).toBe(403);
-        expect((await res.json()).error).toMatch(/insufficient/i);
+        expect((await res.json()).error).toMatch(/only an admin/i);
       });
 
       it('GET /api/audit returns 403 for agent role', async () => {

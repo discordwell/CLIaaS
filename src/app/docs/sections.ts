@@ -13,7 +13,7 @@ export const SECTIONS: Array<{ id?: string; title: string; about: string; lines:
     title: "Begin",
     about: "Without a database the desk lives in ~/.cliaas/data.",
     lines: [
-      ["cliaas demo", "a made-up company with 46 tickets, to try things out"],
+      ["cliaas demo", "a made-up company with 46 tickets, to try things out; --remove takes it out again"],
       ["cliaas", "the desk: who waits, which drafts wait for you, who works on what"],
       ["cliaas --help", "every command"],
     ],
@@ -41,9 +41,9 @@ export const SECTIONS: Array<{ id?: string; title: string; about: string; lines:
     title: "Claude Code clears the queue",
     about: "It takes ticket after ticket and writes drafts, a person approves them. Nothing goes out before that.",
     lines: [
-      ["cliaas init", "in an empty folder: writes .mcp.json, the command /clear-queue, and house rules into CLAUDE.md"],
+      ["cliaas init ~/support && cd ~/support", "writes .mcp.json, the command /clear-queue, and house rules into CLAUDE.md"],
       ["claude", "allow the server cliaas, then type /clear-queue"],
-      ["cliaas approve", "in a second terminal, or approve in the inbox"],
+      ["cliaas approve", "in a terminal of your own, or approve in the inbox; an agent cannot"],
       ["cliaas policy send 0.9", "only if you want it: replies it is 90 % sure of go out by themselves"],
       ["cliaas mcp test", "starts the server and lists its tools"],
     ],
@@ -67,5 +67,31 @@ export const SECTIONS: Array<{ id?: string; title: string; about: string; lines:
       ["CLIAAS_UNFINISHED=1", "shows the parts that are not finished"],
       ["STRIPE_SECRET_KEY=...", "takes payments for the hosted plan"],
     ],
+  },
+];
+
+/** Requests as they were sent, with what came back, shortened. Without a database the key is not needed. */
+export const REQUESTS: Array<{ about: string; request: string; answer: string }> = [
+  {
+    about: "Read a ticket",
+    request: `curl https://cliaas.com/api/desk/tickets/1024 \\
+  -H "Authorization: Bearer $CLIAAS_API_KEY"`,
+    answer: `{"ticket": {"number": "1024", "status": "open", "subject": "Invoices to our bookkeeper, please", "waitingSince": "2026-12-30T02:12:19.646Z", ...},
+ "messages": [{"from": {"kind": "customer", "name": "Jonas Ahrens"}, "kind": "reply", "body": "Hello, ..."}], "events": [...], "proposals": [...]}`,
+  },
+  {
+    about: "Leave a draft that a person approves",
+    request: `curl https://cliaas.com/api/desk/tickets/1031 \\
+  -H "Authorization: Bearer $CLIAAS_API_KEY" -H "Content-Type: application/json" \\
+  -H "x-cliaas-agent: Order bot" \\
+  -d '{"type": "propose", "body": "Hi Dev, ...", "reasons": ["Article a6 says so"], "confidence": 0.9}'`,
+    answer: `{"ok": true, "did": "propose", "ticket": {"number": "1031", "proposal": {"confidence": 0.9, "actor": {"kind": "agent", "name": "Order bot"}}, ...}}`,
+  },
+  {
+    about: "Open a ticket for a customer",
+    request: `curl https://cliaas.com/api/desk/tickets \\
+  -H "Authorization: Bearer $CLIAAS_API_KEY" -H "Content-Type: application/json" \\
+  -d '{"subject": "Parcel", "body": "Where is it?", "requester": {"email": "nora@shop.example"}}'`,
+    answer: `{"ok": true, "ticket": {"number": "1047", "status": "open", ...}}`,
   },
 ];

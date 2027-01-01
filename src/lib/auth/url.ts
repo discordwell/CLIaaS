@@ -5,7 +5,7 @@
  */
 
 import { eq } from 'drizzle-orm';
-import { ROLE_HIERARCHY, type Role } from '../api-auth';
+import { ROLE_HIERARCHY, type Role } from './roles';
 
 const configured = (): string | undefined => process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/+$/, '') || undefined;
 

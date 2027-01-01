@@ -100,7 +100,6 @@ const TOOL_MODULES: Array<{
   { name: 'business-hours', importFn: () => import('@cli/mcp/tools/business-hours.js') },
   { name: 'reports', importFn: () => import('@cli/mcp/tools/reports.js') },
   { name: 'roles', importFn: () => import('@cli/mcp/tools/roles.js') },
-  { name: 'ai', importFn: () => import('@cli/mcp/tools/ai.js') },
   { name: 'compliance', importFn: () => import('@cli/mcp/tools/compliance.js') },
   { name: 'engineering', importFn: () => import('@cli/mcp/tools/engineering.js') },
   { name: 'crm', importFn: () => import('@cli/mcp/tools/crm.js') },
@@ -137,7 +136,6 @@ function getRegisterFnName(moduleName: string): string {
     'business-hours': 'registerBusinessHoursTools',
     reports: 'registerReportTools',
     roles: 'registerRoleTools',
-    ai: 'registerAITools',
     compliance: 'registerComplianceTools',
     engineering: 'registerEngineeringTools',
     crm: 'registerCrmTools',
@@ -293,7 +291,6 @@ describe('MCP Tool Verification (Phase 6)', () => {
       messages: 5,
       customers: 3,
       crm: 4,
-      ai: 2,
       campaigns: 3,
       surveys: 3,
       'side-conversations': 3,
@@ -317,7 +314,6 @@ describe('MCP Tool Verification (Phase 6)', () => {
   describe('Key tools are present', () => {
     const keyTools = [
       'rule_create', 'rule_toggle', 'rule_list', 'rule_get',
-      'ai_config', 'ai_stats',
       'merge_tickets', 'apply_macro',
       'campaign_list', 'campaign_create', 'campaign_send',
       'pii_scan', 'pii_detections', 'hipaa_status',
@@ -443,14 +439,6 @@ describe('MCP Tool Verification (Phase 6)', () => {
       const tool = findTool('routing_status');
       expect(tool).toBeDefined();
       const result = await tool!.handler({}, {} as never);
-      expect(result).toBeDefined();
-      expect(result).toHaveProperty('content');
-    });
-
-    it('ai_config returns config when action=get', async () => {
-      const tool = findTool('ai_config');
-      expect(tool).toBeDefined();
-      const result = await tool!.handler({ action: 'get' }, {} as never);
       expect(result).toBeDefined();
       expect(result).toHaveProperty('content');
     });

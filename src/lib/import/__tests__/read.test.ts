@@ -37,7 +37,8 @@ describe('a dirty export arrives whole', () => {
 describe('spreadsheets', () => {
   it('takes the columns somebody assigned by hand', async () => {
     const file = blob('list.csv', 'Ref,What,Who,Extra\n7,Broken lamp,Ana,x\n8,Late parcel,Bo,y\n');
-    const { model } = await readExport([file], { tables: { 'list.csv': { columns: ['id', 'subject', 'requesterName', null] } } });
+    const [{ key }] = (await readExport([file])).tables;
+    const { model } = await readExport([file], { tables: { [key]: { columns: ['id', 'subject', 'requesterName', null] } } });
     expect(model.tickets.map((t) => [t.externalId, t.subject])).toEqual([['7', 'Broken lamp'], ['8', 'Late parcel']]);
     expect(model.customers.map((c) => c.name)).toEqual(['Ana', 'Bo']);
   });
@@ -75,6 +76,43 @@ describe('spreadsheets', () => {
     expect(model.tickets).toEqual([]);
     expect(model.customers).toMatchObject([{ name: 'Ana Roe', email: 'ana@x.example', phone: '123' }]);
     expect(model.organizations).toMatchObject([{ name: 'Lamps' }]);
+  });
+});
+
+// Somebody who had just imported ten thousand tickets asked for each of these.
+describe('what the review says', () => {
+  const list = 'Nr,Betreff,Kunde,Zuständig,Erstellt\n1,Lampe,Ana,Omar Desk,2026-03-02 10:00\n';
+  const full = JSON.stringify({
+    tickets: [{ id: 1, subject: 'T', requester_id: 5, submitter_id: 5, assignee_id: 7, status: 'open', created_at: '2026-03-02T09:15:00Z', updated_at: '2026-03-02T09:15:00Z', comments: [
+      { id: 9, author_id: 5, body: 'See the picture', public: true, created_at: '2026-03-02T09:15:00Z', attachments: [{ file_name: 'a.jpg', content_url: 'https://acme.zendesk.com/a.jpg' }, { file_name: 'b.jpg', content_url: 'https://acme.zendesk.com/b.jpg' }] }] }],
+    users: [{ id: 5, name: 'Ana', email: 'ana@x.example', role: 'end-user' }, { id: 7, name: 'Omar Desk', email: 'omar@desk.example', role: 'agent' }],
+  });
+
+  it('files stay behind in the old helpdesk, each with its ticket', async () => {
+    const { problems, cases } = await readExport([blob('t.json', full)]);
+    expect(problems[0]).toMatchObject({ level: 'lost', count: 2, title: '2 attachments stay links to acme.zendesk.com' });
+    expect(cases.attachment.map((c) => c.ticket)).toEqual(['1', '1']);
+  });
+
+  it('several exports at once: all are named, a teammate counts once, every list has its own time zone', async () => {
+    const other = 'Ticket Id,Subject,Requester Email,Agent,Created Time\n7,Strom,bo@x.example,Omar Desk,2026-03-02 10:00\n';
+    const files = [blob('t.json', full), blob('Anfragen.csv', list), blob('tickets.csv', other)];
+    const { tables } = await readExport(files, { zone: 'UTC' });
+    const read = await readExport(files, { zone: 'UTC', tables: { [tables[0].key]: { zone: 'Europe/Berlin' }, [tables[1].key]: { zone: 'America/New_York' } } });
+    expect(read.from).toBe('Zendesk, Spreadsheet and Freshdesk');
+    expect(read.model.team.map((p) => p.email)).toEqual(['omar@desk.example']);
+    expect(read.model.tickets.map((t) => t.createdAt.slice(11, 16))).toEqual(['09:15', '09:00', '15:00']);
+  });
+
+  it.each([
+    ['', 'This file is empty.'],
+    ['date,product,price\n2026-01-01,Printer,99\n', 'This looks like a list without a subject or message column.'],
+    ['Dear all,\nplease find the minutes attached.\n\nBest, Bob\n', 'This is neither the export of a helpdesk nor a list.'],
+    ['{"invoices":[{"no":1,"total":3}]}', 'These are records, but no tickets'],
+  ])('nothing to take in: %j', async (text, why) => {
+    const { nothing, problems } = await readExport([blob('x.csv', text)]);
+    expect(nothing).toContain(why);
+    expect(problems.map((p) => p.kind)).not.toContain('broken_line');
   });
 });
 

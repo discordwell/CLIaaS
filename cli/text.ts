@@ -1,10 +1,10 @@
 /** The desk on a terminal: 80 columns, few colours, each with one meaning. */
 
 import chalk from 'chalk';
-import { homedir } from 'os';
 import { waitsSince } from '@/lib/desk';
 import type { Actor, DeskEvent, DeskMessage, DeskRow, DeskThread, Proposal } from '@/lib/desk';
 import { ago, eventText, since, statusWord } from './desk.js';
+import { SELF } from './self.js';
 import { editsText } from './mcp/text.js';
 
 export const agentColor = chalk.hex('#5b74ff');
@@ -17,8 +17,6 @@ export const bold = chalk.bold;
 /** In a pipe nothing is cut: somebody searches in it. */
 export const width = (): number => (process.stdout.isTTY ? Math.min(Math.max(process.stdout.columns || 80, 40), 110) : Infinity);
 const textWidth = (): number => Math.min(width(), 80);
-
-export const tilde = (path: string): string => (path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path);
 
 /** Columns a string takes: CJK letters and emoji take two. */
 export const cells = (s: string): number =>
@@ -68,11 +66,13 @@ const priority = (t: DeskRow, to = 0): string => {
 /** Number, priority, how long, subject, customer. `extra` stands behind, coloured by the caller. */
 export function rowLines(rows: DeskRow[], extra?: (t: DeskRow) => string): string[] {
   const numbers = Math.max(...rows.map((t) => cells(t.number)), 0) + 1;
-  const fixed = numbers + 21;
-  const room = width() === Infinity ? Math.max(...rows.map((t) => cells(clean(t.subject))), 0) : Math.max(width() - fixed - 19, 14);
+  const fixed = numbers + 22;
+  // On a narrow screen the subject says more than the name.
+  const narrow = width() < 64;
+  const room = width() === Infinity ? Math.max(...rows.map((t) => cells(clean(t.subject))), 0) : width() - fixed - (narrow ? 0 : 18);
   return rows.map((t) => {
-    const customer = clean(t.requester.name);
-    return `  ${bold(pad(`#${t.number}`, numbers))}  ${priority(t, 6)}  ${dim(pad(since(waitsSince(t)), 9))}${pad(cut(clean(t.subject), room), room)}  ${cut(customer, width() === Infinity ? 99 : 16)}${extra ? `\n${' '.repeat(fixed)}${extra(t)}` : ''}`;
+    const customer = narrow ? '' : `  ${cut(clean(t.requester.name), width() === Infinity ? 99 : 16)}`;
+    return `  ${bold(pad(`#${t.number}`, numbers))}  ${priority(t, 6)}  ${dim(pad(since(waitsSince(t)), 10))}${narrow ? cut(clean(t.subject), room) : pad(cut(clean(t.subject), room), room)}${customer}${extra ? `\n${' '.repeat(fixed)}${extra(t)}` : ''}`;
   });
 }
 
@@ -82,7 +82,10 @@ const when = (iso: string): string => {
   return `${day} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-const right = (left: string, leftCells: number, r: string): string => `${left}${' '.repeat(Math.max(2, textWidth() - leftCells - cells(r)))}${dim(r)}`;
+const right = (left: string, leftCells: number, r: string): string => {
+  const gap = textWidth() - leftCells - cells(r);
+  return gap < 2 ? `${left}\n${dim(r)}` : `${left}${' '.repeat(gap)}${dim(r)}`;
+};
 
 function messageLines(m: DeskMessage): string {
   const tail = m.kind === 'note' ? ', note' : m.approvedBy ? `, approved by ${m.approvedBy}` : '';
@@ -138,7 +141,9 @@ export const newsLine = (t: DeskRow, e: DeskEvent): string => {
 };
 
 /** Command and what it does, in two columns. */
-export const hints = (list: Array<[string, string]>): string[] => {
+export const hints = (commands: Array<[string, string]>): string[] => {
+  const list = commands.map(([c, about]): [string, string] => [c.replace(/^cliaas\b/, SELF), about]);
   const w = Math.max(...list.map(([c]) => c.length)) + 3;
+  if (width() < 64) return list.flatMap(([command, about]) => [`  ${bold(command)}`, wrap(about, '    ').split('\n').map((l) => dim(l)).join('\n')]);
   return list.map(([command, about]) => `  ${bold(pad(command, w))}${dim(about)}`);
 };

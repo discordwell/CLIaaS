@@ -5,10 +5,12 @@
  */
 
 import { NextResponse } from 'next/server';
+import { KEY_PREFIX, ROLE_HIERARCHY, type Role } from './auth/roles';
 import { COOKIE_NAME } from './auth/token';
+import { FILES_WORKSPACE } from './desk/paths';
 import { SAMPLE_HEADER, isSampleId } from './desk/sample-id';
 
-export type Role = 'owner' | 'admin' | 'agent' | 'light_agent' | 'collaborator' | 'viewer';
+export { ROLE_HIERARCHY, type Role };
 
 export interface AuthUser {
   id: string;
@@ -21,26 +23,12 @@ export interface AuthUser {
   scopes?: string[];
 }
 
-export const KEY_PREFIX = 'cliaas_';
-
-/** The one workspace of a desk that is kept in files. */
-export const FILES_WORKSPACE = 'demo-workspace';
-
 const DEMO_USER: AuthUser = {
   id: 'demo-user',
   email: 'demo@cliaas.local',
   role: 'owner',
   workspaceId: FILES_WORKSPACE,
   authType: 'session',
-};
-
-export const ROLE_HIERARCHY: Record<Role, number> = {
-  owner: 6,
-  admin: 5,
-  agent: 4,
-  light_agent: 3,
-  collaborator: 2,
-  viewer: 1,
 };
 
 /** Null: nobody, or somebody who was shut out. */

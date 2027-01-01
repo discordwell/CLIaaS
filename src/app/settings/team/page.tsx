@@ -10,7 +10,7 @@ export default async function TeamPage() {
   const { user, accounts } = await visitorOfPage();
   return (
     <Page title="Team" back={{ href: "/settings", name: "Settings" }}>
-      {!accounts ? <NeedsAccounts what="A team" /> : mayAdminister(user) ? <Team me={user.id} owner={user.role === "owner"} /> : <Empty title="Only admins change the team" />}
+      {!accounts ? <NeedsAccounts what="A team" /> : mayAdminister(user) ? <Team me={user.id} /> : <Empty title="Only admins change the team" />}
     </Page>
   );
 }

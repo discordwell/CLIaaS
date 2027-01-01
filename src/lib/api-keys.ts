@@ -9,7 +9,8 @@
 
 import { randomBytes, createHash } from 'crypto';
 import { eq, and, isNull } from 'drizzle-orm';
-import { KEY_PREFIX, ROLE_HIERARCHY, type AuthUser } from '@/lib/api-auth';
+import type { AuthUser } from '@/lib/api-auth';
+import { KEY_PREFIX, ROLE_HIERARCHY } from '@/lib/auth/roles';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('api-keys');

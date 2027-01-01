@@ -1,46 +1,49 @@
 import type { Command } from 'commander';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync } from 'fs';
 import { join } from 'path';
-import { copySample } from '@/lib/desk/sample';
-import { dataDir } from '@/lib/desk/paths';
-import { Unknown, openHere } from '../desk.js';
+import { seedWorkspaceWithSampleData } from '@/lib/onboarding/seed-sample-data';
+import { HOME } from '../env.js';
+import { Unknown, openHere, placeOf } from '../desk.js';
 import { output } from '../output.js';
-import { tilde } from '../text.js';
+import { holdsSample, removeSample, workspace } from '../sample.js';
+import { SELF } from '../self.js';
+import { hints } from '../text.js';
 
-const MARK = 'sample-desk';
-
-const HOUSE_RULES = `- Begin with "Hi" and the first name. No signature: the desk adds the name.
-- The answer comes first, then the steps, numbered. Menus and buttons are called what the article calls them.
-- Refunds up to 100 EUR: say how it goes, the team makes them. Above 100 EUR promise nothing and hand over to Priya.
-- Hand over at once: personal data of somebody else, legal letters, outages, and whoever wants to leave.
-`;
+/** The web app is in a checkout, not in the npm package. */
+const WEB = existsSync(join(HOME, 'next.config.ts'));
 
 export function registerDemoCommand(program: Command): void {
   program
     .command('demo')
     .description('Put a sample company with 46 tickets into an empty desk')
-    .option('--again', 'Start the sample afresh, what you did in it is gone')
-    .action(async (opts: { again?: boolean }) => {
-      if (process.env.CLIAAS_API_URL || process.env.DATABASE_URL) {
-        throw new Unknown('The sample company lives in files. Unset CLIAAS_API_URL and DATABASE_URL to try it.');
+    .option('--again', 'Start it afresh, what was done in it is gone')
+    .option('--remove', 'Take it out, the desk is yours then')
+    .action(async (o: { again?: boolean; remove?: boolean }) => {
+      if (process.env.CLIAAS_API_URL) throw new Unknown('The sample company goes into a desk on this machine, not onto a server. Unset CLIAAS_API_URL to try it.');
+      const was = (o.again || o.remove) && await removeSample();
+      if (o.remove) {
+        if (!was) throw new Unknown('The sample company is not in this desk.');
+        return output({ removed: true }, () => console.log(`The sample company is gone, with its articles and house rules. Your own tickets: ${SELF} import FILE`));
       }
-      const dir = dataDir();
-      const isSample = existsSync(join(dir, MARK));
-      if (isSample ? !opts.again : (await (await openHere()).rows()).length > 0) {
-        throw new Unknown(isSample
-          ? 'The sample company is here already: cliaas. To start it afresh: cliaas demo --again'
-          : `There are tickets in ${tilde(dir)} already. Put the sample somewhere else: CLIAAS_DATA_DIR=~/demo-desk cliaas demo`);
+      if (!was && await holdsSample()) {
+        throw new Unknown(`The sample company is here already: ${SELF}. Start it afresh with ${SELF} demo --again, take it out with ${SELF} demo --remove.`);
       }
-      copySample(dir);
-      writeFileSync(join(dir, 'house-rules.md'), HOUSE_RULES);
-      writeFileSync(join(dir, MARK), 'The tickets in this folder are made up (cliaas demo).\n');
-      const count = readFileSync(join(dir, 'tickets.jsonl'), 'utf-8').trim().split('\n').length;
-      output({ tickets: count, dir }, () => console.log([
-        `Spokeday, booking software for bike workshops: ${count} tickets, all made up. Nothing you do here reaches anybody.`,
+      const desk = await openHere();
+      const place = await placeOf(desk);
+      if (!was && (await desk.rows()).length) throw new Unknown(`There are tickets in this desk already (${place}). Put the sample company somewhere else: CLIAAS_DATA_DIR=~/demo-desk ${SELF} demo`);
+      const { tickets } = await seedWorkspaceWithSampleData({ workspaceId: await workspace() });
+      output({ tickets, desk: place }, () => console.log([
+        `Spokeday, booking software for bike workshops: ${tickets} tickets, all made up, in ${place}. Nothing you do here reaches anybody.`,
         '',
-        '  cliaas            see the desk',
-        '  cliaas approve    decide on the drafts that wait',
-        '  cliaas init       let Claude Code answer the rest, in this folder',
+        ...hints(WEB ? [
+          ['pnpm dev', 'the same desk in the browser: http://localhost:3000/tickets'],
+          ['claude', 'in this folder: allow the server "cliaas", then type /clear-queue'],
+          ['cliaas', 'the same desk in the terminal'],
+        ] : [
+          ['cliaas', 'see the desk'],
+          ['cliaas approve', 'decide on the drafts that wait'],
+          ['cliaas init', 'let Claude Code answer the rest, in the folder you are in'],
+        ]),
       ].join('\n')));
     });
 }

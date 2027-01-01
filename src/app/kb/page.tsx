@@ -4,6 +4,7 @@ import Page, { Empty } from "@/components/Page";
 import { plain } from "@/lib/article-text";
 import { daysAgo } from "@/lib/ago";
 import { deskAndRight } from "@/lib/desk/page";
+import { searchable, searchWords } from "@/lib/desk/searchable";
 
 export const metadata: Metadata = { title: "Articles" };
 export const dynamic = "force-dynamic";
@@ -15,8 +16,8 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   const { q = "" } = await searchParams;
   const { desk, mayChange } = await deskAndRight("kb:edit");
   const [all, { proposals }] = await Promise.all([desk.store.library(), desk.store.activity(daysAgo(DAYS))]);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const articles = all.filter((a) => words.every((w) => `${a.title}\n${a.category}\n${a.body}`.toLowerCase().includes(w)));
+  const words = searchWords(q);
+  const articles = all.filter((a) => { const text = words.length ? searchable(`${a.title}\n${a.category}\n${a.body}`) : ""; return words.every((w) => text.includes(w)); });
   const used = new Map<string, number>();
   for (const p of proposals) if (p.state === "sent") for (const id of new Set(p.sources.map((s) => s.id))) used.set(id, (used.get(id) ?? 0) + 1);
   const shelves = Map.groupBy(articles, (a) => a.category);

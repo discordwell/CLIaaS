@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { GUIDE, WORDS } from "./guide";
-import { SECTIONS } from "./sections";
+import { REQUESTS, SECTIONS } from "./sections";
 
 interface Operation { summary?: string; tags?: string[]; parameters?: Array<{ name: string; in: string; required?: boolean }>; requestBody?: unknown }
 interface Spec { paths: Record<string, Record<string, Operation>>; tags?: Array<{ name: string; description?: string }> }
@@ -96,9 +96,16 @@ function Api({ spec }: { spec: Spec }) {
   return (
     <>
       <p className="mt-5 max-w-[68ch] text-dim">
-        Send a key from Settings, API keys, as <span className="mono text-ink">Authorization: Bearer cliaas_…</span>. The web app works with <span className="mono text-ink">/api/desk</span>; so can you.
+        Send a key from Settings, API keys, as <span className="mono text-ink">Authorization: Bearer cliaas_…</span>. The web app works with <span className="mono text-ink">/api/desk</span>; so can you. People see what you do under the name in <span className="mono text-ink">x-cliaas-agent</span>.
         The same as a file: <a className="link" href="/api/docs">OpenAPI</a>.
       </p>
+      {REQUESTS.map((r) => (
+        <section key={r.about}>
+          <h2>{r.about}</h2>
+          <pre className="mono overflow-x-auto bg-zinc-950 px-4 py-3 text-zinc-100">{r.request}</pre>
+          <pre className="mono mt-2 whitespace-pre-wrap break-words text-dim">{r.answer}</pre>
+        </section>
+      ))}
       {(spec.tags ?? []).map((tag) => {
         const shown = all.filter((x) => x.op.tags?.[0] === tag.name);
         return shown.length > 0 && (

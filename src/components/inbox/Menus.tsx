@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { searchable } from "@/lib/desk/searchable";
 import { PRIORITIES, STATUSES, type Policy } from "@/lib/desk/types";
 import { Body } from "./Body";
 import type { InboxModel } from "./model";
@@ -34,7 +35,7 @@ function choices(m: InboxModel): Choices {
       return {
         label: "Give to", filter: "Give to",
         choices: [
-          ...desk.people.map((p) => ({ id: `${p.kind}:${p.id ?? p.name}`, label: isMe(p, desk.me) ? "You" : p.name, hint: p.kind === "agent" ? "agent" : undefined, tone: p.kind === "agent" ? "ag" : "", on: same((r) => !!r.assignee && isMe(r.assignee, p)), pick: () => m.assign(p) })),
+          ...desk.people.map(({ invited, ...p }) => ({ id: `${p.kind}:${p.id ?? p.name}`, label: isMe(p, desk.me) ? "You" : p.name, hint: p.kind === "agent" ? "agent" : invited ? "not here yet" : undefined, tone: p.kind === "agent" ? "ag" : "", on: same((r) => !!r.assignee && isMe(r.assignee, p)), pick: () => m.assign(p) })),
           { id: "nobody", label: "Nobody", on: same((r) => !r.assignee), pick: () => m.assign(null) },
         ],
       };
@@ -84,9 +85,9 @@ function Pick({ m, label, choices, filter, create, wide }: Choices & { m: InboxM
   const [active, setActive] = useState(() => Math.max(0, filter ? 0 : choices.findIndex((c) => c.on)));
   const box = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<React.CSSProperties>({ opacity: 0 });
-  const typed = text.trim().toLowerCase();
-  const made = typed && create ? create(typed) : null;
-  const shown = [...choices.filter((c) => !typed || c.label.toLowerCase().includes(typed)).slice(0, 60), ...(made ? [made] : [])];
+  const typed = searchable(text.trim());
+  const made = typed && create ? create(text.trim().toLowerCase()) : null;
+  const shown = [...choices.filter((c) => !typed || searchable(c.label).includes(typed)).slice(0, 60), ...(made ? [made] : [])];
 
   useLayoutEffect(() => {
     const el = box.current!;
@@ -141,13 +142,13 @@ function Palette({ m }: { m: InboxModel }) {
   useEffect(() => input.current!.focus(), []);
   useEffect(() => { list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }); }, [active]);
 
-  const typed = text.trim().toLowerCase();
+  const typed = searchable(text.trim());
   const { extras } = m;
   const found = useMemo(() => {
     const words = typed.split(/\s+/);
-    const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && !(m.narrow && (c.group === "List" || c.name === "All keys")) && words.every((w) => c.name.toLowerCase().includes(w)))
+    const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && !(m.narrow && (c.group === "List" || c.name === "All keys")) && words.every((w) => searchable(c.name).includes(w)))
       .map((c) => ({ id: c.name, name: c.name, group: c.group as string, keys: c.keys, run: c.run }))
-      .sort((a, b) => (typed ? Number(b.name.toLowerCase().startsWith(typed)) - Number(a.name.toLowerCase().startsWith(typed)) : 0));
+      .sort((a, b) => (typed ? Number(searchable(b.name).startsWith(typed)) - Number(searchable(a.name).startsWith(typed)) : 0));
     const test = typed.length > 1 ? matcher(typed, m.desk.me, m.now) : null;
     const tickets = test ? m.desk.all().filter(test).slice(0, 8)
       .map((t) => ({ id: t.id, name: `${t.subject}, ${t.requester.name}`, group: "Tickets", keys: `#${t.number}`, run: () => m.openTicket(t.id) })) : [];
@@ -261,12 +262,12 @@ function NewTicket({ m }: { m: InboxModel }) {
   const form = useRef<HTMLFormElement>(null);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => first.current!.focus(), []);
-  const typed = who.trim().toLowerCase();
+  const typed = searchable(who.trim());
   const known = useMemo(() => {
     const seen = new Map<string, string>();
     if (typed.length < 2) return seen;
     for (const { requester: r } of m.desk.all()) {
-      if (r.email && !seen.has(r.email) && `${r.name} ${r.email} ${r.company ?? ""}`.toLowerCase().includes(typed)) seen.set(r.email, r.name);
+      if (r.email && !seen.has(r.email) && searchable(`${r.name} ${r.email} ${r.company ?? ""}`).includes(typed)) seen.set(r.email, r.name);
       if (seen.size === 8) break;
     }
     return seen;

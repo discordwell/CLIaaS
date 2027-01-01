@@ -1,154 +1,35 @@
+/** The numbers of the page /reports, in the terminal. */
+
 import type { Command } from 'commander';
-import chalk from 'chalk';
-import { loadTickets, loadMessages, loadKBArticles } from '../data.js';
-import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
-import type { ExportManifest } from '../schema/types.js';
-import { output, isJsonMode } from '../output.js';
+import { Unknown, openHere } from '../desk.js';
+import { output } from '../output.js';
+import { bold, clean, dim, late, nameOf, pad } from '../text.js';
+
+const DAYS = [1, 7, 30, 90];
+
+function span(minutes: number | null): string {
+  if (minutes === null) return '-';
+  return minutes < 90 ? `${Math.round(minutes)} min` : minutes < 36 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+}
 
 export function registerStatsCommand(program: Command): void {
-  program
-    .command('stats')
-    .description('Show queue metrics and data summary')
-    .option('--dir <dir>', 'Export directory')
-    .action(async (opts: { dir?: string }) => {
-      const tickets = await loadTickets(opts.dir);
-      const messages = await loadMessages(opts.dir);
-      const articles = await loadKBArticles(opts.dir);
-
-      if (tickets.length === 0) {
-        if (isJsonMode()) {
-          output({ tickets: 0, messages: 0, articles: 0 }, () => {});
-        } else {
-          console.log(chalk.yellow('No ticket data found. Run an export or `cliaas demo` first.'));
-        }
-        return;
-      }
-
-      // Load manifest if available
-      const dir = opts.dir ?? './exports/zendesk';
-      const manifestPath = join(dir, 'manifest.json');
-      let manifest: ExportManifest | null = null;
-      if (existsSync(manifestPath)) {
-        manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'));
-      }
-
-      // Status breakdown
-      const byStatus: Record<string, number> = {};
-      const byPriority: Record<string, number> = {};
-      const byAssignee: Record<string, number> = {};
-      const bySource: Record<string, number> = {};
-
-      for (const t of tickets) {
-        byStatus[t.status] = (byStatus[t.status] ?? 0) + 1;
-        byPriority[t.priority] = (byPriority[t.priority] ?? 0) + 1;
-        bySource[t.source] = (bySource[t.source] ?? 0) + 1;
-        const assignee = t.assignee ?? 'unassigned';
-        byAssignee[assignee] = (byAssignee[assignee] ?? 0) + 1;
-      }
-
-      // Time analysis
-      const now = Date.now();
-      const today = tickets.filter(t => now - new Date(t.updatedAt).getTime() < 86400000);
-      const thisWeek = tickets.filter(t => now - new Date(t.updatedAt).getTime() < 7 * 86400000);
-
-      // Tag frequency
-      const tagCounts: Record<string, number> = {};
-      for (const t of tickets) {
-        for (const tag of t.tags) {
-          tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
-        }
-      }
-      const topTags = Object.entries(tagCounts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10);
-
-      // Urgent/high open
-      const urgentOpen = tickets.filter(t => t.status === 'open' && (t.priority === 'urgent' || t.priority === 'high'));
-
-      output(
-        {
-          overview: {
-            tickets: tickets.length,
-            messages: messages.length,
-            kbArticles: articles.length,
-            updatedToday: today.length,
-            updatedThisWeek: thisWeek.length,
-          },
-          byStatus,
-          byPriority,
-          byAssignee,
-          bySource,
-          topTags: Object.fromEntries(topTags),
-          alerts: {
-            urgentOpenCount: urgentOpen.length,
-            urgentOpen: urgentOpen.slice(0, 5).map(t => ({
-              externalId: t.externalId,
-              priority: t.priority,
-              subject: t.subject,
-            })),
-          },
-          manifest: manifest ? { source: manifest.source, exportedAt: manifest.exportedAt } : null,
-        },
-        () => {
-          console.log(chalk.bold.cyan('\n  CLIaaS Queue Statistics\n'));
-
-          if (manifest) {
-            console.log(chalk.gray(`  Source: ${manifest.source} | Exported: ${manifest.exportedAt}`));
-          }
-
-          console.log(chalk.bold('\n  Overview'));
-          console.log(`  ${'Tickets:'.padEnd(20)} ${chalk.bold(String(tickets.length))}`);
-          console.log(`  ${'Messages:'.padEnd(20)} ${messages.length}`);
-          console.log(`  ${'KB Articles:'.padEnd(20)} ${articles.length}`);
-          console.log(`  ${'Updated today:'.padEnd(20)} ${today.length}`);
-          console.log(`  ${'Updated this week:'.padEnd(20)} ${thisWeek.length}`);
-
-          console.log(chalk.bold('\n  By Status'));
-          for (const [status, count] of Object.entries(byStatus).sort((a, b) => b[1] - a[1])) {
-            const bar = '\u2588'.repeat(Math.ceil(count / tickets.length * 30));
-            const pct = Math.round(count / tickets.length * 100);
-            const color = status === 'open' ? chalk.green : status === 'pending' ? chalk.yellow : chalk.gray;
-            console.log(`  ${color(status.padEnd(12))} ${String(count).padStart(5)}  ${color(bar)} ${pct}%`);
-          }
-
-          console.log(chalk.bold('\n  By Priority'));
-          const priOrder = ['urgent', 'high', 'normal', 'low'];
-          for (const pri of priOrder) {
-            const count = byPriority[pri] ?? 0;
-            if (count === 0) continue;
-            const bar = '\u2588'.repeat(Math.ceil(count / tickets.length * 30));
-            const pct = Math.round(count / tickets.length * 100);
-            const color = pri === 'urgent' ? chalk.red : pri === 'high' ? chalk.yellow : chalk.white;
-            console.log(`  ${color(pri.padEnd(12))} ${String(count).padStart(5)}  ${color(bar)} ${pct}%`);
-          }
-
-          console.log(chalk.bold('\n  By Assignee (top 10)'));
-          const sortedAssignees = Object.entries(byAssignee).sort((a, b) => b[1] - a[1]).slice(0, 10);
-          for (const [assignee, count] of sortedAssignees) {
-            const bar = '\u2588'.repeat(Math.ceil(count / tickets.length * 20));
-            console.log(`  ${assignee.padEnd(20)} ${String(count).padStart(4)}  ${chalk.cyan(bar)}`);
-          }
-
-          if (topTags.length > 0) {
-            console.log(chalk.bold('\n  Top Tags'));
-            for (const [tag, count] of topTags) {
-              console.log(`  ${chalk.blue(tag.padEnd(20))} ${count}`);
-            }
-          }
-
-          if (urgentOpen.length > 0) {
-            console.log(chalk.bold.red(`\n  \u26A0 ${urgentOpen.length} high/urgent tickets still open:`));
-            for (const t of urgentOpen.slice(0, 5)) {
-              console.log(chalk.red(`    #${t.externalId} [${t.priority.toUpperCase()}] ${t.subject.slice(0, 50)}`));
-            }
-            if (urgentOpen.length > 5) {
-              console.log(chalk.red(`    ... and ${urgentOpen.length - 5} more`));
-            }
-          }
-
-          console.log();
-        },
-      );
+  program.command('stats').description('what came in, what was answered and how fast').option('--days <days>', DAYS.join(', '), '7')
+    .action(async (o: { days: string }) => {
+      const days = Number(o.days);
+      if (!DAYS.includes(days)) throw new Unknown(`--days is one of ${DAYS.join(', ')}.`);
+      const s = await (await openHere()).stats(days, Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const line = (n: number, text: string) => `  ${bold(String(n).padStart(5))}  ${text}`;
+      const { wait, drafts, now } = s;
+      output(s, () => console.log([
+        days === 1 ? 'Today' : `The last ${days} days`,
+        line(s.came, 'tickets came in'),
+        line(s.answered, `were answered${wait.count ? dim(`, half of them within ${span(wait.median)}, nine of ten within ${span(wait.ninety)}, ${Math.round((wait.inTime / wait.count) * 100)} % in time`) : ''}`),
+        line(s.solved, 'were solved'),
+        ...(s.who.length ? ['', dim(`  ${'Replies'.padStart(7)}  ${pad('Tickets', 9)}${pad('Wait', 9)}By`), ...s.who.map((w) => `  ${bold(String(w.replies).padStart(7))}  ${pad(String(w.tickets), 9)}${pad(span(w.wait), 9)}${nameOf(w.actor)}`)] : []),
+        ...(drafts.asWritten + drafts.edited + drafts.rejected ? ['', `  Drafts of agents: ${drafts.asWritten} went out as written, ${drafts.edited} changed, ${drafts.rejected} rejected.`] : []),
+        ...(s.tags.length ? ['', `  Tags: ${s.tags.slice(0, 8).map((t) => `${clean(t.tag)} ${t.count}`).join(', ')}`] : []),
+        '',
+        `Now: ${now.needsReply} need a reply${now.late ? `, ${late(`${now.late} of them late`)}` : ''}. ${now.drafts} drafts and ${now.handedOver} handed over tickets wait for a person.`,
+      ].join('\n')));
     });
 }

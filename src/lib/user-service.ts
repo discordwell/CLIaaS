@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { users } from '@/db/schema';
 import { ROLE_HIERARCHY, type Role } from '@/lib/api-auth';
@@ -106,6 +106,16 @@ export async function inviteUser(
   const [created] = await db.insert(users)
     .values({ workspaceId, tenantId: tenantId ?? null, email, name: data.name.trim().slice(0, 80), role, status: 'invited' }).returning();
   return created;
+}
+
+/** Gives somebody without an address one, to sign in with. Returns what is wrong with it. */
+export async function addressOf(user: UserRow, typed: string): Promise<string | null> {
+  const email = sameAddress(typed);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'This is no e-mail address.';
+  const [taken] = await db.select({ name: users.name }).from(users).where(and(eq(users.workspaceId, user.workspaceId), sql`lower(${users.email}) = ${email}`));
+  if (taken) return `This is the address of ${taken.name}.`;
+  await db.update(users).set({ email, updatedAt: new Date() }).where(and(eq(users.id, user.id), isNull(users.email)));
+  return null;
 }
 
 export async function removeUser(userId: string, workspaceId: string, actor: { id: string; role: Role }) {
