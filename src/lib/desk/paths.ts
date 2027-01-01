@@ -8,3 +8,6 @@ export function dataDir(): string {
   const set = process.env.CLIAAS_DATA_DIR;
   return set && !set.startsWith('${') ? set : join(homedir(), '.cliaas', 'data');
 }
+
+/** What the one workspace of such a desk is called where a workspace is asked for. */
+export const FILES_WORKSPACE = 'demo-workspace';

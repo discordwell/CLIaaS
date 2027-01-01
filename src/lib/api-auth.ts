@@ -11,6 +11,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { FILES_WORKSPACE } from './desk/paths';
 import { SAMPLE_HEADER, isSampleId } from './desk/sample-id';
 
 export type Role = 'owner' | 'admin' | 'agent' | 'light_agent' | 'collaborator' | 'viewer';
@@ -25,9 +26,6 @@ export interface AuthUser {
   tenantId?: string;
   scopes?: string[];
 }
-
-/** The one workspace of a desk that is kept in files. */
-export const FILES_WORKSPACE = 'demo-workspace';
 
 const DEMO_USER: AuthUser = {
   id: 'demo-user',

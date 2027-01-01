@@ -77,10 +77,10 @@ Pages and features that are not finished are listed in `src/lib/features/unfinis
 CLIaaS operates in two persistence modes:
 
 ### JSONL File Mode (no database required)
-- All data stored as newline-delimited JSON in `CLIAAS_DATA_DIR` (default: `/tmp/cliaas-demo`)
-- Global singleton stores survive Next.js HMR via `global.__cliaa*` pattern
-- Files: `tickets.jsonl`, `messages.jsonl`, `automation-rules.jsonl`, `kb-articles.jsonl`, `sla-policies.jsonl`, `custom-fields.jsonl`, `webhooks.jsonl`, `plugins.jsonl`, `push-subscriptions.jsonl`
-- Used for: demos, CLI operations, development
+- All data as newline-delimited JSON in `CLIAAS_DATA_DIR` (default: `~/.cliaas/data`), shared by the web app, the command line and MCP servers
+- Each import is a folder under `imports/`, the invented company of `cliaas demo` too; what happens afterwards is one line per step in `desk.jsonl`
+- Everything else (webhooks, macros, plugins, ...) in a file of its own beside it
+- No accounts: whoever reaches the web app is you. So `pnpm dev` and `pnpm start` listen on localhost only
 
 ### PostgreSQL Mode (full features)
 - 157 tables via Drizzle ORM (`src/db/schema.ts`)
@@ -495,58 +495,24 @@ BullMQ + Redis for reliable background processing with graceful fallback to inli
 
 ## CLI Architecture
 
+[AGENTS.md](AGENTS.md) says what the command line and the MCP server do and which file does it. In short:
+
 ```
 cli/
-├── index.ts              # Entry point (Commander)
-├── config.ts             # ~/.cliaas/config.json management
-├── data.ts               # JSONL file loading
-├── commands/
-│   ├── index.ts           # Registers all 31 command groups
-│   ├── tickets.ts         # list, search, show
-│   ├── triage.ts          # AI-powered prioritization
-│   ├── draft.ts           # Response generation
-│   ├── batch.ts           # Bulk operations
-│   ├── migrate.ts         # Multi-connector migrations (553 LOC)
-│   ├── rag.ts             # import, search, ask, status, test
-│   ├── mcp.ts             # install, setup, test
-│   ├── voice.ts           # record, transcribe
-│   ├── sandbox.ts         # create, diff, promote
-│   ├── customers.ts       # show, timeline, merge
-│   ├── time.ts            # log, report
-│   ├── forums.ts          # list, categories
-│   ├── qa.ts              # review, dashboard
-│   ├── campaigns.ts       # list, create, send
-│   └── ...                # kb, sla, stats, sentiment, etc.
-├── connectors/
-│   ├── zendesk.ts         # 868 LOC — verify, export, CRUD
-│   ├── kayako.ts          # Kayako modern API
-│   ├── kayako-classic.ts  # Kayako legacy XML API
-│   ├── freshdesk.ts       # Freshdesk
-│   ├── helpcrunch.ts      # HelpCrunch
-│   ├── groove.ts          # Groove
-│   ├── intercom.ts        # Intercom
-│   ├── helpscout.ts       # Help Scout
-│   ├── zoho-desk.ts       # Zoho Desk
-│   └── hubspot.ts         # HubSpot
-├── providers/
-│   ├── base.ts            # LLMProvider interface + prompt builders
-│   ├── claude.ts          # Anthropic API
-│   ├── openai.ts          # OpenAI API
-│   ├── openclaw.ts        # Custom endpoint
-│   └── index.ts           # getProvider() factory
-├── rag/
-│   ├── chunker.ts         # Document splitting strategies
-│   ├── embedding.ts       # Vector generation
-│   ├── retriever.ts       # Similarity search + ranking
-│   ├── importer.ts        # File import pipeline
-│   └── ...
-└── mcp/
-    ├── server.ts          # stdio transport entry point
-    ├── util.ts            # Safe wrappers, result helpers
-    ├── tools/             # 14 modules, 60 tools
-    ├── resources/         # 6 resources
-    └── prompts/           # 4 workflow prompts
+├── index.ts         # entry point; only the everyday commands load at start, the rest when asked for
+├── env.ts           # first import: which .env counts, where the desk is
+├── desk.ts          # opens the desk, decides who is asking, finds the next ticket and the articles that fit
+├── commands/        # everyday.ts, approve.ts, watch.ts, init.ts, ...; index.ts lists all, finished and not
+├── mcp/             # server.ts, desk-tools.ts (the default tools), groups.ts (the others), text.ts (a ticket in words)
+├── connectors/      # ten helpdesks: verify, export, create, update, reply
+├── sync/            # keeps a desk in step with one of them
+├── providers/       # Claude, OpenAI or an endpoint of your own, for triage, summarize and sentiment
+└── rag/             # semantic search over pgvector
+packages/cliaas/     # the npm package: the same code without the web app. Its build fails when a command needs
+                     # a module that the package does not name as a dependency
 ```
+
+Who is asking is decided in one place, `whoAmI` in `cli/desk.ts`: an agent with a shell stays an agent.
 
 ### LLM Provider Pattern
 ```typescript
@@ -704,7 +670,7 @@ scripts/deploy_vps.sh  →  6-stage pipeline:
 
 ### Docker (Development)
 - `docker-compose.yml`: pgvector/pgvector:pg16 on port 5433, redis:7-alpine on port 6379
-- `pnpm db:setup`: compose up → migrate → seed
+- `pnpm db:setup`: compose up (or your `DATABASE_URL`) → tables → the invented company and a login, printed once
 
 ---
 

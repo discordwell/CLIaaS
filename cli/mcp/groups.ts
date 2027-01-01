@@ -36,21 +36,18 @@ export const IN_FILES = 'This is kept in files on this machine and not in the Po
 
 export const GROUPS: Record<string, Group> = {
   tickets: {
-    about: 'duplicates, merge, split, the list of tags, side conversations',
-    load: async () => [
-      (await import('./tools/merge.js')).registerMergeTools, (await import('./tools/tags.js')).registerTagTools,
-      (await import('./tools/side-conversations.js')).registerSideConversationTools,
-    ],
+    about: 'duplicates, merge, split, the list of tags',
+    load: async () => [(await import('./tools/merge.js')).registerMergeTools, (await import('./tools/tags.js')).registerTagTools],
   },
   kb: {
-    about: 'translations, feedback and gaps of articles, canned responses, macros, semantic search',
+    about: 'canned responses, macros, semantic search',
     load: async () => [
-      (await import('./tools/kb.js')).registerKBTools, inFiles((await import('./tools/canned.js')).registerCannedTools), (await import('./tools/rag.js')).registerRagTools,
+      inFiles((await import('./tools/canned.js')).registerCannedTools), (await import('./tools/rag.js')).registerRagTools,
     ],
   },
   automation: {
-    about: 'rules, settings of the built-in agent',
-    load: async () => [(await import('./tools/rules.js')).registerRuleTools, (await import('./tools/ai.js')).registerAITools],
+    about: 'rules',
+    load: async () => [(await import('./tools/rules.js')).registerRuleTools],
   },
   people: {
     about: 'customers, roles, groups',
@@ -104,8 +101,10 @@ export const GROUPS: Record<string, Group> = {
   },
   extend: {
     unfinished: true,
-    about: 'plugins, custom objects',
-    load: async () => [(await import('./tools/plugins.js')).registerPluginTools, inFiles((await import('./tools/custom-objects.js')).registerCustomObjectTools)],
+    about: 'plugins, custom objects, side conversations, translations and gaps of articles',
+    load: async () => [
+      (await import('./tools/side-conversations.js')).registerSideConversationTools, (await import('./tools/kb.js')).registerKBTools,
+      (await import('./tools/plugins.js')).registerPluginTools, inFiles((await import('./tools/custom-objects.js')).registerCustomObjectTools)],
   },
   compliance: {
     unfinished: true,

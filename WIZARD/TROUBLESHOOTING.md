@@ -193,6 +193,8 @@ pnpm cliaas sync run --connector zendesk
 
 - **"The database cannot be reached"**: check `DATABASE_URL` in `.env`.
 - **"The database has no workspace yet"**: sign up in the web app first.
+- **"This database holds 2 desks"**: set `CLIAAS_WORKSPACE` to the name of yours, in `.env`.
+- **"5 people work at this desk"**: set `CLIAAS_USER` to your name or e-mail address, in `.env`.
 - **Claude Code shows no tools**: it asks once whether to allow the server of a folder. `/mcp` in Claude Code shows its state.
 - **`.mcp.json` lists variables that you have not set**: remove them. They would arrive as the text `${NAME}`. `cliaas init` writes the file without them.
 - **"JSON-RPC parse error"**: something writes to stdout, which carries the protocol. Never use `console.log` in MCP code.

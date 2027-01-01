@@ -21,7 +21,7 @@ export const SETUP: Record<string, More> = {
   init: { about: 'set this folder up for Claude Code', load: async () => (await import('./init.js')).registerInitCommand },
   mcp: { about: 'the server Claude Code talks to; "cliaas mcp test" tries it', load: async () => (await import('./mcp.js')).registerMcpCommands },
   config: { about: 'keys, and a desk on a server', load: async () => (await import('./config.js')).registerConfigCommand },
-  setup: { about: 'check database, keys and data', load: async () => (await import('./setup.js')).registerSetupCommand },
+  setup: { about: 'where the desk is, who you are, and what is missing', load: async () => (await import('./setup.js')).registerSetupCommand },
 };
 
 /** Not finished: hidden, and off without CLIAAS_UNFINISHED=1. */
@@ -45,6 +45,11 @@ export const UNFINISHED: Record<string, More> = {
   sandbox: { about: 'copies of a workspace', load: async () => (await import('./sandbox.js')).registerSandboxCommands },
   voice: { about: 'phone calls', load: async () => (await import('./voice.js')).registerVoiceCommands },
   notifications: { about: 'notifications', load: async () => (await import('./notifications.js')).registerNotificationCommands },
+  kb: { about: 'translations, feedback and gaps of articles, in the web app', load: async () => (await import('./kb.js')).registerKBCommand },
+  roles: { about: 'roles and permissions', load: async () => (await import('./roles.js')).registerRoleCommands },
+  groups: { about: 'groups of teammates', load: async () => (await import('./roles.js')).registerRoleCommands },
+  collaborators: { about: 'more people on a ticket', load: async () => (await import('./roles.js')).registerRoleCommands },
+  'side-conversation': { about: 'talks beside a ticket', load: async () => (await import('./side-conversations.js')).registerSideConversationCommands },
   signature: { about: 'e-mail signatures; no reply uses them yet', files: true, load: async () => (await import('./signature.js')).registerSignatureCommands },
 };
 
@@ -54,14 +59,13 @@ export const MORE: Record<string, More> = {
   duplicates: { about: 'tickets with nearly the same subject', load: async () => (await import('./duplicates.js')).registerDuplicatesCommand },
   import: { about: 'an export of your old helpdesk, or a spreadsheet', load: async () => (await import('./import.js')).registerImportCommand },
   export: { about: 'tickets as CSV or Markdown', load: async () => (await import('./export.js')).registerExportCommand },
-  stats: { about: 'numbers about the queue', load: async () => (await import('./stats.js')).registerStatsCommand },
-  kb: { about: 'translations, feedback and gaps of articles', load: async () => (await import('./kb.js')).registerKBCommand },
+  stats: { about: 'what came in, what was answered and how fast', load: async () => (await import('./stats.js')).registerStatsCommand },
   triage: { about: 'a model sorts the open tickets (key)', load: async () => (await import('./triage.js')).registerTriageCommand },
-  draft: { about: 'a model writes a draft for a ticket (key)', load: async () => (await import('./draft.js')).registerDraftCommand },
+  draft: { about: 'the built-in agent writes a draft for a ticket', load: async () => (await import('./draft.js')).registerDraftCommand },
   summarize: { about: 'a model sums up the queue (key)', load: async () => (await import('./summarize.js')).registerSummarizeCommand },
   sentiment: { about: 'a model reads the mood of customers (key)', load: async () => (await import('./sentiment.js')).registerSentimentCommand },
   customers: {
-    about: 'customers and their history',
+    about: 'who writes to you, and their tickets',
     load: async () => {
       const { registerCustomerCommands } = await import('./customers.js');
       if (!unfinished()) return registerCustomerCommands;
@@ -72,14 +76,10 @@ export const MORE: Record<string, More> = {
   tags: { about: 'the list of tags', load: async () => (await import('./tags.js')).registerTagCommands },
   canned: { about: 'canned responses', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
   macro: { about: 'macros', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
-  roles: { about: 'roles and permissions', load: async () => (await import('./roles.js')).registerRoleCommands },
-  ai: { about: 'the built-in agent', load: async () => (await import('./ai.js')).registerAICommands },
-  'side-conversation': { about: 'talks beside a ticket', load: async () => (await import('./side-conversations.js')).registerSideConversationCommands },
   crm: { about: 'Salesforce, HubSpot', load: async () => (await import('./crm.js')).registerCrmCommands },
   jira: { about: 'Jira', load: async () => (await import('./engineering.js')).registerJiraCommands },
   linear: { about: 'Linear', load: async () => (await import('./engineering.js')).registerLinearCommands },
   rag: { about: 'semantic search (pgvector)', load: async () => (await import('./rag.js')).registerRagCommands },
-  db: { about: 'load an export into Postgres', load: async () => (await import('./db.js')).registerDbCommands },
   sync: { about: 'keep in step with another helpdesk', load: async () => (await import('./sync.js')).registerSyncCommands },
   migrate: { about: 'move from one helpdesk to another', load: async () => (await import('./migrate.js')).registerMigrateCommand },
   zendesk: { about: 'Zendesk', load: async () => (await import('./zendesk.js')).registerZendeskCommands },

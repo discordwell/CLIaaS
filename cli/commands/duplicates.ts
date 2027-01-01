@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
 import { loadTickets } from '../data.js';
+import { SELF } from '../self.js';
 import type { Ticket } from '../schema/types.js';
 
 export function registerDuplicatesCommand(program: Command): void {
@@ -80,7 +81,7 @@ export function registerDuplicatesCommand(program: Command): void {
           );
         }
 
-        console.log(chalk.gray(`  Merge suggestion: cliaas batch tag --add duplicate --status ${group.tickets[0].status}`));
+        if (process.env.DATABASE_URL) console.log(chalk.gray(`  ${SELF} merge ${[...group.tickets].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)).map((t) => t.externalId).join(' ')}`));
         console.log('');
       }
 

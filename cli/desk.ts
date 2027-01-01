@@ -1,33 +1,54 @@
 /** The desk for programs at a terminal: where it is, who is asking, and what both the CLI and the MCP server look up. */
 
-import { HOUSE_RULES, byUrgency, needsReply, openDesk } from '@/lib/desk';
+import { homedir } from 'os';
+import { Desk, HOUSE_RULES, byUrgency, needsReply, openDesk } from '@/lib/desk';
 import type { Actor, Article, DeskEvent, DeskRow, DeskThread } from '@/lib/desk';
+import { dataDir } from '@/lib/desk/paths';
 import { RemoteDesk, type DeskClient } from '@/lib/desk/remote';
 
 export type { DeskClient };
 
+/** What the shells of agents have in their environment. CLIAAS_AGENT is for all others, and for another name. */
+const AGENT_SHELLS: Record<string, string> = { CLAUDECODE: 'Claude Code', CURSOR_AGENT: 'Cursor', GEMINI_CLI: 'Gemini CLI', CODEX_SANDBOX: 'Codex', CODEX_THREAD_ID: 'Codex' };
+
+let client: (() => Actor) | undefined;
+/** The MCP server: whatever is done in this process is done by the program at the other end. */
+export const everythingIsBy = (who: () => Actor): void => void (client = who);
+
 /**
- * Somebody typing, or an agent with a shell. Claude Code sets CLAUDECODE for what it runs:
- * its replies must wait for approval here as they do over MCP. CLIAAS_USER says otherwise.
+ * The one place that decides who is asking, for every command and tool. An agent with a shell is an agent here
+ * as it is over MCP, and CLIAAS_USER does not change that: it is a person's name and often stands in `.env`.
+ * Null: a person who has not said their name.
  */
-export function whoAmI(): Actor {
-  const agent = process.env.CLIAAS_AGENT?.trim();
+export function whoAmI(): Actor | null {
+  if (client) return client();
+  const agent = process.env.CLIAAS_AGENT?.trim() || Object.entries(AGENT_SHELLS).find(([name]) => process.env[name])?.[1];
   if (agent) return { kind: 'agent', name: agent };
-  const user = process.env.CLIAAS_USER?.trim();
-  if (!user && process.env.CLAUDECODE) return { kind: 'agent', name: 'Claude Code' };
-  return { kind: 'person', name: user || 'You' };
+  const name = process.env.CLIAAS_USER?.trim();
+  return name ? { kind: 'person', name } : null;
 }
 
 /** On a server when CLIAAS_API_URL is set, else in Postgres when DATABASE_URL is, else in files. */
-export async function openHere(me: Actor = whoAmI()): Promise<DeskClient> {
+export async function openHere(me = whoAmI()): Promise<DeskClient> {
   const url = process.env.CLIAAS_API_URL;
-  if (url) {
-    const key = process.env.CLIAAS_API_KEY;
-    if (!key) throw new Error(`CLIAAS_API_URL is ${url}, but CLIAAS_API_KEY is not set. Make a key in the web app.`);
-    // A key is software to the server, whoever types.
-    return new RemoteDesk(url, key, { ...me, kind: 'agent', name: me.name === 'You' ? 'CLI' : me.name });
-  }
-  return openDesk({ me: me.name === 'You' ? undefined : me });
+  if (!url) return openDesk(me);
+  const key = process.env.CLIAAS_API_KEY;
+  if (!key) throw new Error(`CLIAAS_API_URL is ${url}, but CLIAAS_API_KEY is not set. Make a key in the web app.`);
+  // A key is software to the server, whoever types.
+  return new RemoteDesk(url, key, { ...me, kind: 'agent', name: me?.name ?? 'CLI' });
+}
+
+export const tilde = (path: string): string => (path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path);
+
+/** Where the desk is, for people and agents who would otherwise work at the wrong one. */
+export async function placeOf(desk: DeskClient): Promise<string> {
+  if (process.env.CLIAAS_API_URL) return process.env.CLIAAS_API_URL;
+  const workspaceId = desk instanceof Desk ? desk.options.workspaceId : undefined;
+  if (!workspaceId) return tilde(dataDir());
+  const [{ getDb }, { workspaces }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+  const [found] = (await getDb()?.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, workspaceId))) ?? [];
+  const { host, pathname } = new URL(process.env.DATABASE_URL!);
+  return `workspace ${found?.name}, Postgres ${host}${pathname}`;
 }
 
 export class Unknown extends Error {}
@@ -112,6 +133,16 @@ const wordsOf = (text: string): string[] =>
 
 export const isRule = (a: Article): boolean => a.category === HOUSE_RULES;
 
+/** What an article is called in a conversation. The ids of the stores cost a model tokens and a person patience. */
+export const shortId = (id: string): string => id.replace(/^cliaas-kb-/, '').replace(/^([0-9a-f]{8})-[0-9a-f-]{27}$/, '$1');
+
+/** By its id, short or whole, also in the brackets we print it in. */
+export function articleCalled(articles: Article[], ref: string): Article | undefined {
+  const id = ref.trim().replace(/^\[|\]$/g, '');
+  const short = articles.filter((a) => shortId(a.id) === id);
+  return articles.find((a) => a.id === id) ?? (short.length === 1 ? short[0] : undefined);
+}
+
 type Query = Array<[text: string, weight: number]>;
 
 /** Items that share the most telling words with the query, best first (BM25; the title counts four times). */
@@ -141,12 +172,22 @@ function rank<T>(items: T[], title: (item: T) => string, body: (item: T) => stri
     .sort((a, b) => b.score - a.score);
 }
 
-export const rankArticles = (articles: Article[], query: Query): Article[] =>
-  rank(articles.filter((a) => !isRule(a)), (a) => `${a.title} ${a.category}`, (a) => a.body, query).map((d) => d.item);
+const scored = (articles: Article[], query: Query) =>
+  rank(articles.filter((a) => !isRule(a)), (a) => `${a.title} ${a.category}`, (a) => a.body, query);
 
-export function articlesFor(thread: DeskThread, articles: Article[]): Article[] {
+export const rankArticles = (articles: Article[], query: Query): Article[] => scored(articles, query).map((d) => d.item);
+
+/**
+ * Articles for a ticket: `fits` to read at once, `others` by title. Measured at the answered tickets of the sample
+ * company: with two thirds of the best score every article that was needed and ranked among the first three is still
+ * in `fits`, in half the text. Where the fifth is nearly as good as the first, the words say nothing, and none fits.
+ */
+export function articlesFor(thread: DeskThread, articles: Article[]): { fits: Article[]; others: Article[] } {
   const said = thread.messages.filter((m) => m.from.kind === 'customer' && m.kind === 'reply').map((m) => m.body);
-  return rankArticles(articles, [[thread.ticket.subject, 2], [said[said.length - 1] ?? '', 1], [said.slice(0, -1).join('\n'), 0.5]]);
+  const found = scored(articles, [[thread.ticket.subject, 2], [said[said.length - 1] ?? '', 1], [said.slice(0, -1).join('\n'), 0.5]]);
+  const [best, fifth] = [found[0]?.score ?? 0, found[4]?.score ?? 0];
+  const fits = best < fifth * 1.25 ? [] : found.slice(0, 3).filter((d) => d.score * 3 >= best * 2);
+  return { fits: fits.map((d) => d.item), others: found.slice(fits.length, fits.length + 5).map((d) => d.item) };
 }
 
 /** What else customers wrote within an hour of this ticket: that is how an outage shows. */
@@ -164,7 +205,7 @@ export function since(iso: string, now = Date.now()): string {
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 60 * 36) return `${Math.round(minutes / 60)} h`;
   const days = Math.round(minutes / 1440);
-  return days < 21 ? `${days} days` : days < 90 ? `${Math.round(days / 7)} weeks` : `${Math.round(days / 30)} months`;
+  return days < 21 ? `${days} days` : days < 90 ? `${Math.round(days / 7)} weeks` : days < 700 ? `${Math.round(days / 30)} months` : `${Math.round(days / 365)} years`;
 }
 
 export const ago = (iso: string): string => (since(iso) === 'now' ? 'just now' : `${since(iso)} ago`);
@@ -186,6 +227,7 @@ export function eventText(e: DeskEvent): string | null {
     case 'claim': return 'took it in hand';
     case 'release': return 'gave it back';
     case 'handoff': return `handed it over to a person${why}`;
+    case 'undo': return 'took the handover back';
     case 'delivery_failed': return `could not deliver${why}`;
     case 'held_back': return `kept an answer back${why}`;
     case 'merge': return `merged ${e.to} into it`;

@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
       'Run database migrations: pnpm drizzle-kit push',
       'Generate demo data: pnpm cliaas demo',
       'Start the dashboard: pnpm dev',
-      'Set up MCP: pnpm cliaas mcp install',
+      'Set a folder up for Claude Code: pnpm cliaas init ~/support',
     ],
   });
 }

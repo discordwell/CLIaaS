@@ -53,7 +53,8 @@ next-env.d.ts
 *.zip
 
 # claude code
-.claude/
+.claude/*
+!.claude/commands/
 
 # CLI package build artifacts
 /packages/cliaas/dist/

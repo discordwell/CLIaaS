@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 import type { AuthUser } from '../api-auth';
 import { requirePerm } from '../rbac';
 import type { Importer } from './merge';
+import { importerFor } from './open';
 import { emptyModel, type ImportModel } from './types';
 import { unpackInto } from './wire';
 
@@ -21,15 +22,6 @@ export async function withImporter(request: Request, run: (importer: Importer, u
     console.error('[import]', err);
     return NextResponse.json({ error: 'The import did not work. Nothing was changed.' }, { status: 500 });
   }
-}
-
-/** Without a workspace: the desk of plain files on this machine. */
-export async function importerFor(workspaceId?: string, dir?: string): Promise<Importer> {
-  if (dir || !process.env.DATABASE_URL) return (await import('./write-files')).fileImporter(dir);
-  const [{ getDb }, { databaseImporter }] = await Promise.all([import('@/db'), import('./write-db')]);
-  const db = getDb();
-  if (!db || !workspaceId) throw new Error('The database cannot be reached.');
-  return databaseImporter(db, workspaceId);
 }
 
 const KEEP_HOURS = 6;

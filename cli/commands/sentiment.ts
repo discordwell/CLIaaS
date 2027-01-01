@@ -73,13 +73,7 @@ Return ONLY the JSON object, no other text.`;
             if (fenceMatch) cleaned = fenceMatch[1].trim();
             parsed = JSON.parse(cleaned);
           } catch {
-            // Fallback: extract what we can
-            parsed = {
-              sentiment: 'neutral',
-              score: 0,
-              summary: raw.slice(0, 100),
-              escalation_risk: 'medium',
-            };
+            throw new Error('The model did not answer in the form it was asked for.');
           }
 
           results.push({
