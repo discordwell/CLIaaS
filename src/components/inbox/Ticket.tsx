@@ -40,7 +40,7 @@ function Head({ m, row }: { m: InboxModel; row: DeskRow }) {
         <span>{CHANNEL_WORD[row.channel] ?? row.channel}</span>
         {due ? (
           <span className={due.state}>
-            waits {spanWords(due.waited)}{due.state !== "late" ? `, due in ${spanWords(due.left)}` : due.waited < 24 * 60 ? `, ${spanWords(-due.left)} late` : ", late"}
+            waits {spanWords(due.waited)}{due.state === "old" ? "" : due.state !== "late" ? `, due in ${spanWords(due.left)}` : due.waited < 24 * 60 ? `, ${spanWords(-due.left)} late` : ", late"}
           </span>
         ) : <span>{STATUS_WORD[row.status].toLowerCase()}</span>}
         {claim && <span className={`claim ${claim.kind === "agent" ? "ag" : "soon"}`}>{claim.name} is writing here</span>}

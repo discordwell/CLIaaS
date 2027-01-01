@@ -3,6 +3,7 @@
  * what somebody wants to do, say which `Change` follows.
  */
 
+import { cameOld } from './due';
 import {
   PRIORITIES, STATUSES,
   type Action, type ActResult, type Actor, type Change, type DeskEvent, type DeskMessage,
@@ -19,8 +20,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const newId = (): string => crypto.randomUUID?.()
   ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
 
-const QUIET = new Set<DeskEvent['type']>(['claim', 'release', 'hold', 'withdraw']);
-/** Who has a ticket in hand, or may still think again, is no news about the ticket. */
+const QUIET = new Set<DeskEvent['type']>(['claim', 'release', 'hold', 'withdraw', 'imported']);
+/** Who has a ticket in hand, or may still think again, is no news about the ticket, and coming in does not make it younger. */
 export const isNews = (c: Change): boolean => !!c.message || !!c.delivered || c.events.some((e) => !QUIET.has(e.type));
 
 export const isDue = (o: Outgoing, now: number): boolean => Date.parse(o.goesAt) <= now;
@@ -112,7 +113,7 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
       if (!body) return refuse('invalid', 'The reply is empty.');
       const stale = arrivedSince(thread, action.seen);
       if (stale) return stale;
-      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence)) {
+      if (actor.kind === 'agent' && !(policy.mode === 'send' && (action.confidence ?? 0) >= policy.minConfidence && !cameOld(ticket))) {
         return planChange(thread, {
           type: 'propose', body, reasons: action.reasons ?? [], sources: action.sources, doubt: action.doubt,
           confidence: action.confidence ?? 0, edits: action.edits,

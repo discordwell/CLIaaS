@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import type { Actor, DeskEvent, DeskMessage, DeskThread, Outgoing, Proposal } from "@/lib/desk/types";
+import { Attached } from "@/components/Attached";
 import { Body } from "./Body";
 import type { InboxModel } from "./model";
 import { dayOf, did, isMe, nameFor, time, wentText } from "./words";
@@ -123,7 +124,7 @@ function Message({ m, message, sent, now, why, asked }: { m: InboxModel; message
           {sent && (sent.reasons.length > 0 || sent.sources.length > 0) && <button className="more" aria-expanded={why} onClick={() => m.unfold(`why-${message.id}`)}>why</button>}
         </h3>
         <Body text={message.body} />
-        {message.attachments?.map((a, i) => <p key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer nofollow">{a.name}</a> : a.name}</p>)}
+        {message.attachments?.map((a, i) => <Attached key={i} {...a} />)}
         {why && sent && <Reasons m={m} draft={sent} />}
       </div>
     </div>

@@ -12,6 +12,7 @@ import { dirname, join } from 'path';
 import { applyChange, summarize, type TicketState } from './fold';
 import { liveClaim, newId, planReceived } from './plan';
 import { dataDir } from './paths';
+import { searchable } from './searchable';
 import { HOUSE_RULES } from './types';
 import type {
   ActResult, Activity, Actor, Article, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
@@ -74,6 +75,18 @@ export function readLines<T>(path: string, shiftMs = 0): T[] {
 }
 
 const BASE_FILES = ['tickets.jsonl', 'messages.jsonl', 'customers.jsonl', 'organizations.jsonl', 'kb_articles.jsonl', 'team.jsonl', 'rules.jsonl', 'house-rules.md'];
+
+const requesterKey = (r: Requester): string => r.email?.toLowerCase() ?? r.id ?? r.name;
+
+/** When the import in this folder took place. */
+const importDate = (dir: string): string | undefined => {
+  try {
+    const { name, at } = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8')) as { name?: string; at?: string };
+    return name ? at : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const stamp = (path: string): string => {
   try {
@@ -147,7 +160,10 @@ export class FileStore implements DeskStore {
   private refusedChanges = new Set<string>();
   private epoch = '';
   requesters: Requester[] = [];
-  private knownRequesters = new Set<string>();
+  /** By id and by address. */
+  private knownRequesters = new Map<string, Requester>();
+  /** By address and by name. */
+  private knownTeammates = new Map<string, { actor: Actor; address?: string }>();
 
   constructor(private readonly locate: () => FileDesk) {}
 
@@ -172,6 +188,7 @@ export class FileStore implements DeskStore {
     this.ruleBook.clear();
     this.requesters = [];
     this.knownRequesters.clear();
+    this.knownTeammates.clear();
     this.currentPolicy = DEFAULT_POLICY;
     this.feed = [];
     this.merges.clear();
@@ -184,6 +201,31 @@ export class FileStore implements DeskStore {
     if (desk.seedLog) for (const line of readLines<LogLine>(desk.seedLog, desk.shiftMs)) this.apply(line);
   }
 
+  /** Several exports know the same person: one address is one customer, called as in the first import, which is the last to be read. */
+  private oneRequester(next: Requester): Requester {
+    const address = next.email?.toLowerCase();
+    const known = this.knownRequesters.get(next.id!) ?? (address ? this.knownRequesters.get(address) : undefined);
+    if (!known) this.requesters.push(next);
+    else if (known.id !== next.id) Object.assign(known, { ...known, ...next });
+    const person = known ?? next;
+    for (const key of [next.id!, address]) if (key && !this.knownRequesters.has(key)) this.knownRequesters.set(key, person);
+    return person;
+  }
+
+  /** The same for who works here; a list knows them by name only. */
+  private oneTeammate(p: RawPerson): Actor {
+    const name = p.name || p.email || p.id;
+    const address = p.email?.toLowerCase();
+    const called = this.knownTeammates.get(name);
+    const known = (address && this.knownTeammates.get(address)) || (called && (!address || !called.address) ? called : undefined);
+    const person = known ?? { actor: { kind: 'person', name, id: p.id } satisfies Actor };
+    if (known) Object.assign(known.actor, { name, id: p.id });
+    else this.team.set(p.id, person.actor);
+    person.address ??= address;
+    for (const key of [address, name]) if (key) this.knownTeammates.set(key, person);
+    return person.actor;
+  }
+
   /** What an earlier folder brought already is skipped, whole tickets with their messages. */
   private loadFolder(dir: string, shiftMs: number): void {
     const mine = new Set<string>();
@@ -193,11 +235,11 @@ export class FileStore implements DeskStore {
       orgs.set(o.id, o.name);
       if (o.externalId) orgs.set(o.externalId, o.name);
     }
+    const importedAt = importDate(dir);
     const team = new Map<string, Actor>();
     for (const p of readLines<RawPerson>(join(dir, 'team.jsonl'))) {
-      const actor: Actor = { kind: 'person', name: p.name || p.email || p.id, id: p.id };
+      const actor = this.oneTeammate(p);
       for (const key of [p.id, p.externalId, p.email]) if (key) team.set(key, actor);
-      this.team.set(actor.id ?? actor.name, actor);
     }
     const customers = new Map<string, Requester>();
     for (const c of readLines<RawPerson>(join(dir, 'customers.jsonl'))) {
@@ -208,9 +250,8 @@ export class FileStore implements DeskStore {
         ...(c.orgId && orgs.get(c.orgId) ? { company: orgs.get(c.orgId) } : {}),
         ...(c.plan ? { plan: c.plan } : {}),
       };
-      for (const key of [c.id, c.externalId, c.email]) if (key) customers.set(key, requester);
-      if (!this.knownRequesters.has(c.id)) this.requesters.push(requester);
-      this.knownRequesters.add(c.id);
+      const person = this.oneRequester(requester);
+      for (const key of [c.id, c.externalId, c.email]) if (key) customers.set(key, person);
     }
     for (const a of readLines<RawArticle>(join(dir, 'kb_articles.jsonl'))) {
       if (this.kb.has(a.id)) continue;
@@ -226,7 +267,13 @@ export class FileStore implements DeskStore {
     const assignees = new Set<string>();
     const requesterOf = new Map<string, string>();
     for (const t of readLines<RawTicket>(join(dir, 'tickets.jsonl'), shiftMs)) {
-      if (!t.id || this.tickets.has(t.id) || t.mergedIntoTicketId) continue;
+      if (!t.id || t.mergedIntoTicketId) continue;
+      const newer = this.tickets.get(t.id);
+      if (newer) {
+        // It came with an earlier import first.
+        if (importedAt && newer.row.importedAt) newer.row.importedAt = importedAt;
+        continue;
+      }
       mine.add(t.id);
       const createdAt = t.createdAt ?? new Date(0).toISOString();
       const ref = t.requester ?? '';
@@ -242,7 +289,7 @@ export class FileStore implements DeskStore {
         id: t.id, number: t.number || t.externalId || t.id, ...(t.number && t.externalId ? { externalId: t.externalId } : {}), subject: t.subject || '(no subject)',
         status: (t.status as Status) ?? 'open', priority: (t.priority as Priority) ?? 'normal',
         assignee, requester, tags: t.tags ?? [], source: t.source ?? null, channel: t.channel ?? 'email',
-        createdAt, updatedAt: t.updatedAt ?? createdAt,
+        createdAt, updatedAt: t.updatedAt ?? createdAt, ...(importedAt ? { importedAt } : {}),
         lastAt: createdAt, lastFrom: null, waitingSince: createdAt, snippet: '', messages: 0, proposal: null, claim: null, handoff: null, outgoing: null,
       };
       this.add({ row, messages: [], events: [], proposals: [] });
@@ -274,7 +321,7 @@ export class FileStore implements DeskStore {
     const { row } = state;
     this.tickets.set(row.id, state);
     if (!this.byNumber.has(row.number)) this.byNumber.set(row.number, row.id);
-    const key = row.requester.email ?? row.requester.id ?? row.requester.name;
+    const key = requesterKey(row.requester);
     const list = this.byRequester.get(key);
     if (list) list.push(row.id);
     else this.byRequester.set(key, [row.id]);
@@ -374,7 +421,7 @@ export class FileStore implements DeskStore {
 
   private view(state: TicketState): DeskThread {
     const { row } = state;
-    const key = row.requester.email ?? row.requester.id ?? row.requester.name;
+    const key = requesterKey(row.requester);
     const others = (this.byRequester.get(key) ?? [])
       .filter((id) => id !== row.id)
       .map((id) => this.tickets.get(id)!.row)
@@ -403,7 +450,7 @@ export class FileStore implements DeskStore {
     return [...this.tickets.values()]
       .filter(({ row, messages }) => {
         const { name, email, company } = row.requester;
-        const text = [row.number, row.subject, name, email, company, ...row.tags, ...messages.map((m) => m.body)].join('\n').toLowerCase();
+        const text = searchable([row.number, row.subject, name, email, company, ...row.tags, ...messages.map((m) => m.body)].join('\n'));
         return words.every((w) => text.includes(w));
       })
       .map((s) => this.show(s.row, now))
@@ -439,7 +486,7 @@ export class FileStore implements DeskStore {
 
   async customers(): Promise<Requester[]> {
     this.refresh();
-    const known = new Set(this.requesters.map((r) => r.email ?? r.id ?? r.name));
+    const known = new Set(this.requesters.map(requesterKey));
     // Whoever first wrote here has a ticket, but no line in customers.jsonl.
     const others = [...this.byRequester].filter(([key]) => !known.has(key)).map(([, ids]) => this.tickets.get(ids[0])!.row.requester);
     return [...this.requesters, ...others];
@@ -504,7 +551,7 @@ export class FileStore implements DeskStore {
       const iso = at.toISOString();
       const highest = [...this.byNumber.keys()].reduce((max, n) => (/^\d{1,12}$/.test(n) ? Math.max(max, Number(n)) : max), 1000);
       const { id: knownId, email, phone } = input.requester;
-      const known = this.requesters.find((r) => (knownId ? r.id === knownId : email && r.email?.toLowerCase() === email.toLowerCase()));
+      const known = this.knownRequesters.get(knownId ?? email?.toLowerCase() ?? '');
       const name = input.requester.name?.trim() || email || 'Unknown';
       const requester: Requester = { ...(phone ? { phone } : {}), ...(known ?? { name, ...(email ? { email } : {}) }) };
       const id = newId();

@@ -82,6 +82,7 @@ export function did(e: DeskEvent, me: Actor): string | null {
     case 'delivery_failed': return 'could not deliver';
     case 'held_back': return 'kept the answer back';
     case 'merge': return `brought in ${e.to}`;
+    case 'imported': return 'brought it in closed';
     default: return null;
   }
 }

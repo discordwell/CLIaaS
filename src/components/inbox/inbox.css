@@ -46,7 +46,7 @@
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); grid-template-rows: minmax(0, 1fr); }
   .cols > * { min-width: 0; min-height: 0; }
   .list { display: flex; flex-direction: column; container: list / inline-size; border-right: 1px solid var(--line); position: relative; }
-  .list > .none { position: absolute; inset: 40px 0 auto; padding-left: 40px; pointer-events: none; }
+  .list > .none { position: absolute; inset: 0 0 auto; padding: 8px 0 0 40px; border: 0; pointer-events: none; }
   .rows { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .rows:focus-visible { outline: 0; }
   .all { position: relative; }

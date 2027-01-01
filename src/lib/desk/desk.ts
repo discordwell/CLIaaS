@@ -1,11 +1,12 @@
 /** The desk everybody works at: rules (plan.ts) + storage + what leaves the house (deliver.ts). */
 
 import { deliverReply, mirror, route, type Way } from './deliver';
+import { searchWords } from './searchable';
 import { isDue, newId, planChange, planHeldBack } from './plan';
 import { runRules, type RuleMoment } from './rules';
 import { countStats, type Stats } from './stats';
 import type {
-  Action, ActResult, Actor, Article, Changes, Delivery, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Outgoing, Policy, Status,
+  Action, ActResult, Actor, Article, Changes, Delivery, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Outgoing, Policy, Status, Teammate,
 } from './types';
 
 /** An answer still here so long after its time: the program that should have sent it is gone. */
@@ -76,7 +77,7 @@ export class Desk {
   }
 
   search(query: string): Promise<DeskRow[]> {
-    return this.store.search(query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8));
+    return this.store.search(searchWords(query).slice(0, 8));
   }
 
   articles(): Promise<Article[]> {
@@ -104,7 +105,7 @@ export class Desk {
   }
 
   /** Teammates and agents, the one asking first. */
-  async people(): Promise<Actor[]> {
+  async people(): Promise<Teammate[]> {
     const seen = new Set<string>();
     return [this.me, ...(await this.store.people())].filter((p) => {
       const key = `${p.kind}:${p.name}`;

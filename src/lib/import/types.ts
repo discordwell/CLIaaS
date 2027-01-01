@@ -18,6 +18,10 @@ export interface Ticket {
   channel?: string;
   subject?: string;
   status?: Status;
+  /** What the export calls it, where somebody had to decide what that means here. */
+  said?: string;
+  /** Not finished there, but nobody wrote for so long that it was to come in closed. */
+  quiet?: true;
   priority?: Priority;
   assignee?: string | null;
   requester?: string;
@@ -93,6 +97,14 @@ export const countsOf = (m: ImportModel): Counts =>
 /** `lost`: something of the export does not come in. `changed`: it comes in, but not as it stands there. */
 export type Level = 'lost' | 'changed' | 'info';
 
+/** One of the many: where it stands, in which ticket, what was seen, and what is done where that is not the same for all. */
+export interface Case {
+  where?: string;
+  ticket?: string;
+  text?: string;
+  done?: string;
+}
+
 export interface Problem {
   kind: string;
   level: Level;
@@ -101,8 +113,6 @@ export interface Problem {
   title: string;
   /** What is done about it. */
   done: string;
-  /** Where it was first seen, and what it looked like. */
-  example?: string;
   /** Every distinct value with its count, where that helps (unknown statuses). */
   values?: Array<[string, number]>;
 }
@@ -118,7 +128,15 @@ export type TableKind = 'tickets' | 'customers' | 'articles';
 /** A spreadsheet: what each column was taken for. Whoever imports can change it. */
 export interface Table {
   file: string;
+  /** The same for every list with these titles: what was chosen for one holds for the next. */
+  key: string;
   kind: TableKind;
+  /** Set when dates carry no time zone: the one they are read in. */
+  zone?: string;
+  /** Set when 03/04 can be both: how it is read. */
+  dayFirst?: boolean;
+  /** The list has nothing a ticket, a customer or an article could be made of: this is missing. */
+  lacks?: string;
   headers: string[];
   columns: Array<Field | null>;
   /** The first rows, to recognise the columns by. */
@@ -143,13 +161,26 @@ export interface Teammate {
   why: string;
 }
 
-export interface ReadOptions {
-  /** Time zone of dates that carry none. */
+export interface TableChoice {
+  kind?: TableKind;
+  columns?: Array<Field | null>;
   zone?: string;
-  /** Per file name. */
-  tables?: Record<string, { kind?: TableKind; columns?: Array<Field | null> }>;
+  dayFirst?: boolean;
+}
+
+/** What a person decided about an export. Kept with the import, and the next one from there begins with it. */
+export interface Decisions {
+  /** By `Table.key`. */
+  tables?: Record<string, TableChoice>;
   /** What to make of a status this program does not know. */
   statuses?: Record<string, Status>;
+  /** Person id: is a teammate (true) or a customer (false), against the guess. */
+  team?: Record<string, boolean>;
+}
+
+export interface ReadOptions extends Omit<Decisions, 'team'> {
+  /** Time zone of dates that carry none, where nothing is said for the table. */
+  zone?: string;
   /** Is 03/04 the third of April? Asked only where the dates themselves leave it open. */
   dayFirst?: boolean;
 }
@@ -164,20 +195,25 @@ export interface Progress {
 
 export interface ReadResult {
   model: ImportModel;
-  /** Name of the product most tickets come from: "Zendesk". */
+  /** Where it comes from, the largest part first: "Zendesk", "Freshdesk and Help Scout". */
   from: string;
+  /** Why there is nothing to take in. */
+  nothing?: string;
   files: SeenFile[];
   tables: Table[];
   people: Teammate[];
   problems: Problem[];
+  /** One by one, by `Problem.kind`. */
+  cases: Record<string, Case[]>;
 }
 
 export interface Choice {
   onlyOpen?: boolean;
   /** ISO date: tickets that moved since then. */
   since?: string;
-  /** Person id: is a teammate (true) or a customer (false), against the guess. */
-  team?: Record<string, boolean>;
+  /** ISO date: unfinished tickets on which nobody wrote since then come in closed. */
+  quiet?: string;
+  team?: Decisions['team'];
 }
 
 /** An import that took place. */
@@ -193,9 +229,10 @@ export interface ImportRecord {
   unchanged: number;
   counts: Counts;
   problems: Problem[];
+  decisions?: Decisions;
   tookMs?: number;
 }
 
 export type UndoResult =
   | { ok: true; tickets: number; kept: string[] }
-  | { ok: false; code: 'not_found' | 'worked_on' | 'built_on'; error: string; tickets?: string[] };
+  | { ok: false; code: 'not_found' | 'worked_on' | 'built_on'; error: string; tickets?: string[]; /** The one that has to go first. */ later?: Pick<ImportRecord, 'name' | 'from' | 'at'> };

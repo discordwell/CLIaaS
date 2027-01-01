@@ -6,9 +6,9 @@
 
 import { snippetOf } from '@/lib/desk/fold';
 import { newId, planChange } from '@/lib/desk/plan';
-import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Outgoing, Policy } from '@/lib/desk/types';
+import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Outgoing, Policy, Teammate } from '@/lib/desk/types';
 import { Memory, type Decision } from './memory';
-import { keepReplyTimes, newest } from './views';
+import { keepReplyTimes, newest, readyToSearch } from './views';
 import { sentText } from './words';
 
 export interface Step { ref: string; action: Action }
@@ -74,7 +74,7 @@ export class DeskClient {
   signedOut = false;
   me: Actor = { kind: 'person', name: 'You' };
   sample = false;
-  people: Actor[] = [];
+  people: Teammate[] = [];
   policy: Policy = { mode: 'propose', minConfidence: 0.9 };
   memory!: Memory;
   notice: Notice | null = null;
@@ -179,7 +179,7 @@ export class DeskClient {
       const res = await fetch('/api/desk', { credentials: 'same-origin' });
       if (res.status === 401) return this.endSession();
       if (!res.ok) throw new Error(res.status === 403 ? 'You may not see tickets here.' : 'The tickets could not be loaded.');
-      const body = (await res.json()) as { me: Actor; sample: boolean; people: Actor[]; policy: Policy; rows: DeskRow[]; cursor: string };
+      const body = (await res.json()) as { me: Actor; sample: boolean; people: Teammate[]; policy: Policy; rows: DeskRow[]; cursor: string };
       if (this.stopped) return;
       const date = Date.parse(res.headers.get('date') ?? '');
       // The header has whole seconds only.
@@ -196,6 +196,7 @@ export class DeskClient {
       for (const t of this.threads.values()) t.stale = true;
       this.state = 'ready';
       this.touch();
+      readyToSearch(this.all());
       this.listen();
       for (const decision of this.memory.decisions()) if (!this.outgoing.some((o) => o.steps[0].id === decision.steps[0].id)) this.follow(decision);
       if (this.watching) void this.loadThread(this.watching);

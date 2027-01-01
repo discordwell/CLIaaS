@@ -48,6 +48,9 @@ for (const [field, titles] of Object.entries(TITLES) as Array<[Field, string[]]>
 
 const plainTitle = (h: string): string => h.trim().toLowerCase().replace(/[_\-./:#*?]+/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** Is any of these the title of something we know? */
+export const known = (headers: string[]): boolean => headers.some((h) => LOOKUP.has(plainTitle(h)));
+
 export function guessColumns(headers: string[]): Array<Field | null> {
   const guesses = headers.map((h) => LOOKUP.get(plainTitle(h)) ?? null);
   const best = new Map<Field, number>();
@@ -79,6 +82,17 @@ export function productOf(headers: string[]): { name: string; source: string | n
   return SIGNS.find((s) => s.when.every((w) => titles.some((t) => w.test(t)))) ?? null;
 }
 
+export const tableKey = (headers: string[]): string => hash(headers.map(plainTitle).join('|'));
+
+/** What a list of this kind cannot do without, as somebody would say it. */
+function lacks(kind: TableKind, has: (f: Field) => boolean, known: boolean): string | undefined {
+  if (known) return undefined;
+  if (kind === 'customers') return has('requesterName') || has('requesterEmail') ? undefined : 'a name or e-mail column';
+  if (kind === 'articles') return has('subject') && has('body') ? undefined : 'a title or text column';
+  if (has('subject') || has('body') || (has('id') && (has('status') || has('requesterName') || has('requesterEmail')))) return undefined;
+  return 'a subject or message column';
+}
+
 /** The titles may stand below a line or two about the report. */
 export function headerAt(rows: string[][]): number {
   const score = (row: string[]) => row.filter((c) => LOOKUP.has(plainTitle(c))).length;
@@ -90,12 +104,13 @@ export function headerAt(rows: string[][]): number {
 export class TableReader {
   readonly table: Table;
   private readonly at: Partial<Record<Field, number>> = {};
-  private readonly intake: Intake;
+  readonly intake: Intake;
   private readonly numbered: boolean;
   readonly name: string;
 
   constructor(private readonly build: Builder, file: string, headers: string[], options: ReadOptions) {
-    const told = options.tables?.[file];
+    const key = tableKey(headers);
+    const told = options.tables?.[key];
     const columns = headers.map((_, i) => (told?.columns ? told.columns[i] ?? null : guessColumns(headers)[i]));
     const product = productOf(headers);
     // Help Scout calls the number people see "Conversation #".
@@ -106,26 +121,31 @@ export class TableReader {
     }
     columns.forEach((f, i) => { if (f && this.at[f] === undefined) this.at[f] = i; });
     const kind = told?.kind ?? guessKind(columns, headers);
-    this.table = { file, kind, headers, columns, sample: [], rows: 0 };
+    const missing = lacks(kind, (f) => this.at[f] !== undefined, !!product);
+    this.table = { file, key, kind, headers, columns, sample: [], rows: 0, ...(missing ? { lacks: missing } : {}) };
     this.numbered = this.at.id !== undefined;
     this.name = product ? `${product.name} list` : 'Spreadsheet';
     // Two different spreadsheets may both have a ticket 1: what sets them apart is what their columns are called.
     const own = `csv-${hash([this.at.id, this.at.subject, this.at.body].map((i) => (i === undefined ? '' : plainTitle(headers[i]))).join('|')).slice(0, 6)}`;
-    this.intake = new Intake(build, product?.prefix ?? own, product?.source ?? null, product?.name ?? 'Spreadsheet', { name: options.zone ?? 'UTC', known: false });
+    this.intake = new Intake(build, product?.prefix ?? own, product?.source ?? null, product?.name ?? 'Spreadsheet', { name: told?.zone ?? options.zone ?? 'UTC', known: false }, told?.dayFirst ?? options.dayFirst);
   }
 
   row(cells: string[], line: number): void {
     const { table, intake, build } = this;
     const where = `${table.file.split('/').pop()} line ${line}`;
+    if (table.lacks) {
+      if (table.sample.length < 5) table.sample.push(cells.map((c) => c.slice(0, 200)));
+      return;
+    }
     if (cells.length > table.headers.length && cells.slice(table.headers.length).some((c) => c.trim())) {
-      build.report.add('broken_line', `${where}, ${cells.length} columns instead of ${table.headers.length}: ${cells.join(' | ')}`);
+      build.report.add('broken_line', { where, text: `${cells.length} columns instead of ${table.headers.length}: ${cells.join(' | ')}` });
       return;
     }
     if (table.sample.length < 5) table.sample.push(cells.map((c) => (c.length > 200 ? `${c.slice(0, 200)}…` : c)));
     const get = (f: Field): string | undefined => { const i = this.at[f]; return i === undefined ? undefined : (cells[i] ?? '').trim(); };
     const filled = table.columns.filter((f, i) => f && (cells[i] ?? '').trim()).length;
     if (table.kind !== 'tickets' ? !filled : filled < 2) {
-      build.report.add('broken_line', `${where}: ${cells.join(' | ')}`);
+      build.report.add('broken_line', { where, text: cells.join(' | ') });
       return;
     }
     table.rows++;

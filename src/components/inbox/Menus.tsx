@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Found } from "@/app/api/desk/find/route";
 import { ENTRIES } from "@/components/shell/entries";
 import { unfilled } from "@/lib/canned/merge";
+import { searchable } from "@/lib/desk/searchable";
 import { PRIORITIES, STATUSES, type Policy } from "@/lib/desk/types";
 import { Body } from "./Body";
 import type { InboxModel } from "./model";
@@ -39,7 +40,7 @@ function choices(m: InboxModel): Choices {
       return {
         label: "Give to", filter: "Give to",
         choices: [
-          ...desk.people.map((p) => ({ id: `${p.kind}:${p.id ?? p.name}`, label: isMe(p, desk.me) ? "You" : p.name, hint: p.kind === "agent" ? "agent" : undefined, tone: p.kind === "agent" ? "ag" : "", on: same((r) => !!r.assignee && isMe(r.assignee, p)), pick: () => m.assign(p) })),
+          ...desk.people.map(({ invited, ...p }) => ({ id: `${p.kind}:${p.id ?? p.name}`, label: isMe(p, desk.me) ? "You" : p.name, hint: p.kind === "agent" ? "agent" : invited ? "not here yet" : undefined, tone: p.kind === "agent" ? "ag" : "", on: same((r) => !!r.assignee && isMe(r.assignee, p)), pick: () => m.assign(p) })),
           { id: "nobody", label: "Nobody", on: same((r) => !r.assignee), pick: () => m.assign(null) },
         ],
       };
@@ -92,16 +93,16 @@ function Pick({ m, label, choices, filter, create, also, wide }: Choices & { m: 
   const [active, setActive] = useState(() => Math.max(0, filter ? 0 : choices.findIndex((c) => c.on)));
   const box = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<React.CSSProperties>({ opacity: 0 });
-  const typed = text.trim().toLowerCase();
-  const made = typed && create ? create(typed) : null;
-  const shown = [...choices.filter((c) => !typed || c.label.toLowerCase().includes(typed)).slice(0, 60), ...(made ? [made] : []), ...(also ? [also] : [])];
+  const typed = searchable(text.trim());
+  const made = typed && create ? create(text.trim().toLowerCase()) : null;
+  const shown = [...choices.filter((c) => !typed || searchable(c.label).includes(typed)).slice(0, 60), ...(made ? [made] : []), ...(also ? [also] : [])];
   // Without a field to type into, letters still go to the choice they name.
   const letters = useRef({ text: "", at: 0 });
   const jump = (key: string) => {
     const now = Date.now();
-    letters.current = { text: (now - letters.current.at < 1_000 ? letters.current.text : "") + key.toLowerCase(), at: now };
+    letters.current = { text: (now - letters.current.at < 1_000 ? letters.current.text : "") + searchable(key), at: now };
     const { text: wanted } = letters.current;
-    setActive(shown.findIndex((c) => c.label.toLowerCase().split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(wanted)) || c.id.startsWith(wanted)));
+    setActive(shown.findIndex((c) => searchable(c.label).split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(wanted)) || c.id.startsWith(wanted)));
   };
 
   useLayoutEffect(() => {
@@ -158,7 +159,7 @@ function Palette({ m }: { m: InboxModel }) {
   useEffect(() => input.current!.focus(), []);
   useEffect(() => { list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }); }, [active]);
 
-  const typed = text.trim().toLowerCase();
+  const typed = searchable(text.trim());
   const { extras } = m;
   // Customers and articles are not in the browser: the desk looks for them.
   const [others, setOthers] = useState<{ for: string; customers: Found["customers"]; articles: Found["articles"] }>({ for: "", customers: [], articles: [] });
@@ -173,9 +174,9 @@ function Palette({ m }: { m: InboxModel }) {
   }, [typed]);
   const found = useMemo(() => {
     const words = typed.split(/\s+/);
-    const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && !(m.narrow && (c.group === "List" || c.name === "All keys")) && words.every((w) => c.name.toLowerCase().includes(w)))
+    const commands = m.commands().filter((c) => c.can && c.name !== "All commands" && !(m.narrow && (c.group === "List" || c.name === "All keys")) && words.every((w) => searchable(c.name).includes(w)))
       .map((c) => ({ id: c.name, name: c.name, group: c.group as string, keys: c.keys, run: c.run }))
-      .sort((a, b) => (typed ? Number(b.name.toLowerCase().startsWith(typed)) - Number(a.name.toLowerCase().startsWith(typed)) : 0));
+      .sort((a, b) => (typed ? Number(searchable(b.name).startsWith(typed)) - Number(searchable(a.name).startsWith(typed)) : 0));
     const test = typed.length > 1 ? matcher(typed, m.desk.me, m.now) : null;
     const tickets = test ? m.desk.all().filter(test).slice(0, 8)
       .map((t) => ({ id: t.id, name: `${t.subject}, ${t.requester.name}`, group: "Tickets", keys: `#${t.number}`, run: () => m.openTicket(t.id) })) : [];

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { customerRef } from '@/lib/desk/customers';
 import { withDesk } from '@/lib/desk/http';
+import { searchable, searchWords } from '@/lib/desk/searchable';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,15 +13,15 @@ export interface Found {
 
 /** For Ctrl K: a few of each kind, titles before texts. */
 export async function GET(request: NextRequest) {
-  const words = (request.nextUrl.searchParams.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+  const words = searchWords(request.nextUrl.searchParams.get('q') ?? '').slice(0, 8);
   const none: Found = { tickets: [], customers: [], articles: [] };
   if (!words.length) return NextResponse.json(none);
   const has = (...parts: Array<string | undefined>) => {
-    const text = parts.join('\n').toLowerCase();
+    const text = searchable(parts.join('\n'));
     return words.every((w) => text.includes(w));
   };
   /** Called exactly so: first, or five others of the name could hide them. */
-  const named = (c: { name: string }) => c.name.toLowerCase().split(/\s+/).join(' ') === words.join(' ');
+  const named = (c: { name: string }) => searchWords(c.name).join(' ') === words.join(' ');
   return withDesk(request, 'tickets:view', async (desk) => {
     const [rows, customers, articles] = await Promise.all([desk.rows(), desk.store.customers(), desk.store.library()]);
     const titled = articles.filter((a) => has(a.title, a.category));

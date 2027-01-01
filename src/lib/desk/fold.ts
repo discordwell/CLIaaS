@@ -44,7 +44,11 @@ export function applyChange(state: TicketState, change: Change): boolean {
       if (patch[key] !== undefined) (state.row as unknown as Record<string, unknown>)[key] = patch[key];
     }
   }
-  if (change.message) state.messages.push(change.message);
+  if (change.message) {
+    // An import can bring messages that are newer than what was written here.
+    const after = state.messages.findLastIndex((m) => m.at <= change.message!.at);
+    state.messages.splice(after + 1, 0, change.message);
+  }
   const { delivered } = change;
   if (delivered) state.messages = state.messages.map((m) => (m.id === delivered.messageId ? { ...m, delivery: delivered.delivery } : m));
   for (const p of change.proposals ?? []) {
