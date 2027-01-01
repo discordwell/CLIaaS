@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     return words.every((w) => text.includes(w));
   };
   /** Called exactly so: first, or five others of the name could hide them. */
-  const named = (c: { name: string }) => c.name.toLowerCase().split(/\s+/).join(' ') === words.join(' ');
+  const named = (c: { name: string }) => searchWords(c.name).join(' ') === words.join(' ');
   return withDesk(request, 'tickets:view', async (desk) => {
     const [rows, customers, articles] = await Promise.all([desk.rows(), desk.store.customers(), desk.store.library()]);
     const titled = articles.filter((a) => has(a.title, a.category));

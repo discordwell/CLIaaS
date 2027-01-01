@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Found } from "@/app/api/desk/find/route";
+import { searchable } from "@/lib/desk/searchable";
 import { PRIORITIES } from "@/lib/desk/types";
 import { NOTHING_WRITTEN, type TicketForm } from "./memory";
 import type { InboxModel } from "./model";
@@ -12,7 +13,7 @@ type Customer = Found["customers"][number];
 
 const WAYS = [["phone", "Phone"], ["email", "E-mail"], ["chat", "Chat"], ["web", "Form"]] as const;
 
-const same = (a: string, b: string | undefined) => a.trim().toLowerCase() === b?.trim().toLowerCase();
+const same = (a: string, b: string | undefined) => b !== undefined && searchable(a.trim()) === searchable(b.trim());
 const factsOf = (c: Customer) => [c.email, c.phone, c.company].filter(Boolean).join(", ") || "no address";
 
 /** A ticket for somebody who phoned or came by. A customer we know stays one customer, and what is typed is kept until the ticket is made. */

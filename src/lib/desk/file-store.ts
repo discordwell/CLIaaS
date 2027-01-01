@@ -556,7 +556,7 @@ export class FileStore implements DeskStore {
       const iso = at.toISOString();
       const highest = [...this.byNumber.keys()].reduce((max, n) => (/^\d{1,12}$/.test(n) ? Math.max(max, Number(n)) : max), 1000);
       const { id: knownId, email, phone } = input.requester;
-      const known = knownId ? this.requesters.find((r) => r.id === knownId) : this.knownRequesters.get(email?.toLowerCase() ?? '');
+      const known = this.knownRequesters.get(knownId ?? email?.toLowerCase() ?? '');
       const name = input.requester.name?.trim() || email || 'Unknown';
       const requester: Requester = { ...(phone ? { phone } : {}), ...(known ?? { name, ...(email ? { email } : {}) }) };
       const id = brought?.id ?? newId();

@@ -100,9 +100,9 @@ function Pick({ m, label, choices, filter, create, also, wide }: Choices & { m: 
   const letters = useRef({ text: "", at: 0 });
   const jump = (key: string) => {
     const now = Date.now();
-    letters.current = { text: (now - letters.current.at < 1_000 ? letters.current.text : "") + key.toLowerCase(), at: now };
+    letters.current = { text: (now - letters.current.at < 1_000 ? letters.current.text : "") + searchable(key), at: now };
     const { text: wanted } = letters.current;
-    setActive(shown.findIndex((c) => c.label.toLowerCase().split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(wanted)) || c.id.startsWith(wanted)));
+    setActive(shown.findIndex((c) => searchable(c.label).split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(wanted)) || c.id.startsWith(wanted)));
   };
 
   useLayoutEffect(() => {

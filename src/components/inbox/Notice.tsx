@@ -46,5 +46,5 @@ export function useSeconds(until: number): number {
     const timer = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(timer);
   }, []);
-  return Math.max(0, Math.ceil((until - now) / 1_000));
+  return Math.max(0, Math.ceil((until - now - 200) / 1_000));
 }
