@@ -6,7 +6,7 @@
 
 import type { Answer } from './draft';
 import { asksOf, beginsLikeQuestion } from './draft-asks';
-import { evidence, passagesOf, plain, searcher, sentencesOf, type Ask, type Match, type Passage } from './draft-search';
+import { evidence, passagesOf, plain, saidAlready, searcher, sentencesOf, type Ask, type Match, type Passage } from './draft-search';
 import { languageOf, mentionsIn, words } from './draft-words';
 import { HOUSE_RULES, type Article, type DeskThread, type Priority } from './types';
 
@@ -66,7 +66,7 @@ export function refusedFor(text: string, passages: Passage[]): string | null {
 
 // ---- how urgent ----
 
-const STANDSTILL = /\b(nothing works|nobody can (book|work|log in)|(wiped|lost) (our|my|the) (whole )?\w+|all (our|my) (bookings|data|customers) (are|is) gone|(booking page|website|site|calendar|system|app) is (white|down|gone|dead|empty)|can(no|')?t (work|open the shop)|nichts geht( mehr)?|geht gar nichts|niemand kann|alles (weg|gel(ö|oe)scht))\b/i;
+const STANDSTILL = /\b(nothing works|nobody can (book|work|log in)|wiped (our|my|the) (whole )?\w+|lost (all )?(our|my) (bookings|data|customers|calendar|tickets)|all (our|my) (bookings|data|customers) (are|is) gone|(booking page|website|site|calendar|system|app) is (white|down|gone|dead|empty)|can(no|')?t (work|open the shop)|nichts geht( mehr)?|geht gar nichts|niemand kann|alles (weg|gel(ö|oe)scht))\b/i;
 const HURRY = /\b(asap|urgent(ly)?|right now|immediately|at once|today|tomorrow|dringend|sofort|umgehend|heute noch|morgen)\b|\bNOW\b/;
 const AGAIN = /\b((second|third|fourth|2nd|3rd|4th) (time|mail|e-?mail|message|ticket)|still no (answer|reply)|nobody (answers|replies)|zum (zweiten|dritten|vierten) mal|(zweite|dritte|vierte) (mail|nachricht)|immer noch keine antwort)\b/i;
 
@@ -112,11 +112,11 @@ const SAY: Record<Language, { hi: (name: string) => string; other: string; close
 
 /**
  * How often a match with such evidence was right, in the order of `evidence`.
- * Fitted on 328 tickets. On 40 others that nobody had looked at, 14 of the 16
+ * Fitted on 328 tickets. On 40 others that nobody had looked at, 14 of the 17
  * drafts that said 75 % or more were right.
  */
-const WORTH = [0.84, 1.48, -0.77, -0.53, -1.02, 0.09, 1.52, 2.33];
-const BASE = -2.78;
+const WORTH = [0.83, 1.51, -0.74, -0.47, -0.97, 0.14, 1.24, 2.43];
+const BASE = -2.63;
 const MOST_SURE = 0.85;
 /** Below this a person has more to correct than to write. */
 const ENOUGH = 0.74;
@@ -198,7 +198,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
   const looked = asks.map((ask) => {
     const [match] = search(ask, language) as Array<Match | undefined>;
     const missing = match?.signs.missing.filter((m) => words(ask.said).join(' ').includes(m)) ?? [];
-    return { ask, match, missing, sure: match && !missing.length ? sureness(match, ask, search({ ...ask, text: `${ask.text}\n${ask.around}`, around: '' }, language)) : 0 };
+    return { ask, match, missing, sure: match && !missing.length ? sureness(match, ask, search({ ...ask, text: `${ask.text}\n${ask.story}`, around: '' }, language)) : 0 };
   });
   const nearest = [...looked].sort((a, b) => b.sure - a.sure)[0];
   const near = nearest?.match ? ` The nearest is "${nearest.match.article.title}".` : '';
@@ -206,6 +206,9 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
 
   const answered = looked.filter((l): l is typeof l & { match: Match } => l.sure >= ENOUGH);
   if (!answered.length) {
+    const again = asks.map((ask) => ({ ask, match: (search({ ...ask, before: '' }, language) as Array<Match | undefined>)[0] }))
+      .find(({ ask, match }) => match && ask.before && match.signs.covered > 0.5 && saidAlready(match.told.map((p) => p.text).join('\n'), ask.before) > 0.5);
+    if (again) return handOver(`What "${again.match!.article.title}" says about this stands in our last answer, and the customer asks again. Somebody has to look.`);
     return handOver(missing.length
       ? `No article says anything about ${missing.slice(0, 2).map((m) => `"${m}"`).join(' or ')}. I have not answered.`
       : `${articles.length === 1 ? 'The only article does not answer this.' : `None of the ${articles.length} articles answers this for certain.`}${near} I have not answered.`);
@@ -232,7 +235,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
     kind: 'propose',
     body: `${say.hi(name === 'Unknown' ? '' : name)}\n\n${foreign ? say.other : ''}${said}\n\n${say.close(titles)}`,
     reasons: [
-      ...parts.map((p) => `"${p.asked[0]}": ${p.match.heading ? `"${p.match.heading}" in ` : ''}"${p.match.article.title}".`),
+      ...parts.map((p) => `"${p.asked[0]}" is answered ${p.match.heading ? `under "${p.match.heading}"` : `in "${p.match.article.title}"`}.`),
       ...(foreign ? ['The customer writes German, the article is in English. I cannot translate it.'] : []),
     ],
     sources: parts.map((p) => ({ id: p.match.article.id, title: p.match.article.title, quote: quoteFor(p.match.told, p.ask, language) })),

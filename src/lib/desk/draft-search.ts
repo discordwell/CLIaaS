@@ -23,6 +23,8 @@ export interface Ask {
   text: string;
   /** What else the mail tells, without its other questions. */
   around: string;
+  /** What of it has to fit, too: not the question before, which has an answer of its own. */
+  story: string;
   /** What was said before in this conversation. */
   before: string;
   /** False when the mail only tells something. */
@@ -86,7 +88,7 @@ export const sentencesOf = (text: string): string[] =>
   plain(text).split(/\n+|(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9"])/).map((s) => s.trim()).filter((s) => s.length > 12);
 
 /** How much of a passage was in our answers before, 0 to 1. People put it in other words, so most words of a sentence are enough. */
-function saidAlready(text: string, before: string): number {
+export function saidAlready(text: string, before: string): number {
   const old = new Set(words(before).map(stem));
   const all = sentencesOf(text);
   return all.filter((s) => {

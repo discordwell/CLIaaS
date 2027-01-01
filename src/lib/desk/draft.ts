@@ -156,7 +156,7 @@ async function answerOne(desk: Desk, ref: string, options: DraftOptions, instead
     for (let look = 1; ; look++) {
       const began = Date.now();
       const answer: Answer = onlyThanks(thread) ? { kind: 'done', why: 'The customer only says thanks.' } : await drafter.answer(thread, await desk.articles());
-      if (desk.sample) await sleep(SEEN_MS - (Date.now() - began));
+      if (desk.sample) await sleep(Math.max(0, SEEN_MS - (Date.now() - began)));
       const { urgency } = answer;
       if (urgency && PRIORITIES.indexOf(urgency.priority) < PRIORITIES.indexOf(thread.ticket.priority)) await act({ type: 'set', ...urgency });
       if (answer.kind === 'handoff') return await act({ type: 'handoff', why: answer.why });

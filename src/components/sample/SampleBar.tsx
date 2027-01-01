@@ -116,7 +116,7 @@ export default function SampleBar({ openTicket, version, sending, showDrafts }: 
           <Post to="/try/open" name="again" value="1" className={link}>Start again</Post>
           {visit?.home === "account"
             ? <Post to="/try/leave" className={link}><span className="hidden sm:inline">Back to my tickets</span><span className="sm:hidden">My tickets</span></Post>
-            : <Link href="/try/own" className={link}><span className="hidden sm:inline">Your own desk</span><span className="sm:hidden">Own desk</span></Link>}
+            : !(visit && work.state === "idle" && nextStep(visit) === "own") && <Link href="/try/own" className={link}><span className="hidden sm:inline">Your own desk</span><span className="sm:hidden">Own desk</span></Link>}
         </div>
       </div>
       {own && !visit.answers.model && (
@@ -127,6 +127,11 @@ export default function SampleBar({ openTicket, version, sending, showDrafts }: 
       )}
     </div>
   );
+}
+
+function nextStep({ answered, first, left, wrote, passed }: Seen): Step {
+  const done: Record<Step, boolean> = { approve: !!answered || !first, look: !answered, work: left === 0, write: !!wrote, own: false };
+  return STEPS.find((s) => !done[s] && !passed.includes(s)) ?? "own";
 }
 
 function Next({ visit, open, sending, work, skip, letWork }: {
@@ -172,8 +177,7 @@ function Next({ visit, open, sending, work, skip, letWork }: {
   }
   if (sending && !answered) return say("It goes out in a moment.");
 
-  const done: Record<Step, boolean> = { approve: !!answered || !first, look: !answered, work: left === 0, write: !!wrote, own: false };
-  const step = STEPS.find((s) => !done[s] && !passed.includes(s)) ?? "own";
+  const step = nextStep(visit);
   const later = step !== "own" && <button type="button" onClick={() => skip(step)} className={`${link} text-zinc-600`}>Skip</button>;
   switch (step) {
     case "approve":
