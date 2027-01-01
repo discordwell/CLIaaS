@@ -37,7 +37,7 @@ function bounceOf(report: string, original: string, headers: Map<string, string>
         : /^[45]\.4\./.test(status) ? 'their server could not be reached' : 'it came back';
   return {
     failed: !/^(?:delayed|delivered|relayed|expanded)/i.test(field('Action') ?? 'failed'),
-    ...(to ? { to } : {}), why: server ? `${why} (${server.slice(0, 200)})` : why,
+    ...(to ? { to } : {}), why: server && !/mailbox/.test(why) ? `${why} (${server.slice(0, 200)})` : why,
     original: /^message-id:\s*(<[^>]+>)/im.exec(original)?.[1] ?? /<ticket-[^<>\s]+@[^<>\s]+>/.exec(`${original}\n${text}`)?.[0],
   };
 }

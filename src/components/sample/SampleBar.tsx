@@ -158,7 +158,7 @@ function Next({ visit, open, sending, work, skip }: { visit: Seen; open?: string
         <>
           <span className="hidden whitespace-nowrap md:inline">With your own tickets:</span>
           {home
-            ? <Post to="/try/leave" name="to" value="/import" className={main}>Import</Post>
+            ? <><Post to="/try/leave" name="to" value="/settings/email" className={main}>Connect your mailbox</Post><Post to="/try/leave" name="to" value="/import" className={link}>Import</Post></>
             : <Post to="/try/leave" name="to" value="/sign-up" className={main}>Sign up</Post>}
           <Post to="/try/leave" name="to" value="/docs" className={link}>Claude Code</Post>
           <Link href="/try/write" className={link}>Write another</Link>

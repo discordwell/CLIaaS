@@ -4,7 +4,7 @@ import { homeOf } from '@/lib/desk/visit';
 
 export const dynamic = 'force-dynamic';
 
-const AWAY = ['/import', '/sign-up', '/sign-in', '/docs', '/'];
+const AWAY = ['/settings/email', '/import', '/sign-up', '/sign-in', '/docs', '/'];
 
 /** Back to where the visitor belongs, or on to `to`. The sample desk stays on the disk for its two days, but nobody finds it again. */
 export async function POST(request: NextRequest) {

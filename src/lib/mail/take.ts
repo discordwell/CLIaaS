@@ -42,7 +42,7 @@ async function threadOf(m: Mail, { desk, mail }: Taking): Promise<string | null>
     const ticket = known.get(reference) ?? OURS.exec(reference)?.[1];
     if (ticket && await desk.store.thread(ticket)) return ticket;
   }
-  if (!isAnswer(m.subject)) return null;
+  if (m.references.length || !isAnswer(m.subject)) return null;
   const subject = bare(m.subject).toLowerCase();
   const since = new Date(m.at.getTime() - RECENT_MS).toISOString();
   return (await desk.rows())

@@ -374,9 +374,12 @@ BullMQ + Redis for reliable background processing with graceful fallback to inli
 ## Channel Architecture
 
 ### Email
-- Inbound: webhook at `/api/channels/email/inbound`
-- Outbound: Nodemailer via SMTP config
-- Store: `src/lib/channels/email-store.ts`
+`src/lib/mail`: one mailbox per desk, connected under Settings, E-mail. Works in both stores.
+- In: `reader.ts` keeps one IMAP connection per mailbox, in one process (a lease in the store). What is to be done is written down first (`reading.todo`), and ids are made from the mail, so a restart goes on where it was and no mail counts twice. The mailbox is opened for reading only.
+- `take.ts` finds the ticket by Message-ID and References; `judge.ts` leaves out bounces, automatic replies, newsletters and spam, which the page lists.
+- Or a provider posts mails to `/api/email/inbound/<key>`; the key belongs to one desk.
+- Out: `deliver.ts` calls `send.ts`. Without a mailbox the installation's own provider sends (`src/lib/email`, RESEND_API_KEY, SENDGRID_API_KEY or SMTP_*).
+- The password is sealed with AES-256-GCM: the key comes from AUTH_SECRET, or from `mail/key` beside the files of a desk without accounts.
 
 ### SMS / WhatsApp
 - Provider: Twilio
@@ -735,7 +738,8 @@ See `.env.example` for full reference. Key categories:
 | AI (ANTHROPIC_API_KEY, OPENAI_API_KEY) | 2 | For AI features |
 | Channels (Twilio, Meta, Twitter) | 12 | Per-channel |
 | Connectors (Zendesk, Freshdesk, etc.) | 25+ | Per-connector |
-| Email (SMTP_*) | 5 | For email channel |
+| Email (SMTP_*) | 5 | For mail of the whole installation; a desk connects its own mailbox |
+| Email (CLIAAS_MAIL_PRIVATE) | 1 | 1 allows mail servers inside the program's own network (with accounts only) |
 | Logging (LOG_LEVEL) | 1 | No |
 
 ---

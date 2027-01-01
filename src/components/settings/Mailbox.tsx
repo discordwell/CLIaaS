@@ -36,7 +36,7 @@ export default function Mailbox({ first, inbound }: { first: MailView; inbound: 
       {c ? <Connected view={view} c={c} set={setView} look={look} /> : <Connect set={setView} name={view.settings.name} />}
       {!c && view.installation && <p className="hint mt-5">Until then answers go out by {view.installation.by} from {view.installation.from}.</p>}
       {(c || view.installation) && <Answers view={view} set={setView} />}
-      {view.leftOut.length > 0 && <LeftOut view={view} look={look} />}
+      {(c || view.installation) && view.leftOut.length > 0 && <LeftOut view={view} look={look} />}
       <Provider address={`${inbound}${view.key}`} />
     </>
   );
@@ -108,7 +108,7 @@ function Connect({ set, name: known, address: fixed, done }: { set: (v: MailView
         <>
           <div>
             <label className="field"><span>Password</span>
-              <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setFailed(null); }} required autoComplete="off" />
+              <input className="input" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setFailed(null); }} required autoComplete="new-password" />
             </label>
             <p className="hint mt-1.5" aria-live="polite">
               {looking ? "Looking for your mail servers" : found?.hint ? <>{found.hint} {found.link && <a className="link" href={found.link} target="_blank" rel="noreferrer">How to get it</a>}</> : "It is kept encrypted and used for nothing else."}
@@ -127,7 +127,7 @@ function Connect({ set, name: known, address: fixed, done }: { set: (v: MailView
                 <legend className="mb-1.5 text-[13px] text-dim">Which mails become tickets?</legend>
                 <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={!old} onChange={() => setOld(false)} />New ones from now on</label>
                 <label className="flex items-center gap-2.5"><input type="radio" className="check" name="start" checked={old} onChange={() => setOld(true)} />
-                  <span>Also unanswered ones of the last <select className="input mx-1 !inline-block !h-7 !py-0" aria-label="Days" value={days} onFocus={() => setOld(true)} onChange={(e) => { setDays(e.target.value); setOld(true); }}>{["3", "7", "14", "30", "90"].map((d) => <option key={d}>{d}</option>)}</select> days</span>
+                  <span>Also unanswered ones, <select className="input mx-1 !inline-block !h-7 !py-0" aria-label="Days" value={days} onFocus={() => setOld(true)} onChange={(e) => { setDays(e.target.value); setOld(true); }}>{["3", "7", "14", "30", "90"].map((d) => <option key={d}>{d}</option>)}</select> days back</span>
                 </label>
               </fieldset>
             </>

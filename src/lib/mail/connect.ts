@@ -63,7 +63,7 @@ export async function smtpTo({ smtp, user }: Connection, password: string, patie
 
 export function passwordOf(c: Connection): string {
   const password = unseal(c.password);
-  if (password === null) throw new CannotReach('The password can no longer be read, because AUTH_SECRET was changed. Enter it again.');
+  if (password === null) throw new CannotReach('The password cannot be read: AUTH_SECRET is not the one it was saved with. Enter it again.');
   return password;
 }
 
