@@ -1,11 +1,12 @@
 /** Draft after draft, one key each. */
 
 import type { Command } from 'commander';
-import { createInterface } from 'readline/promises';
 import type { Action, ActResult, DeskThread } from '@/lib/desk';
+import { ask } from '../ask.js';
 import { Unknown, ago, openHere, overviewOf, threadOf, type DeskClient } from '../desk.js';
 import { output } from '../output.js';
-import { bold, clean, dim, draftLines, go, late, rowLines, threadLines, waiting, wrap } from '../text.js';
+import { SELF } from '../self.js';
+import { bold, clean, dim, draftLines, go, late, rowLines, threadLines, waiting, width, wrap } from '../text.js';
 import { edit, must } from './everyday.js';
 
 const draftOf = (thread: DeskThread) => thread.proposals.find((p) => p.state === 'waiting');
@@ -29,15 +30,6 @@ function key(): Promise<string> {
   });
 }
 
-async function ask(question: string): Promise<string> {
-  const lines = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return (await lines.question(question)).trim();
-  } finally {
-    lines.close();
-  }
-}
-
 const sent = (done: Extract<ActResult, { ok: true }>): string => {
   const way = done.delivery;
   if (way && !way.ok) return late(`Approved, but not delivered: ${way.error}`);
@@ -59,7 +51,10 @@ function card(thread: DeskThread, place: string, text?: string): string {
   ].join('\n');
 }
 
-const KEYS = `${bold('a')} approve   ${bold('e')} edit   ${bold('r')} reject   ${bold('s')} skip   ${bold('o')} whole ticket   ${bold('q')} quit `;
+const keys = (): string => {
+  const gap = ' '.repeat(width() < 70 ? 1 : 3);
+  return `${[['a', 'approve'], ['e', 'edit'], ['r', 'reject'], ['s', 'skip'], ['o', width() < 70 ? 'all' : 'whole ticket'], ['q', 'quit']].map(([k, what]) => `${bold(k)} ${what}`).join(gap)} `;
+};
 
 async function review(desk: DeskClient, refs: string[]): Promise<void> {
   const count = { approved: 0, rejected: 0, skipped: 0 };
@@ -70,7 +65,7 @@ async function review(desk: DeskClient, refs: string[]): Promise<void> {
     const place = refs.length > 1 ? `${i + 1} of ${refs.length}` : '';
     console.log(card(thread, place));
     for (;;) {
-      process.stdout.write(KEYS);
+      process.stdout.write(keys());
       const pressed = await key();
       process.stdout.write('\r\u001b[2K');
       if (pressed === 'q' || pressed === '\u001b') return tell(count);
@@ -85,8 +80,11 @@ async function review(desk: DeskClient, refs: string[]): Promise<void> {
       }
       let action: Action;
       if (pressed === 'a') action = { type: 'approve', proposalId: draftOf(thread)!.id, ...(text ? { body: text } : {}) };
-      else if (pressed === 'r') action = { type: 'reject', proposalId: draftOf(thread)!.id, why: await ask('Why? The agent reads it (Enter: no reason) ') || undefined };
-      else continue;
+      else if (pressed === 'r') {
+        const why = await ask('Why not? The agent reads it. Enter: no reason, Esc: back to the draft. ');
+        if (why === null) { console.log(`\n${dim('Not rejected. The draft still waits.')}`); continue; }
+        action = { type: 'reject', proposalId: draftOf(thread)!.id, why: why || undefined };
+      } else continue;
       const done = await desk.act(ref, action);
       if (done.ok) {
         count[pressed === 'a' ? 'approved' : 'rejected']++;
@@ -111,8 +109,9 @@ export function registerApproveCommand(program: Command): void {
     .action(async (ref: string | undefined) => {
       const desk = await openHere();
       if (desk.me.kind === 'agent') {
-        throw new Unknown(`A person has to approve, and here you are ${desk.me.name}, an agent. ${process.env.CLIAAS_API_URL
-          ? 'An API key counts as an agent: approve in the web inbox.' : 'Approve in a terminal of your own, in the web inbox, or say who you are: CLIAAS_USER=Name cliaas approve'}`);
+        throw new Unknown(process.env.CLIAAS_API_URL
+          ? `People decide on drafts in the web inbox: ${process.env.CLIAAS_API_URL.replace(/\/+$/, '')}/tickets. The API key of this command line counts as an agent, whoever types.`
+          : `A person decides on drafts, and here you are ${desk.me.name}, an agent. Leave it to them: in the web inbox, or in a terminal of their own.`);
       }
       if (ref) {
         const done = must(await desk.act(ref, { type: 'approve' }));
@@ -122,7 +121,7 @@ export function registerApproveCommand(program: Command): void {
       const { drafts } = overviewOf(await desk.rows());
       if (drafts.length && process.stdin.isTTY && process.stdout.isTTY) return review(desk, drafts.map((t) => t.id));
       output(drafts, () => console.log(drafts.length
-        ? [...rowLines(drafts, (t) => dim(`${t.proposal!.actor.name}, ${Math.round(t.proposal!.confidence * 100)} % sure`)), '', '  Without a terminal say which: cliaas approve NUMBER'].join('\n')
+        ? [...rowLines(drafts, (t) => dim(`${t.proposal!.actor.name}, ${Math.round(t.proposal!.confidence * 100)} % sure`)), '', `  Without a terminal say which: ${SELF} approve NUMBER`].join('\n')
         : 'No draft waits.'));
     });
 }

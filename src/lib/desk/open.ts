@@ -5,6 +5,7 @@ import { localDesk, openFileStore } from './file-store';
 import { SAMPLE_HEADER, isSampleId, openSample } from './sample';
 import type { Actor } from './types';
 import type { AuthUser } from '../api-auth';
+import { workspaceInHand } from '../workspace-in-hand';
 
 const localPerson = (): Actor => ({ kind: 'person', name: process.env.CLIAAS_USER?.trim() || 'You' });
 
@@ -24,28 +25,26 @@ export async function openWorkspace(workspaceId?: string): Promise<Desk> {
   return new Desk(await databaseStore(workspaceId), { me, sample: false, workspaceId, announce: true });
 }
 
-/** For the CLI and the MCP server. */
-export async function openDesk(options: { dir?: string; me?: Actor } = {}): Promise<Desk> {
-  if (options.dir || !process.env.DATABASE_URL) {
-    return new Desk(openLocalStore(options.dir), { me: options.me ?? localPerson(), sample: false, announce: false });
-  }
-  const [{ getDb }, { getWorkspaceId }, schema] = await Promise.all([import('@/db'), import('../data-provider/db-provider'), import('@/db/schema')]);
-  const workspaceId = await getWorkspaceId(getDb(), schema);
-  if (!workspaceId) throw new Error('The database has no workspace yet. Sign up in the web app first.');
-  const me = options.me?.kind === 'agent' ? options.me : await userOf(workspaceId, options.me?.name ?? process.env.CLIAAS_USER?.trim());
-  return new Desk(await databaseStore(workspaceId), { me, sample: false, workspaceId, announce: true });
+/** For the CLI and the MCP server, which say who is asking (cli/desk.ts). Null: a person who has not said their name. */
+export async function openDesk(me: Actor | null, dir?: string): Promise<Desk> {
+  if (dir || !process.env.DATABASE_URL) return new Desk(openLocalStore(dir), { me: me ?? localPerson(), sample: false, announce: false });
+  const workspaceId = await workspaceInHand();
+  return new Desk(await databaseStore(workspaceId), { me: me?.kind === 'agent' ? me : await teammate(workspaceId, me?.name), sample: false, workspaceId, announce: true });
 }
 
-/** At the command line of a shared desk: the teammate named in CLIAAS_USER, otherwise the owner. */
-async function userOf(workspaceId: string, called: string | undefined): Promise<Actor> {
-  const [{ getDb }, { users }, { eq }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
-  const team = (await getDb()?.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).where(eq(users.workspaceId, workspaceId))) ?? [];
-  const user = called
-    ? team.find((u) => u.name === called || u.email === called)
-    : team.find((u) => u.role === 'owner') ?? team.find((u) => u.role === 'admin') ?? team[0];
-  if (!user && called) throw new Error(`Nobody in this workspace is called ${called} (CLIAAS_USER).`);
-  if (!user) return { kind: 'person', name: 'You' };
-  return { kind: 'person', id: user.id, name: user.name || user.email || 'You' };
+/** An answer carries a name the customer reads. So nobody signs as a colleague because nobody asked. */
+async function teammate(workspaceId: string, called: string | undefined): Promise<Actor> {
+  const [{ getDb }, { users }, { and, eq, sql }] = await Promise.all([import('@/db'), import('@/db/schema'), import('drizzle-orm')]);
+  const team = (await getDb()?.select({ id: users.id, name: users.name, email: users.email, account: sql<boolean>`${users.passwordHash} is not null or ${users.role} = 'owner'` }).from(users).where(and(eq(users.workspaceId, workspaceId), eq(users.status, 'active'))).orderBy(users.createdAt)) ?? [];
+  const wanted = called?.toLowerCase();
+  // An import brings colleagues who have never signed in. Where only one person has an account, it is them.
+  const fits = team.filter((u) => (wanted ? u.name.toLowerCase() === wanted || u.email?.toLowerCase() === wanted : u.account));
+  if (fits.length === 1) return { kind: 'person', id: fits[0].id, name: fits[0].name || fits[0].email || 'You' };
+  if (!team.length) return { kind: 'person', name: called ?? 'You' };
+  const names = `${team.slice(0, 12).map((u) => u.name || u.email).join(', ')}${team.length > 12 ? ' ...' : ''}`;
+  throw new Error(!called ? `${team.length} people work at this desk. Say once which one you are, with CLIAAS_USER in ${process.env.CLIAAS_ENV_FILE ?? '.env'}: ${names}`
+    : fits.length ? `Several people here are called ${called}. Put the e-mail address into CLIAAS_USER.`
+      : `Nobody at this desk is called ${called} (CLIAAS_USER). There are: ${names}`);
 }
 
 /** Somebody whose session still lives although they were shut out. */

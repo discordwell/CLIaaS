@@ -250,6 +250,10 @@ export async function middleware(request: NextRequest) {
 
   // In demo mode (no DB), skip auth entirely
   if (!process.env.DATABASE_URL) {
+    // Nobody signs in here, so a page somewhere else must not work at this desk through the browser of whoever reads it.
+    if (pathname.startsWith('/api/') && request.headers.get('sec-fetch-site') === 'cross-site') {
+      return NextResponse.json({ error: 'Not from another site.' }, { status: 403 });
+    }
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     applyCors(response);
     applySecurityHeaders(response);

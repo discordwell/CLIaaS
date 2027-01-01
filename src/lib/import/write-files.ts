@@ -7,6 +7,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, 
 import { join } from 'path';
 import { localDesk, readLines, withLock } from '../desk/file-store';
 import { openLocalStore } from '../desk/open';
+import { SAMPLE_COMPANY } from '../desk/sample-id';
 import { dataDir } from '../desk/paths';
 import { newId } from '../desk/plan';
 import type { Change, DeskEvent } from '../desk/types';
@@ -188,7 +189,8 @@ export function fileImporter(dir?: string): Importer {
       const store = openLocalStore(dir);
       const worked: string[] = [];
       const stay = new Set<string>();
-      for (const t of model.tickets) {
+      const play = mine.from === SAMPLE_COMPANY;
+      if (!play) for (const t of model.tickets) {
         const thread = await store.thread(t.id);
         if (thread?.events.some((e) => e.at > mine.at && isWork(e)) || (thread?.proposals.length ?? 0) > 0) { worked.push(thread!.ticket.number); stay.add(t.id); }
       }
@@ -211,6 +213,13 @@ export function fileImporter(dir?: string): Importer {
         }
         if (!existsSync(log)) return;
         const text = readFileSync(log, 'utf-8');
+        if (play) {
+          const gone = new Set([...model.tickets, ...model.articles].map((x) => x.id));
+          const about = (l: string) => { try { const c = JSON.parse(l); return c.ticketId ?? c.article?.id ?? c.articleGone; } catch { return undefined; } };
+          writeFileSync(`${log}.new`, text.split('\n').filter((l) => !gone.has(about(l))).join('\n'));
+          renameSync(`${log}.new`, log);
+          return;
+        }
         if (!text.includes(`"${mark(name)}`)) return;
         writeFileSync(`${log}.new`, text.split('\n').filter((l) => !l.startsWith(`{"id":"${mark(name)}`) || [...stay].some((id) => l.startsWith(`{"id":"${mark(name)}${id}"`))).join('\n'));
         renameSync(`${log}.new`, log);

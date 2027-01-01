@@ -8,9 +8,10 @@ import { join } from 'path';
 import { PRIORITIES, STATUSES, cameOld, waitsSince } from '@/lib/desk';
 import type { ActResult, Action, DeskRow, DeskThread, Edits, Priority, Status } from '@/lib/desk';
 import {
-  Unknown, changeText, openHere, overviewOf, personCalled, rankArticles, takeNext, threadOf, type DeskClient,
+  Unknown, articleCalled, changeText, openHere, overviewOf, personCalled, placeOf, rankArticles, shortId, takeNext, threadOf, type DeskClient,
 } from '../desk.js';
 import { output } from '../output.js';
+import { SELF } from '../self.js';
 import { bold, clean, dim, go, hints, late, nameOf, onIt, rowLines, threadLines, waiting, wrap } from '../text.js';
 
 const print = (lines: Array<string | false | undefined>) => console.log(lines.filter((l) => typeof l === 'string').join('\n'));
@@ -88,28 +89,38 @@ const changes = (done: Extract<ActResult, { ok: true }>): string => done.events.
   ? `#${done.ticket.number}: ${done.events.map(changeText).join(', ')}.`
   : `#${done.ticket.number} is like that already.`;
 
+/** The web page of a desk on a server: there people decide, because the key of a command line counts as an agent. */
+const page = (number?: string): string => `${process.env.CLIAAS_API_URL!.replace(/\/+$/, '')}/tickets${number ? `/${number}` : ''}`;
+
 /** Where the words went. An honest "nowhere" is better than "sent". */
 function saidReply(done: Extract<ActResult, { ok: true }>, desk: DeskClient): string {
   const n = `#${done.ticket.number}`;
-  if (done.did === 'propose') return `${waiting('Not sent.')} ${process.env.CLIAAS_API_URL ? 'An API key counts as an agent' : `You are ${desk.me.name}, an agent here`}, so ${n} has a draft now and a person decides.`;
+  if (done.did === 'propose') return `${waiting('Not sent.')} ${process.env.CLIAAS_API_URL ? 'An API key counts as an agent' : `You are ${desk.me.name}, an agent here`}, so ${n} has a draft now and a person decides${process.env.CLIAAS_API_URL ? `: ${page(done.ticket.number)}` : ''}.`;
   const way = done.delivery;
   if (way && !way.ok) return `${late('Not delivered:')} ${way.error}. The reply is stored on ${n}.`;
-  const where = way?.via === 'email' ? `Sent to ${way.to}.` : way?.via === 'helpdesk' ? `Sent through ${way.to}.`
-    : 'Stored. No e-mail and no helpdesk is connected, so nothing left this desk.';
+  const as = desk.me.id ? ` as ${desk.me.name}` : '';
+  const where = way?.via === 'email' ? `Sent to ${way.to}${as}.` : way?.via === 'helpdesk' ? `Sent through ${way.to}${as}.`
+    : `Stored${as}. No e-mail and no helpdesk is connected, so nothing left this desk.`;
   return `${go(where)} ${n} is ${done.ticket.status}.`;
 }
 
+/** Which desk this is, and under whose name. */
+const at = ({ me }: DeskClient, place: string): string =>
+  dim(`${place}${me.name === 'You' ? '' : `. You are ${me.name}${me.kind === 'agent' ? ', an agent' : ''}`}`);
+
 export async function showDesk(): Promise<void> {
   const desk = await openHere();
-  const rows = await desk.rows();
+  const [rows, place] = await Promise.all([desk.rows(), placeOf(desk)]);
   const o = overviewOf(rows);
+  const agent = desk.me.kind === 'agent';
   const summary = {
+    desk: place, me: desk.me,
     needReply: o.toAnswer.length, drafts: o.drafts.length, handedOver: o.handedOver.length, pending: o.pending, onHold: o.onHold, done: o.solved, all: o.all,
     atWork: o.inHand.map((t) => ({ who: t.claim!.actor, ticket: t.number, until: t.claim!.until })), first: o.free.slice(0, 5),
   };
   output(summary, () => {
     if (!o.all) {
-      print(['This desk is empty.', '', ...hints([
+      print([at(desk, place), '', 'This desk is empty.', '', ...hints([
         ['cliaas demo', 'a sample company with 46 tickets, to try things out'],
         ['cliaas import FILE', 'your tickets: Zendesk, Freshdesk, Intercom, Help Scout or CSV'],
         ['cliaas new', 'a single ticket'],
@@ -119,6 +130,7 @@ export async function showDesk(): Promise<void> {
     const count = (n: number, text: string, color = (s: string) => s) => `  ${n ? bold(color(String(n).padStart(4))) : dim('   0')}  ${text}`;
     const longest = o.toAnswer.reduce<DeskRow | null>((a, b) => (!a || waitsSince(b) < waitsSince(a) ? b : a), null);
     print([
+      at(desk, place), '',
       count(o.toAnswer.length, `need a reply${longest ? dim(`, the longest since ${new Date(waitsSince(longest)).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`) : ''}${o.toAnswer.some(cameOld) ? dim(`, ${o.toAnswer.filter(cameOld).length} came in old with an import`) : ''}`),
       count(o.drafts.length, 'drafts to approve', waiting),
       count(o.handedOver.length, 'handed over by an agent', waiting),
@@ -127,8 +139,8 @@ export async function showDesk(): Promise<void> {
       ...(o.free.length ? ['', 'First in line', ...rowLines(o.free.slice(0, 5))] : []),
       '',
       ...hints([
-        ...(o.drafts.length ? [['cliaas approve', `decide on ${o.drafts.length === 1 ? 'the draft' : `the ${o.drafts.length} drafts`}`]] as Array<[string, string]> : []),
-        ...(o.free.length ? [['cliaas next', `answer #${o.free[0].number} yourself`]] as Array<[string, string]> : []),
+        ...(o.drafts.length && (!agent || process.env.CLIAAS_API_URL) ? [[agent ? page() : 'cliaas approve', `decide on ${o.drafts.length === 1 ? 'the draft' : `the ${o.drafts.length} drafts`}`]] as Array<[string, string]> : []),
+        ...(o.free.length ? [['cliaas next', `answer #${o.free[0].number}${agent ? '' : ' yourself'}`]] as Array<[string, string]> : []),
         ...(!o.drafts.length && o.handedOver.length ? [[`cliaas show ${o.handedOver[0].number}`, 'see what was handed over']] as Array<[string, string]> : []),
         ['cliaas inbox', 'the whole list'],
       ]),
@@ -173,7 +185,7 @@ export function registerEverydayCommands(program: Command): void {
         const part = (title: string, some: DeskRow[], extra?: (t: DeskRow) => string) =>
           (some.length ? [`${title} ${dim(String(some.length))}`, ...rowLines(some.slice(0, limit), extra), some.length > limit && dim(`  ${some.length - limit} more: --limit ${some.length}`), ''] : []);
         if (!v.toAnswer.length && !v.drafts.length && !v.handedOver.length) {
-          print([o.all === undefined && rows.length ? 'Nothing waits for you. cliaas inbox --all lists every ticket.' : 'No ticket fits.']);
+          print([o.all === undefined && rows.length ? `Nothing waits for you. ${SELF} inbox --all lists every ticket.` : 'No ticket fits.']);
           return;
         }
         print([
@@ -187,12 +199,15 @@ export function registerEverydayCommands(program: Command): void {
 
   program.command('show <ticket>').description('one ticket with its whole conversation')
     .action(async (ref: string) => {
-      const thread = await threadOf(await openHere(), ref);
+      const desk = await openHere();
+      const thread = await threadOf(desk, ref);
       output(thread, () => {
         const n = thread.ticket.number;
-        print([threadLines(thread), '', ...hints(thread.ticket.proposal
-          ? [[`cliaas approve ${n}`, 'send the draft'], [`cliaas reject ${n} "why"`, 'or not']]
-          : [[`cliaas reply ${n} "..."`, thread.sends?.via === 'here' ? 'is stored, nothing is connected that sends it' : `goes to ${thread.sends?.to}`]])]);
+        const agent = desk.me.kind === 'agent';
+        print([threadLines(thread), '', ...hints(!thread.ticket.proposal
+          ? [[`cliaas reply ${n} "..."`, agent ? 'becomes a draft that a person decides on' : thread.sends?.via === 'here' ? 'is stored, nothing is connected that sends it' : `goes to ${thread.sends?.to}`]]
+          : !agent ? [[`cliaas approve ${n}`, 'send the draft'], [`cliaas reject ${n} "why"`, 'or not']]
+            : process.env.CLIAAS_API_URL ? [[page(n), 'here a person decides on the draft']] : [])]);
       });
     });
 
@@ -202,7 +217,7 @@ export function registerEverydayCommands(program: Command): void {
       const thread = await takeNext(desk, o);
       if (!thread) {
         const v = overviewOf(await desk.rows());
-        output(null, () => print([v.drafts.length ? `Nobody waits for a reply. ${v.drafts.length} drafts wait for you: cliaas approve` : 'Nobody waits for a reply.']));
+        output(null, () => print([v.drafts.length ? `Nobody waits for a reply. ${v.drafts.length} drafts wait for a person: ${process.env.CLIAAS_API_URL ? page() : `${SELF} approve`}` : 'Nobody waits for a reply.']));
         return;
       }
       const n = thread.ticket.number;
@@ -248,15 +263,19 @@ export function registerEverydayCommands(program: Command): void {
   program.command('reject <ticket> [why...]').description('a draft is not sent; the agent reads why')
     .action((ref: string, why: string[]) => step(ref, { type: 'reject', why: why.join(' ') || undefined }, (done) => `Rejected. #${done.ticket.number} needs a reply again.`));
 
-  program.command('undo <ticket>').description('take back your last change (not a reply)')
+  program.command('undo <ticket>').description('take back your last change or handover (not a reply)')
     .action((ref: string) => step(ref, { type: 'undo' }, (done) => `Taken back. ${changes(done)}`));
 
   program.command('release <ticket>').description('leave a ticket you took to somebody else')
     .action((ref: string) => step(ref, { type: 'release' }, (done) => (done.ticket.claim ? `${done.ticket.claim.actor.name} holds #${done.ticket.number}, not you. Nothing changed.`
       : done.events.length ? `#${done.ticket.number} is free again.` : `Nobody had #${done.ticket.number} in hand.`)));
 
-  program.command('handover <ticket> <why...>').description('a person has to take over (for agents)')
-    .action((ref: string, why: string[]) => step(ref, { type: 'handoff', why: why.join(' ') }, (done) => `#${done.ticket.number} is with the people now.`));
+  program.command('handover <ticket> <why...>').description('a person has to take over (for agents)').option('--to <name>', 'who, where that is known')
+    .action(async (ref: string, why: string[], o: { to?: string }) => {
+      const desk = await openHere();
+      const to = o.to ? await personCalled(desk, o.to) : null;
+      await step(ref, { type: 'handoff', why: why.join(' '), ...(to ? { to } : {}) }, (done) => `#${done.ticket.number} is with ${to ? to.name : 'the people'} now.`, desk);
+    });
 
   program.command('new <subject> [text...]').description('open a ticket for a customer').requiredOption('--from <customer>', 'name or e-mail').option('--priority <priority>', PRIORITIES.join(', ')).option('--tag <tags>', 'tags', list)
     .action(async (subject: string, words: string[], o: { from: string; priority?: string; tag?: string[] }) => {
@@ -282,11 +301,11 @@ export function registerEverydayCommands(program: Command): void {
   program.command('articles [words...]').description('search the knowledge base; with an id, read one')
     .action(async (words: string[]) => {
       const all = await (await openHere()).articles();
-      const one = words.length === 1 && all.find((a) => a.id === words[0]);
+      const one = words.length === 1 && articleCalled(all, words[0]);
       if (one) return output(one, () => print([bold(clean(one.title)), dim(one.category), '', wrap(one.body, '')]));
       const found = words.length ? rankArticles(all, [[words.join(' '), 1]]).slice(0, 10) : all;
-      const w = Math.max(...found.map((a) => a.id.length), 0) + 2;
-      output(found, () => print(found.length ? found.map((a) => `  ${bold(a.id.padEnd(w))}${clean(a.title)}`) : [all.length ? 'No article fits.' : 'This desk has no articles.']));
+      const w = Math.max(...found.map((a) => shortId(a.id).length), 0) + 2;
+      output(found, () => print(found.length ? found.map((a) => `  ${bold(shortId(a.id).padEnd(w))}${clean(a.title)}`) : [all.length ? 'No article fits.' : 'This desk has no articles.']));
       if (!found.length) process.exitCode = 1;
     });
 
@@ -296,7 +315,7 @@ export function registerEverydayCommands(program: Command): void {
       if (mode) {
         if (desk.me.kind === 'agent') throw new Unknown('A person decides this, not an agent.');
         const least = confidence === undefined ? (await desk.policy()).minConfidence : Number(confidence.replace('%', '')) / (confidence.includes('%') || Number(confidence) > 1 ? 100 : 1);
-        if ((mode !== 'propose' && mode !== 'send') || !(least >= 0 && least <= 1)) throw new Unknown('Say "cliaas policy propose" or "cliaas policy send 0.9".');
+        if ((mode !== 'propose' && mode !== 'send') || !(least >= 0 && least <= 1)) throw new Unknown(`Say "${SELF} policy propose" or "${SELF} policy send 0.9".`);
         await desk.setPolicy({ mode, minConfidence: least });
       }
       const policy = await desk.policy();

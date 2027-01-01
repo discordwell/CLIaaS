@@ -75,6 +75,7 @@ export function did(e: DeskEvent, me: Actor): string | null {
     case 'approve': return e.to === 'edited' ? 'changed the draft and sent it' : 'approved the draft';
     case 'reject': return 'rejected the draft';
     case 'handoff': return 'handed it over';
+    case 'undo': return 'took the handover back';
     case 'delivery_failed': return 'could not deliver';
     case 'imported': return 'brought it in closed';
     default: return null;

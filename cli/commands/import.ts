@@ -6,14 +6,17 @@ import chalk from 'chalk';
 import type { Command } from 'commander';
 import type { Source } from '@/lib/import/archive';
 import { choose } from '@/lib/import/choose';
-import { importerFor } from '@/lib/import/http';
 import { compare, decidedBefore, isNews, prefixesOf, type Comparison, type Importer } from '@/lib/import/merge';
+import { importerFor } from '@/lib/import/open';
 import { readExport } from '@/lib/import/read';
 import { repliesAt } from '@/lib/import/replies';
 import { problemsCsv } from '@/lib/import/report';
 import { countsOf, type Counts, type Decisions, type ImportRecord, type ReadResult } from '@/lib/import/types';
 import type { Problem } from '@/lib/import/types';
 import { isJsonMode, output, outputError } from '../output.js';
+import { whoAmI } from '../desk.js';
+import { apartFromSample, workspace } from '../sample.js';
+import { SELF } from '../self.js';
 
 interface Options {
   dryRun?: boolean;
@@ -26,6 +29,7 @@ interface Options {
   undo?: string;
   keepWorked?: boolean;
   list?: boolean;
+  withSample?: boolean;
   dir?: string;
 }
 
@@ -62,8 +66,8 @@ const newsOf = ({ added, changed, unchanged }: Comparison): string => {
 
 /** As the page says it: the first thing somebody is afraid of. */
 async function printMails(dir?: string): Promise<void> {
-  const { openDesk } = await import('@/lib/desk');
-  const { mail, through } = await repliesAt(await openDesk({ dir }));
+  const { openDesk, openWorkspace } = await import('@/lib/desk/open');
+  const { mail, through } = await repliesAt(dir ? await openDesk(null, dir) : await openWorkspace(await workspace()));
   console.log(chalk.dim(`An import mails nobody and starts no rule, webhook or agent. ${through.length ? `Replies written later go out through the connected helpdesk (${through.join(', ')}).` : mail ? 'Replies written later go out by e-mail.' : 'Replies written later stay here until e-mail is connected.'}`));
 }
 
@@ -88,7 +92,7 @@ async function takeOut(name: string, keepWorked: boolean, dir?: string): Promise
     const result = await importer.undo(name, keepWorked);
     if (!result.ok) {
       const which = result.tickets ? ` #${result.tickets.slice(0, 10).join(', #')}${result.tickets.length > 10 ? ' and more' : ''}` : '';
-      throw new Error(`${result.error}${result.later ? `\ncliaas import --undo ${result.later.name}` : ''}${which}${result.code === 'worked_on' ? '\nTo keep those and take out the rest, add --keep-worked.' : ''}`);
+      throw new Error(`${result.error}${result.later ? `\n${SELF} import --undo ${result.later.name}` : ''}${which}${result.code === 'worked_on' ? '\nTo keep those and take out the rest, add --keep-worked.' : ''}`);
     }
     output(result, () => console.log(`${n(result.tickets, 'ticket')} taken out.${result.kept.length ? ` ${n(result.kept.length, 'ticket')} kept: #${result.kept.join(', #')}` : ''}`));
   } finally {
@@ -149,12 +153,13 @@ async function run(paths: string[], options: Options): Promise<void> {
     const decisions: Decisions = {
       ...before, tables: { ...before.tables, ...Object.fromEntries(read.tables.filter((t) => !t.lacks).map(({ key, kind, columns, zone: z, dayFirst }) => [key, { kind, columns, ...(z ? { zone: z } : {}), ...(dayFirst !== undefined ? { dayFirst } : {}) }])) },
     };
-    const done: ImportRecord = await importer.write(model, { from: read.from, by: process.env.CLIAAS_USER?.trim() || 'You', files: paths.map((p) => basename(p)), problems: read.problems, decisions });
+    if (!options.withSample) await apartFromSample(importer);
+    const done: ImportRecord = await importer.write(model, { from: read.from, by: whoAmI()?.name ?? 'You', files: paths.map((p) => basename(p)), problems: read.problems, decisions });
     if (!isJsonMode() && isNews(news)) await printMails(options.dir);
     output(done, () => {
       if (!done.name) { console.log(`Nothing new. ${n(done.unchanged, 'ticket is', 'tickets are')} here already.`); return; }
       console.log(`${chalk.green('Done.')} ${n(done.added, 'new ticket')}${done.updated ? `, ${done.updated} changed` : ''}${done.unchanged ? `, ${done.unchanged} as before` : ''}.`);
-      console.log(chalk.dim(`To take it out again: cliaas import --undo ${done.name}`));
+      console.log(chalk.dim(`To take it out again: ${SELF} import --undo ${done.name}`));
     });
   } finally {
     await close();
@@ -175,13 +180,14 @@ export function registerImportCommand(program: Command): void {
     .option('--list', 'Show earlier imports')
     .option('--undo <name>', 'Take an import out again')
     .option('--keep-worked', 'With --undo: tickets somebody worked on stay')
+    .option('--with-sample', 'Leave the sample company in the desk')
     .option('--dir <dir>', 'Data folder (default: CLIAAS_DATA_DIR)')
     .action(async (files: string[], options: Options) => {
       try {
         if (options.undo) await takeOut(options.undo, !!options.keepWorked, options.dir);
         else if (options.list) await listImports(options.dir);
         else if (files.length) await run(files, options);
-        else throw new Error('Which file? For example: cliaas import export.zip --dry-run');
+        else throw new Error(`Which file? For example: ${SELF} import export.zip --dry-run`);
       } catch (err) {
         const missing = (err as NodeJS.ErrnoException).code === 'ENOENT' ? `There is no file ${(err as NodeJS.ErrnoException).path}.` : null;
         outputError(missing ?? (err instanceof Error ? err.message : String(err)));
