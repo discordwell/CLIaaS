@@ -191,7 +191,8 @@ export type Action =
   /** `alone`: refused also when the same agent has it already, in another run. */
   | { type: 'claim'; minutes?: number; alone?: boolean }
   | { type: 'release' }
-  | { type: 'handoff'; why: string }
+  /** `to`: the person who should take over, where that is known. */
+  | { type: 'handoff'; why: string; to?: Actor }
   | { type: 'undo'; eventId?: string };
 
 /** Where a reply went after it was stored. */

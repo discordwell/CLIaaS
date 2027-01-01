@@ -57,7 +57,7 @@ export const MORE: Record<string, More> = {
   stats: { about: 'numbers about the queue', load: async () => (await import('./stats.js')).registerStatsCommand },
   kb: { about: 'translations, feedback and gaps of articles', load: async () => (await import('./kb.js')).registerKBCommand },
   triage: { about: 'a model sorts the open tickets (key)', load: async () => (await import('./triage.js')).registerTriageCommand },
-  draft: { about: 'a model writes a draft for a ticket (key)', load: async () => (await import('./draft.js')).registerDraftCommand },
+  draft: { about: 'the built-in agent writes a draft for a ticket', load: async () => (await import('./draft.js')).registerDraftCommand },
   summarize: { about: 'a model sums up the queue (key)', load: async () => (await import('./summarize.js')).registerSummarizeCommand },
   sentiment: { about: 'a model reads the mood of customers (key)', load: async () => (await import('./sentiment.js')).registerSentimentCommand },
   customers: {
@@ -73,7 +73,6 @@ export const MORE: Record<string, More> = {
   canned: { about: 'canned responses', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
   macro: { about: 'macros', files: true, load: async () => (await import('./canned.js')).registerCannedCommands },
   roles: { about: 'roles and permissions', load: async () => (await import('./roles.js')).registerRoleCommands },
-  ai: { about: 'the built-in agent', load: async () => (await import('./ai.js')).registerAICommands },
   'side-conversation': { about: 'talks beside a ticket', load: async () => (await import('./side-conversations.js')).registerSideConversationCommands },
   crm: { about: 'Salesforce, HubSpot', load: async () => (await import('./crm.js')).registerCrmCommands },
   jira: { about: 'Jira', load: async () => (await import('./engineering.js')).registerJiraCommands },

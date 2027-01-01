@@ -3,7 +3,7 @@
 import { config } from 'dotenv';
 import { existsSync, readFileSync } from 'fs';
 import { homedir } from 'os';
-import { dirname, join } from 'path';
+import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { loadConfig } from './config.js';
 
@@ -23,10 +23,21 @@ const isCheckout = (dir: string): boolean => {
   }
 };
 
+const own = (file: string) => resolve(process.cwd(), file);
 // The .env of somebody else's project is not ours: its DATABASE_URL would be taken for the desk.
-process.env.DOTENV_CONFIG_PATH ??= isCheckout(process.cwd()) ? '.env' : join(homedir(), '.cliaas', '.env');
+// In a checkout the web app reads .env.local before .env, and both have to be at the same desk.
+const files = process.env.DOTENV_CONFIG_PATH ? [own(process.env.DOTENV_CONFIG_PATH)]
+  : isCheckout(process.cwd()) ? [own('.env.local'), own('.env')] : [join(homedir(), '.cliaas', '.env')];
+const typed = process.env.DATABASE_URL;
+config({ path: files, quiet: true });
+
+/** Where settings that stay are written. */
+export const ENV_FILE = files.find((f) => existsSync(f)) ?? files[0];
+/** DATABASE_URL comes from ENV_FILE and not from the shell. */
+export const DATABASE_IN_FILE = !typed && !!process.env.DATABASE_URL;
+// src/db reads it again, and the web framework is not here to do it.
+process.env.DOTENV_CONFIG_PATH = ENV_FILE;
 process.env.DOTENV_CONFIG_QUIET ??= 'true';
-config({ path: process.env.DOTENV_CONFIG_PATH, quiet: true });
 
 process.env.CLIAAS_CLI = '1';
 

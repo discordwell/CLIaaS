@@ -15,7 +15,7 @@ import { IMPORT_ACTOR, importName, isImportName, isWork, keptHere, messageMark, 
 import { emptyOwn, OWN_FILES, settleOwn, type OwnKind } from './products/own';
 import type { Rec } from './products/shape';
 import { Report } from './report';
-import { countsOf, emptyModel, type ImportModel, type ImportRecord, type Message, type Person, type UndoResult } from './types';
+import { SAMPLE_COMPANY, countsOf, emptyModel, type ImportModel, type ImportRecord, type Message, type Person, type UndoResult } from './types';
 
 const FILE_OF = Object.fromEntries(Object.entries(OWN_FILES).map(([file, kind]) => [kind, file])) as Record<OwnKind, string>;
 
@@ -194,7 +194,8 @@ export function fileImporter(dir?: string): Importer {
       const model = readFolder(folder);
       const worked: string[] = [];
       const stay = new Set<string>();
-      for (const t of model.tickets) {
+      const play = mine.from === SAMPLE_COMPANY;
+      if (!play) for (const t of model.tickets) {
         const thread = await store.thread(t.id);
         if (thread?.events.some((e) => e.at > mine.at && isWork(e)) || (thread?.proposals.length ?? 0) > 0) { worked.push(thread!.ticket.number); stay.add(t.id); }
       }
@@ -211,6 +212,13 @@ export function fileImporter(dir?: string): Importer {
         }
         if (!existsSync(log)) return;
         const text = readFileSync(log, 'utf-8');
+        if (play) {
+          const gone = new Set([...model.tickets, ...model.articles].map((x) => x.id));
+          const about = (l: string) => { try { const c = JSON.parse(l); return c.ticketId ?? c.article?.id ?? c.articleGone; } catch { return undefined; } };
+          writeFileSync(`${log}.new`, text.split('\n').filter((l) => !gone.has(about(l))).join('\n'));
+          renameSync(`${log}.new`, log);
+          return;
+        }
         if (!text.includes(`"${mark(name)}`)) return;
         writeFileSync(`${log}.new`, text.split('\n').filter((l) => !l.startsWith(`{"id":"${mark(name)}`) || [...stay].some((id) => l.startsWith(`{"id":"${mark(name)}${id}"`))).join('\n'));
         renameSync(`${log}.new`, log);

@@ -6,14 +6,15 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { byUrgency } from '@/lib/desk';
-import { openHere, threadOf } from '../desk.js';
-import { INSTRUCTIONS, registerDeskTools } from './desk-tools.js';
+import { everythingIsBy, openHere, threadOf } from '../desk.js';
+import { INSTRUCTIONS, agentName, registerDeskTools } from './desk-tools.js';
 import { registerGroups } from './groups.js';
 import { clearQueue } from './prompts.js';
 import { ticketText } from './text.js';
 
 export async function startMcpServer(tools = process.env.CLIAAS_TOOLS): Promise<void> {
   const server = new McpServer({ name: 'cliaas', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  everythingIsBy(() => ({ kind: 'agent', name: agentName(server) }));
   const session = registerDeskTools(server);
   await registerGroups(server, tools);
 

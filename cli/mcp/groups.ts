@@ -49,8 +49,8 @@ export const GROUPS: Record<string, Group> = {
     ],
   },
   automation: {
-    about: 'rules, settings of the built-in agent',
-    load: async () => [(await import('./tools/rules.js')).registerRuleTools, (await import('./tools/ai.js')).registerAITools],
+    about: 'rules',
+    load: async () => [(await import('./tools/rules.js')).registerRuleTools],
   },
   people: {
     about: 'customers, roles, groups',

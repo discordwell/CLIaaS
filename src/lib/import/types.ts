@@ -81,6 +81,9 @@ export interface ImportModel {
   articles: Article[];
 }
 
+/** Where the invented tickets come from (onboarding/seed-sample-data.ts). Taking them out takes along what was done to them: that was only play. */
+export const SAMPLE_COMPANY = 'Sample company';
+
 export type ModelKind = keyof ImportModel;
 export const MODEL_KINDS: readonly ModelKind[] = ['organizations', 'team', 'customers', 'articles', 'tickets', 'messages'];
 

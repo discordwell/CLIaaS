@@ -6,11 +6,15 @@ import chalk from 'chalk';
 import type { Command } from 'commander';
 import type { Source } from '@/lib/import/archive';
 import { choose } from '@/lib/import/choose';
-import { importerFor } from '@/lib/import/http';
 import type { Importer } from '@/lib/import/merge';
+import { importerFor } from '@/lib/import/open';
 import { readExport } from '@/lib/import/read';
 import { countsOf, type Counts, type ImportRecord, type Problem } from '@/lib/import/types';
+import { sampleIn } from '@/lib/onboarding/seed-sample-data';
+import { ask } from '../ask.js';
+import { whoAmI } from '../desk.js';
 import { isJsonMode, output, outputError } from '../output.js';
+import { SELF } from '../self.js';
 
 interface Options {
   dryRun?: boolean;
@@ -21,6 +25,7 @@ interface Options {
   undo?: string;
   keepWorked?: boolean;
   list?: boolean;
+  withSample?: boolean;
   dir?: string;
 }
 
@@ -89,6 +94,20 @@ async function listImports(dir?: string): Promise<void> {
   }
 }
 
+/** Invented articles and house rules must not answer real customers. */
+async function apartFromSample(importer: Importer): Promise<void> {
+  const sample = await sampleIn(importer);
+  if (!sample) return;
+  const why = 'This desk still holds the sample company, and its articles and house rules would answer your customers.';
+  if (isJsonMode() || !process.stdin.isTTY || !process.stdout.isTTY) throw new Error(`${why} Take it out first: ${SELF} demo --remove. To mix them all the same, add --with-sample. Nothing was changed.`);
+  const said = await ask(`${why} Take it out first? [Y/n] `);
+  if (said === null) throw new Error('Nothing was changed.');
+  if (/^n/i.test(said)) return;
+  const gone = await importer.undo(sample.name);
+  if (!gone.ok) throw new Error(gone.error);
+  console.log('The sample company is gone.');
+}
+
 async function run(paths: string[], options: Options): Promise<void> {
   const since = sinceDate(options.since);
   const sources: Source[] = [];
@@ -117,11 +136,12 @@ async function run(paths: string[], options: Options): Promise<void> {
   }
   const { importer, close } = await open(options.dir);
   try {
-    const done: ImportRecord = await importer.write(model, { from: read.from, by: process.env.CLIAAS_USER?.trim() || 'You', files: paths.map((p) => basename(p)), problems: read.problems });
+    if (!options.withSample) await apartFromSample(importer);
+    const done: ImportRecord = await importer.write(model, { from: read.from, by: whoAmI()?.name ?? 'You', files: paths.map((p) => basename(p)), problems: read.problems });
     output(done, () => {
       if (!done.name) { console.log(`Nothing new. ${n(done.unchanged, 'ticket is', 'tickets are')} here already.`); return; }
       console.log(`${chalk.green('Done.')} ${n(done.added, 'new ticket')}${done.updated ? `, ${done.updated} updated` : ''}${done.unchanged ? `, ${done.unchanged} as before` : ''}.`);
-      console.log(chalk.dim(`To take it out again: cliaas import --undo ${done.name}`));
+      console.log(chalk.dim(`To take it out again: ${SELF} import --undo ${done.name}`));
     });
   } finally {
     await close();
@@ -140,13 +160,14 @@ export function registerImportCommand(program: Command): void {
     .option('--list', 'Show earlier imports')
     .option('--undo <name>', 'Take an import out again')
     .option('--keep-worked', 'With --undo: tickets somebody worked on stay')
+    .option('--with-sample', 'Leave the sample company in the desk')
     .option('--dir <dir>', 'Data folder (default: CLIAAS_DATA_DIR)')
     .action(async (files: string[], options: Options) => {
       try {
         if (options.undo) await takeOut(options.undo, !!options.keepWorked, options.dir);
         else if (options.list) await listImports(options.dir);
         else if (files.length) await run(files, options);
-        else throw new Error('Which file? For example: cliaas import export.zip --dry-run');
+        else throw new Error(`Which file? For example: ${SELF} import export.zip --dry-run`);
       } catch (err) {
         const missing = (err as NodeJS.ErrnoException).code === 'ENOENT' ? `There is no file ${(err as NodeJS.ErrnoException).path}.` : null;
         outputError(missing ?? (err instanceof Error ? err.message : String(err)));
