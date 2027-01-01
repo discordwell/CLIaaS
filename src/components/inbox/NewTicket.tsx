@@ -34,35 +34,37 @@ export function NewTicket({ m }: { m: InboxModel }) {
   };
 
   const typed = form.who.trim();
+  // Copied from a mail: "Mina Park <mina@shop.com>".
+  const [, called = typed, address = typed] = /^"?(.*?)"?\s*<([^<>]+)>$/.exec(typed) ?? [];
+  const isMail = /^[^\s@]+@[^\s@]+$/.test(address);
   useEffect(() => {
     if (typed.length < 2) return;
     let here = true;
     const timer = setTimeout(async () => {
-      const res = await fetch(`/api/desk/find?q=${encodeURIComponent(typed)}`).catch(() => null);
+      const res = await fetch(`/api/desk/find?q=${encodeURIComponent(isMail ? address : typed)}`).catch(() => null);
       if (here && res?.ok) setAnswer({ for: typed, customers: ((await res.json()) as Found).customers });
     }, 80);
     return () => { here = false; clearTimeout(timer); };
-  }, [typed]);
+  }, [typed, isMail, address]);
 
   // While the next letters are asked for, the last answer stays.
   const found = typed.length > 1 ? answer.customers : [];
   // Somebody who is called exactly so, or has this address, is most likely meant.
-  const exact = found.filter((c) => same(typed, c.name) || same(typed, c.email) || same(typed, c.phone));
+  const exact = found.filter((c) => same(called, c.name) || same(address, c.email) || same(typed, c.phone));
   const known = chosen === "new" ? null : chosen ?? (exact.length === 1 ? exact[0] : null);
   const offered = chosen || known ? [] : found;
-  const isMail = /^[^\s@]+@[^\s@]+$/.test(typed);
 
   const pick = (c: Customer) => { setChosen(c); setActive(-1); change({ who: c.name }); };
 
   async function create(open: boolean) {
     if (!element.current!.reportValidity()) return;
-    if (!known && chosen !== "new" && exact.length > 1) return setError(`${exact.length} customers are called ${typed}. Choose one, or say that it is somebody new.`);
-    const email = form.email.trim() || (isMail ? typed : "");
+    if (!known && chosen !== "new" && exact.length > 1) return setError(`${exact.length} customers are called ${called}. Choose one, or say that it is somebody new.`);
+    const email = form.email.trim() || (isMail ? address : "");
     setBusy(true);
     const made = await m.desk.create({
       subject: form.subject, body: form.body, priority: form.priority, channel: form.way,
       requester: {
-        ...(known ? { id: known.id, name: known.name, email: known.email } : { ...(isMail ? {} : { name: typed }), ...(email ? { email } : {}) }),
+        ...(known ? { id: known.id, name: known.name, email: known.email } : { ...(called && called !== address ? { name: called } : isMail ? {} : { name: typed }), ...(email ? { email } : {}) }),
         ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
       },
     });
