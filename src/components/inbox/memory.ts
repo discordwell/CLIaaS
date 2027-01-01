@@ -1,7 +1,18 @@
 /** What this browser remembers of a desk: unsent text, what was read, and how the screen was left. */
 
+import type { Outgoing } from '@/lib/desk/types';
+
 export type TextKind = 'reply' | 'note' | 'edit';
-interface Unsent { text: string; /** The customer's last message when the writing began. */ since: string; /** The page was closed while it went out: look whether it arrived. */ leaving?: true }
+interface Unsent { text: string; /** The customer's last message when the writing began. */ since: string }
+
+/** What this person decided to send, kept until the desk has said what became of it. */
+export interface Decision {
+  kind: 'reply' | 'edit' | 'approve';
+  /** One for each ticket: several drafts can be approved together. */
+  steps: Array<{ ref: string; id: string; action: Outgoing['action'] }>;
+  at: number;
+  undone: boolean;
+}
 
 export class Memory {
   private readonly prefix: string;
@@ -56,16 +67,24 @@ export class Memory {
     return this.texts.has(`${ticketId}:reply`) ? 'reply' : this.texts.has(`${ticketId}:note`) ? 'note' : null;
   }
 
-  leaving(ticketId: string, kind: TextKind): void {
-    const known = this.texts.get(`${ticketId}:${kind}`);
-    if (known) this.write(`text:${ticketId}:${kind}`, { ...known, leaving: true });
+  /** The decisions nobody has heard the end of, also those of an earlier visit. */
+  decisions(): Decision[] {
+    const found: Decision[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)!;
+        if (key.startsWith(`${this.prefix}out:`)) found.push(JSON.parse(localStorage.getItem(key)!) as Decision);
+      }
+    } catch { /* as above */ }
+    return found.sort((a, b) => a.at - b.at);
   }
 
-  left(): Array<{ ticketId: string; kind: TextKind; text: string }> {
-    return [...this.texts].filter(([, t]) => t.leaving).map(([key, { text }]) => {
-      const at = key.lastIndexOf(':');
-      return { ticketId: key.slice(0, at), kind: key.slice(at + 1) as TextKind, text };
-    });
+  keepDecision({ kind, steps, at, undone }: Decision): void {
+    this.write(`out:${steps[0].id}`, { kind, steps, at, undone });
+  }
+
+  forgetDecision({ steps }: Decision): void {
+    this.write(`out:${steps[0].id}`, null);
   }
 
   /** The customer wrote since this person last looked. */

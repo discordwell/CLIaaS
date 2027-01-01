@@ -6,10 +6,10 @@
 import { resolveMergeVariables } from '@/lib/canned/merge';
 import type { MacroAction } from '@/lib/canned/macro-store';
 import type { Actor, Article, DeskRow, DeskThread, Edits, Priority, Proposal, Source, Status } from '@/lib/desk/types';
-import { DeskClient, type Step } from './desk-client';
+import { DeskClient } from './desk-client';
 import type { TextKind } from './memory';
 import { countsOf, groupsOf, inView, isQueue, isView, matcher, viewName, VIEWS, type Counts, type Group, type ViewId } from './views';
-import { PRIORITY_WORD, STATUS_WORD, firstName, many, withoutTicks } from './words';
+import { PRIORITY_WORD, STATUS_WORD, approveWord, firstName, many, staysHere, withoutTicks } from './words';
 
 export type Item =
   | { kind: 'group'; name: string; count: number; tone?: 'late' }
@@ -33,6 +33,18 @@ export type Place = 'list' | 'ticket' | 'composer' | 'search';
 export interface Command { name: string; keys?: string; group: 'Ticket' | 'List' | 'Views' | 'Desk' | 'Macros' | 'Go to'; run: () => void; /** Shown in the list of keys also when it cannot be done now. */ can: boolean }
 export interface CannedResponse { id: string; title: string; body: string; shortcut?: string | null }
 interface Macro { id: string; name: string; enabled: boolean; actions: MacroAction[] }
+
+/**
+ * So long something has to be on the screen before it can be decided. The next ticket comes up under the finger that
+ * has just approved the one before, so the second half of a double click or a key pressed twice would answer it unread.
+ * Systems take two clicks within 500 ms for a double one, and nobody reads an answer faster than that.
+ */
+const SEEN_MS = 600;
+/** Taps this close together are one: a phone does not tell a double tap from two. */
+const ONE_TAP_MS = 400;
+
+/** What a decision came from. Without one it was a key or the list of commands. */
+type Press = Pick<React.MouseEvent, 'detail' | 'timeStamp'>;
 
 const SHOW_DONE = 3;
 const READ_AT_ONCE = 40;
@@ -63,6 +75,8 @@ export class InboxModel {
   narrow = false;
   now = Date.now();
   wantsFocus: Place | null = null;
+  /** Where somebody was when the menu opened: they return there. Keys typed into a text nobody chose would end up with a customer. */
+  private cameFrom: Place = 'list';
   ticksOff: ReadonlySet<string> = new Set();
   unfolded: ReadonlySet<string> = new Set();
   asking: ReadonlySet<string> = new Set();
@@ -107,6 +121,11 @@ export class InboxModel {
     window.addEventListener('popstate', onPop);
     // Before the shortcuts and the palette of the other pages.
     window.addEventListener('keydown', onKey, true);
+    const onPress = ({ timeStamp: at, clientX: x, clientY: y }: PointerEvent) => {
+      const { press: last } = this;
+      this.press = { at, x, y, again: at - last.at < ONE_TAP_MS && Math.hypot(x - last.x, y - last.y) < 40 };
+    };
+    window.addEventListener('pointerdown', onPress, true);
     window.addEventListener('open-command-palette', onPalette, true);
     this.clock = setInterval(() => { this.now = this.desk.now; this.settle(); }, 20_000);
     void this.desk.start();
@@ -114,6 +133,7 @@ export class InboxModel {
       this.phone?.removeEventListener('change', measure);
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPress, true);
       window.removeEventListener('open-command-palette', onPalette, true);
       clearInterval(this.clock);
       clearTimeout(this.urlTimer);
@@ -273,7 +293,7 @@ export class InboxModel {
 
   private restMode(id: string): Mode {
     const { memory } = this.desk;
-    if (this.desk.outgoingFor(id)) return 'read';
+    if (this.desk.pendingFor(id)) return 'read';
     if (memory.text(id, 'edit') && this.desk.row(id)?.proposal) return 'edit';
     return memory.unsent(id) ?? 'read';
   }
@@ -465,31 +485,82 @@ export class InboxModel {
     return !!actor && actor.kind === 'person' && (this.desk.me.id ? actor.id === this.desk.me.id : actor.name === this.desk.me.name);
   }
 
-  approve(): void {
+  /** What the screen asks for a decision on, and where: the buttons move when the mode changes, the draft stays the same. */
+  private deciding(): { what: string; where: string } {
+    if (this.selected.size > 1) return { what: this.selectedDrafts().map((id) => draftOf(this.desk.thread(id))?.id).join(), where: '' };
+    const draft = this.mode === 'reply' || this.mode === 'note' ? undefined : draftOf(this.desk.thread(this.cur ?? ''));
+    return { what: `${this.cur} ${draft?.id}`, where: this.mode };
+  }
+
+  private seen = { what: '', since: 0, where: '', placed: 0 };
+  /** The last press with a finger or a mouse, and whether it came right after another at the same place. */
+  private press = { at: -Infinity, x: 0, y: 0, again: false };
+  /** On a phone: what somebody has scrolled through to its end. */
+  private readTo = '';
+
+  /** Called when what is to be decided has been painted, and again when it was out of sight. */
+  sees(anew = false): void {
+    const { what, where } = this.deciding();
+    const now = performance.now();
+    if (anew || what !== this.seen.what) this.seen = { what, since: now, where, placed: now };
+    else if (where !== this.seen.where) this.seen = { ...this.seen, where, placed: now };
+  }
+
+  /** The end of the draft, and of what is set with it, is in sight. */
+  reached(): void {
+    const { what } = this.deciding();
+    if (this.readTo === what) return;
+    this.readTo = what;
+    this.sees(true);
+    this.draw();
+  }
+
+  /** On a phone a long draft lies partly out of sight, and nobody approves half of it. Elsewhere it has a place of its own that says so. */
+  get readsOn(): boolean {
+    return this.narrow && (this.mode === 'read' || this.selected.size > 1) && this.readTo !== this.deciding().what;
+  }
+
+  /** A person has had the time to see what they decide, and means it: one press, one decision. */
+  private means(press?: Press): boolean {
+    const { what, where } = this.deciding();
+    const { seen } = this;
+    if (seen.what !== what || this.readsOn) return false;
+    if (!press || press.detail === 0) return performance.now() - seen.since >= SEEN_MS;
+    // The moment of the finger, not of the program, which may have been busy drawing.
+    return press.detail === 1 && !this.press.again && seen.where === where && press.timeStamp - seen.placed >= SEEN_MS;
+  }
+
+  approve(press?: Press): void {
+    if (!this.means(press)) return;
     if (this.selected.size > 1) return this.approveSelected();
     const id = this.targets()[0];
     const thread = id ? this.desk.thread(id) : undefined;
     const draft = draftOf(thread);
     if (!thread || !draft || !this.desk.row(id)?.proposal) return;
     const edits = withoutTicks(thread, draft.edits, this.ticksOff);
-    this.finish([id], 'sent', () => this.desk.hold('approve', [{ ref: id, action: { type: 'approve', proposalId: draft.id, ...(edits ? { edits } : {}) } }], null, `Sent to ${thread.ticket.requester.name}`), true);
+    this.finish([id], this.sentWord(thread), () => this.desk.decide('approve', [{ ref: id, action: { type: 'approve', proposalId: draft.id, seen: thread.messages.at(-1)?.id, ...(edits ? { edits } : {}) } }]), true);
+  }
+
+  private sentWord(thread: DeskThread | undefined): string {
+    return staysHere(thread?.sends, this.desk.sample) ? 'stored' : 'sent';
   }
 
   private approveSelected(): void {
     const ids = this.selectedDrafts();
-    const steps = ids.flatMap((id): Step[] => {
-      const draft = draftOf(this.desk.thread(id));
-      return draft ? [{ ref: id, action: { type: 'approve', proposalId: draft.id } }] : [];
+    const steps = ids.flatMap((id) => {
+      const thread = this.desk.thread(id);
+      const draft = draftOf(thread);
+      return thread && draft ? [{ ref: id, action: { type: 'approve' as const, proposalId: draft.id, seen: thread.messages.at(-1)?.id } }] : [];
     });
     // Only what was on the screen is approved.
     if (!steps.length || steps.length < ids.length) return;
-    this.finish(ids, 'sent', () => this.desk.hold('approve', steps, null, `${many(steps.length, 'draft')} sent`), true);
+    this.finish(ids, this.sentWord(this.desk.thread(ids[0])), () => this.desk.decide('approve', steps), true);
   }
 
-  reject(why: string): void {
+  reject(why: string, press?: Press): void {
     const id = this.cur;
     const draft = draftOf(id ? this.desk.thread(id) : undefined);
-    if (!id || !draft) return;
+    if (!id || !draft || !this.means(press)) return;
     this.desk.memory.keep(id, 'edit', '');
     const mine = why === ANSWER_MYSELF;
     if (mine) {
@@ -503,7 +574,7 @@ export class InboxModel {
 
   write(mode: 'reply' | 'note' | 'edit' | 'reject'): void {
     const row = this.desk.row(this.cur);
-    if (!row || this.desk.outgoingFor(row.id)) return;
+    if (!row || row.outgoing) return;
     if ((mode === 'edit' || mode === 'reject') && !draftOf(this.desk.thread(row.id))) return;
     this.selected = new Set();
     this.mode = mode;
@@ -518,26 +589,25 @@ export class InboxModel {
     if (text.trim()) this.desk.writing(id);
   }
 
-  send(text: string, status?: Status): void {
+  send(text: string, status?: Status, press?: Press): void {
     const id = this.cur;
     const thread = id ? this.desk.thread(id) : undefined;
     const body = text.trim();
-    if (!id || !thread || !body) return;
+    if (!id || !thread || !body || !this.means(press)) return;
     if (this.mode === 'note') {
       void this.desk.note(id, body).then((ok) => { if (ok && this.cur === id && this.mode === 'note') { this.mode = this.restMode(id); this.settle(); } });
       this.wantsFocus = 'list';
       return;
     }
-    const to = `Sent to ${thread.ticket.requester.name}`;
     const seen = thread.messages.at(-1)?.id;
     if (this.mode === 'edit') {
       const draft = draftOf(thread);
       if (!draft) return;
       const edits = withoutTicks(thread, draft.edits, this.ticksOff);
-      this.finish([id], body === draft.body ? 'sent' : 'edited', () => this.desk.hold('edit', [{ ref: id, action: { type: 'approve', proposalId: draft.id, body, ...(edits ? { edits } : {}) } }], body, to), true);
+      this.finish([id], body === draft.body ? this.sentWord(thread) : 'edited', () => this.desk.decide('edit', [{ ref: id, action: { type: 'approve', proposalId: draft.id, body, seen, ...(edits ? { edits } : {}) } }]), true);
       return;
     }
-    this.finish([id], status === 'solved' ? 'solved' : 'sent', () => this.desk.hold('reply', [{ ref: id, action: { type: 'reply', body, seen, ...(status ? { edits: { status } } : {}) } }], body, to), true);
+    this.finish([id], status === 'solved' ? 'solved' : this.sentWord(thread), () => this.desk.decide('reply', [{ ref: id, action: { type: 'reply', body, seen, ...(status ? { edits: { status } } : {}) } }]), true);
   }
 
   /** Who wrote to or for the customer while this person was writing. */
@@ -633,12 +703,15 @@ export class InboxModel {
     const about = menu === 'status' || menu === 'priority' || menu === 'assign' || menu === 'tags';
     if (about && !this.targets().length) return;
     if (menu === 'palette' || menu === 'canned') void this.loadExtras();
+    const from = document.activeElement;
+    // From one menu to the next: the way back stays the same.
+    if (!from?.closest('.menu, .pal, .sheet')) this.cameFrom = from?.closest('.comp') ? 'composer' : from?.closest<HTMLElement>('[data-place]')?.dataset.place as Place ?? 'list';
     this.menu = menu;
     this.menuAt = at;
     this.draw();
   }
 
-  close(focus: Place = this.mode === 'read' || this.mode === 'reject' ? 'list' : 'composer'): void {
+  close(focus: Place = this.cameFrom): void {
     if (this.menu === 'new' && location.pathname === '/tickets/new') this.address('replace');
     this.menu = null;
     this.wantsFocus = focus;
@@ -713,7 +786,7 @@ export class InboxModel {
     const group = 'Ticket' as const;
     const go = (name: string, href: string): Command => ({ name, group: 'Go to', can: !desk.sample || href === '/customers' || href === '/kb', run: () => this.navigate(href) });
     return [
-      { group, name: several ? `Approve and send ${this.selectedDrafts().length} drafts` : 'Approve and send', keys: 'A', can: draft || several, run: () => this.approve() },
+      { group, name: several ? `Approve ${this.selectedDrafts().length} drafts` : approveWord(desk.thread(row?.id ?? '')?.sends, desk.sample), keys: 'A', can: draft || several, run: () => this.approve() },
       { group, name: 'Edit the draft', keys: 'E', can: draft, run: () => this.write('edit') },
       { group, name: 'Reject the draft', keys: 'Del', can: draft, run: () => this.write('reject') },
       { group, name: 'Reply', keys: 'R', can: !!row, run: () => this.write('reply') },
@@ -765,6 +838,7 @@ export class InboxModel {
     if (this.menu || typing) return;
     if (command && !e.altKey && !e.shiftKey && (e.key === 'a' || e.key === 'z')) {
       mine();
+      if (e.repeat) return;
       return e.key === 'a' ? this.selectAll() : this.undo();
     }
     if (command || e.altKey || this.desk.state !== 'ready') return;
@@ -774,7 +848,12 @@ export class InboxModel {
     if (Date.now() < this.chordUntil) { this.chordUntil = 0; return; }
 
     const onButton = target.closest('button, a, summary, input') !== null;
-    if (onButton && (e.key === 'Enter' || e.key === ' ')) { e.stopImmediatePropagation(); return; }
+    if (onButton && (e.key === 'Enter' || e.key === ' ')) {
+      // A browser presses the button again for every repeat of a key that is held.
+      if (e.repeat) e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     const inText = target.closest('.ib-scroll') !== null;
     if (inText && /^(Arrow|Page|Home|End| )/.test(e.key)) return;
 
@@ -803,7 +882,8 @@ export class InboxModel {
     const found = this.commands().find((c) => c.keys === key);
     if (!found) return;
     mine();
-    if (found.can) found.run();
+    // Only moving goes on while a key is held.
+    if (found.can && !e.repeat) found.run();
   }
 }
 
