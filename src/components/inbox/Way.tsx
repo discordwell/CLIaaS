@@ -10,7 +10,7 @@ export function Way({ m, thread, row }: { m: InboxModel; thread?: DeskThread; ro
   const stays = staysHere(thread?.sends, m.desk.sample);
   return (
     <span className={`m way${stays ? " stays" : ""}`}>
-      {sendsTo(thread?.sends, m.desk.sample, row.requester.name)}{stays && <>. <Link href={MAIL_SETTINGS.to}>{MAIL_SETTINGS.name}</Link></>}
+      {sendsTo(thread?.sends, m.desk.sample, row.requester.name)}{stays && <>. <Link prefetch={false} href={MAIL_SETTINGS.to}>{MAIL_SETTINGS.name}</Link></>}
     </span>
   );
 }

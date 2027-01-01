@@ -18,7 +18,7 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
   return (
     <aside className="side" aria-label="Customer">
       <div className="sh">
-        <h2><Link href={`/customers/${encodeURIComponent(customerRef(requester))}`} title="All about this customer">{requester.name}</Link></h2>
+        <h2><Link prefetch={false} href={`/customers/${encodeURIComponent(customerRef(requester))}`} title="All about this customer">{requester.name}</Link></h2>
         {requester.email && <a className="m" href={`mailto:${requester.email}`}>{requester.email}</a>}
         {requester.phone && <a className="m" href={`tel:${requester.phone}`}>{requester.phone}</a>}
         {(requester.company || requester.plan) && <p>{[requester.company, requester.plan && `${requester.plan} plan`].filter(Boolean).join(", ")}</p>}
@@ -40,7 +40,7 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
           ))}
         </section>
       )}
-      {!m.desk.sample && <section><Link className="ot" href={`/tickets/${encodeURIComponent(row.id)}/more`}><span>{m.desk.me.id ? "Merge, split and more" : "Merge and more"}</span></Link></section>}
+      {!m.desk.sample && <section><Link prefetch={false} className="ot" href={`/tickets/${encodeURIComponent(row.id)}/more`}><span>{m.desk.me.id ? "Merge, split and more" : "Merge and more"}</span></Link></section>}
     </aside>
   );
 }
