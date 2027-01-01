@@ -61,7 +61,7 @@ function Leave({ to, children }: { to: string; children: string }) {
 }
 
 /** `sample`: somebody at the sample desk, with or without a desk of their own. They can see what would come in. */
-export default function Import({ sample, replies, accounts }: { sample: 'home' | 'visitor' | null; replies: Replies; accounts: boolean }) {
+export default function Import({ sample, replies }: { sample: 'home' | 'visitor' | null; replies: Replies }) {
   const [step, setStep] = useState<Step>({ at: 'start' });
   const [summary, setSummary] = useState<Summary | null>(null);
   const [chosen, setChosen] = useState<Chosen | null>(null);
@@ -216,7 +216,7 @@ export default function Import({ sample, replies, accounts }: { sample: 'home' |
 
         {step.at === 'done' && (
           <>
-            <Done done={step.done} replies={replies} accounts={accounts} sources={summary?.sources ?? []} problems={summary?.problems.length ? () => ask({ type: 'csv' }) : undefined} />
+            <Done done={step.done} replies={replies} sources={summary?.sources ?? []} problems={summary?.problems.length ? () => ask({ type: 'csv' }) : undefined} />
             <Earlier />
           </>
         )}
@@ -292,7 +292,7 @@ function Go({ sample, step, chosen, onGo }: { sample: 'home' | 'visitor' | null;
 }
 
 /** After an import: what is in, what waits, what to do next. */
-function Done({ done: { import: r, waiting, old = 0 }, replies, accounts, sources, problems }: { done: Imported; replies: Replies; accounts: boolean; sources: string[]; problems?: () => void }) {
+function Done({ done: { import: r, waiting, old = 0, invited = 0 }, replies, sources, problems }: { done: Imported; replies: Replies; sources: string[]; problems?: () => void }) {
   const { counts } = r;
   const fresh = (waiting ?? 0) - old;
   const title = !r.name ? 'Nothing new came in' : r.added + r.updated
@@ -316,8 +316,8 @@ function Done({ done: { import: r, waiting, old = 0 }, replies, accounts, source
               <dd>{!old ? (waiting ? 'The most urgent comes first.' : '') : `${fresh ? `${number(fresh)} of them not for long: start there. The other ${number(old)}` : old === 1 ? 'It' : 'All of them'} had waited for more than two weeks when they came in. They stand at the end of the list and do not count as late.`}</dd>
             </div>
           )}
-          {accounts && counts.team > 0 && r.added > 0 && (
-            <div className={step}><dt><Link href="/settings/team" className="link font-medium text-ink">Let the team in</Link></dt><dd>{plural(counts.team, 'teammate has', 'teammates have')} their tickets already. Each comes in with a link that you pass on.</dd></div>
+          {invited > 0 && (
+            <div className={step}><dt><Link href="/settings/team" className="link font-medium text-ink">Let the team in</Link></dt><dd>{invited === 1 ? 'One teammate has' : `${number(invited)} teammates have`} not come in yet. Their tickets are theirs already; each needs the link that you pass on.</dd></div>
           )}
           <div className={step}>
             <dt>{replies.mail || through(replies, sources).length ? <span className="font-medium text-ink">Replies go out</span> : <Link href="/settings/email" className="link font-medium text-ink">Connect e-mail</Link>}</dt>

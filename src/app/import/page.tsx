@@ -9,5 +9,5 @@ export const dynamic = 'force-dynamic';
 
 export default async function ImportPage() {
   const desk = await deskOfPage();
-  return <Import sample={desk.sample ? ((await homeOf()) ? 'home' : 'visitor') : null} replies={await repliesAt(desk)} accounts={!!process.env.DATABASE_URL} />;
+  return <Import sample={desk.sample ? ((await homeOf()) ? 'home' : 'visitor') : null} replies={await repliesAt(desk)} />;
 }
