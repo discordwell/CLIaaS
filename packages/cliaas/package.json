@@ -1,6 +1,6 @@
 {
   "name": "cliaas",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A support desk in your terminal, for people and for Claude Code",
   "bin": {
     "cliaas": "dist/index.js"

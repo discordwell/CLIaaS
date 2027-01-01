@@ -15,6 +15,8 @@ for (const [name, value] of Object.entries(process.env)) {
 /** The folder this program came in: a checkout of CLIaaS, or the npm package. */
 export const HOME = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+export const VERSION = (JSON.parse(readFileSync(join(HOME, 'package.json'), 'utf-8')) as { version: string }).version;
+
 const isCheckout = (dir: string): boolean => {
   try {
     return (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8')) as { name?: string }).name === 'cliaas';
