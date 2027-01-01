@@ -64,7 +64,7 @@ function writeRules(folder: string): string {
   return path;
 }
 
-const TOOLS = ['desk_overview', 'next_ticket', 'read_ticket', 'find_tickets', 'search_articles', 'read_article', 'draft_reply', 'hand_over', 'release_ticket', 'add_note', 'whats_new'];
+const TOOLS = ['desk_overview', 'next_ticket', 'read_ticket', 'find_tickets', 'search_articles', 'read_article', 'draft_reply', 'hand_over', 'release_ticket', 'undo', 'add_note', 'whats_new'];
 
 /** The checkout of CLIaaS has the same one, so that Claude Code can be tried without setting up a folder. */
 export const clearQueueFile = (): string => `---

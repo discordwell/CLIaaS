@@ -6,7 +6,7 @@ import { ask } from '../ask.js';
 import { Unknown, ago, openHere, overviewOf, threadOf, type DeskClient } from '../desk.js';
 import { output } from '../output.js';
 import { SELF } from '../self.js';
-import { bold, clean, dim, draftLines, go, late, rowLines, threadLines, waiting, wrap } from '../text.js';
+import { bold, clean, dim, draftLines, go, late, rowLines, threadLines, waiting, width, wrap } from '../text.js';
 import { edit, must } from './everyday.js';
 
 const draftOf = (thread: DeskThread) => thread.proposals.find((p) => p.state === 'waiting');
@@ -51,7 +51,10 @@ function card(thread: DeskThread, place: string, text?: string): string {
   ].join('\n');
 }
 
-const KEYS = `${bold('a')} approve   ${bold('e')} edit   ${bold('r')} reject   ${bold('s')} skip   ${bold('o')} whole ticket   ${bold('q')} quit `;
+const keys = (): string => {
+  const gap = ' '.repeat(width() < 70 ? 1 : 3);
+  return `${[['a', 'approve'], ['e', 'edit'], ['r', 'reject'], ['s', 'skip'], ['o', width() < 70 ? 'all' : 'whole ticket'], ['q', 'quit']].map(([k, what]) => `${bold(k)} ${what}`).join(gap)} `;
+};
 
 async function review(desk: DeskClient, refs: string[]): Promise<void> {
   const count = { approved: 0, rejected: 0, skipped: 0 };
@@ -62,7 +65,7 @@ async function review(desk: DeskClient, refs: string[]): Promise<void> {
     const place = refs.length > 1 ? `${i + 1} of ${refs.length}` : '';
     console.log(card(thread, place));
     for (;;) {
-      process.stdout.write(KEYS);
+      process.stdout.write(keys());
       const pressed = await key();
       process.stdout.write('\r\u001b[2K');
       if (pressed === 'q' || pressed === '\u001b') return tell(count);

@@ -1,7 +1,7 @@
 /** The CLI and the MCP server as somebody starts them: real processes on a desk of their own. */
 
 import { spawnSync } from 'child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -151,6 +151,11 @@ describe('the MCP server', () => {
     const other = taken.findIndex((t) => t.length > 0);
     expect((await agents[(other + 1) % 3].call('release_ticket', { ticket: taken[other][0] })).failed).toBe(true);
   }, 60_000);
+});
+
+it('the checkout has the /clear-queue that init writes', async () => {
+  const { clearQueueFile } = await import('../commands/init.js');
+  expect(readFileSync('.claude/commands/clear-queue.md', 'utf-8')).toBe(clearQueueFile());
 });
 
 describe('the sample company', () => {

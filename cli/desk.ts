@@ -205,7 +205,7 @@ export function since(iso: string, now = Date.now()): string {
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 60 * 36) return `${Math.round(minutes / 60)} h`;
   const days = Math.round(minutes / 1440);
-  return days < 21 ? `${days} days` : days < 90 ? `${Math.round(days / 7)} weeks` : `${Math.round(days / 30)} months`;
+  return days < 21 ? `${days} days` : days < 90 ? `${Math.round(days / 7)} weeks` : days < 700 ? `${Math.round(days / 30)} months` : `${Math.round(days / 365)} years`;
 }
 
 export const ago = (iso: string): string => (since(iso) === 'now' ? 'just now' : `${since(iso)} ago`);
