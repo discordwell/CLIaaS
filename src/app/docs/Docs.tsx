@@ -33,6 +33,11 @@ export default function Docs() {
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
+  // Only now the part that was linked to is on the page.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id && partOf(id) === part) document.getElementById(id)?.scrollIntoView();
+  }, [part]);
   useEffect(() => { if (part === "api") load(); }, [part, load]);
 
   return (
