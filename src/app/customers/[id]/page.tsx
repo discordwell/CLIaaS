@@ -39,6 +39,7 @@ export default async function CustomerPage({ params }: Props) {
   const first = tickets.reduce<string | null>((at, t) => (!at || t.createdAt < at ? t.createdAt : at), null);
   const facts: Array<[string, React.ReactNode]> = [
     ["E-mail", customer.email && <a className="link" href={`mailto:${customer.email}`}>{customer.email}</a>],
+    ["Phone", customer.phone && <a className="link" href={`tel:${customer.phone}`}>{customer.phone}</a>],
     ["Company", customer.company], ["Plan", customer.plan], ["First wrote", first && day(first)],
   ];
 

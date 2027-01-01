@@ -32,7 +32,7 @@ export const readJson = async <T>(request: NextRequest): Promise<T | null> => {
 export const bad = (error: string): Response => NextResponse.json({ ok: false, code: 'invalid', error }, { status: 400 });
 
 const PERMISSION: Record<Action['type'], string> = {
-  reply: 'tickets:reply_public', approve: 'tickets:reply_public',
+  reply: 'tickets:reply_public', approve: 'tickets:reply_public', withdraw: 'tickets:reply_public',
   note: 'tickets:reply_internal', propose: 'tickets:reply_internal', reject: 'tickets:reply_internal', handoff: 'tickets:reply_internal',
   set: 'tickets:update_status', undo: 'tickets:update_status', claim: 'tickets:update_status', release: 'tickets:update_status',
 };

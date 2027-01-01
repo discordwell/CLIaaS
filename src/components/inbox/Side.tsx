@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { customerRef } from "@/lib/desk/customers";
 import type { DeskRow } from "@/lib/desk/types";
 import type { InboxModel, MenuKind } from "./model";
 import { PRIORITY_WORD, STATUS_WORD, isMe, shortDate } from "./words";
@@ -17,8 +18,9 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
   return (
     <aside className="side" aria-label="Customer">
       <div className="sh">
-        <h2>{requester.name}</h2>
+        <h2><Link href={`/customers/${encodeURIComponent(customerRef(requester))}`} title="All about this customer">{requester.name}</Link></h2>
         {requester.email && <a className="m" href={`mailto:${requester.email}`}>{requester.email}</a>}
+        {requester.phone && <a className="m" href={`tel:${requester.phone}`}>{requester.phone}</a>}
         {(requester.company || requester.plan) && <p>{[requester.company, requester.plan && `${requester.plan} plan`].filter(Boolean).join(", ")}</p>}
         <button className="close" onClick={() => m.toggleSide()} aria-label="Fold the customer"><kbd>]</kbd></button>
       </div>
@@ -38,7 +40,7 @@ export default function Side({ m, row }: { m: InboxModel; row: DeskRow }) {
           ))}
         </section>
       )}
-      {!m.desk.sample && <section><Link className="ot" href={`/tickets/${encodeURIComponent(row.id)}/more`}><span>Merge, split and more</span></Link></section>}
+      {!m.desk.sample && <section><Link className="ot" href={`/tickets/${encodeURIComponent(row.id)}/more`}><span>{m.desk.me.id ? "Merge, split and more" : "Merge and more"}</span></Link></section>}
     </aside>
   );
 }

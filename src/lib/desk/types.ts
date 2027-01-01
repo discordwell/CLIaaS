@@ -25,6 +25,7 @@ export interface Requester {
   id?: string;
   name: string;
   email?: string;
+  phone?: string;
   company?: string;
   plan?: string;
 }
@@ -40,6 +41,19 @@ export interface Handoff {
   actor: Actor;
   why: string;
   at: string;
+}
+
+/** An answer somebody has decided on. The desk sends it at `goesAt`; until then it can be taken back. */
+export interface Outgoing {
+  /** Chosen by whoever asks. The message gets it as its own id, so an answer that is asked for twice goes out once. */
+  id: string;
+  at: string;
+  goesAt: string;
+  actor: Actor;
+  action: Extract<Action, { type: 'reply' | 'approve' }>;
+  /** What the customer will read, and how the ticket will stand then. */
+  body: string;
+  sets: Pick<NonNullable<Change['patch']>, 'status' | 'priority' | 'assignee' | 'tags'>;
 }
 
 export interface Source {
@@ -90,6 +104,8 @@ export interface DeskMessage {
   body: string;
   /** Set when an agent wrote it and a person released it. */
   approvedBy?: string;
+  /** How a reply written here went on to the customer. Unknown for imported ones. */
+  delivery?: Delivery;
   /** Files of an imported message. They stay where they were: this is the link. */
   attachments?: Array<{ name: string; url?: string; size?: number; type?: string }>;
 }
@@ -99,6 +115,10 @@ export type EventType =
   | 'status' | 'priority' | 'assign' | 'tags'
   | 'propose' | 'approve' | 'reject'
   | 'claim' | 'release' | 'handoff'
+  /** An answer is on its way, was taken back by its author, or could not go any more. `messageId` is its id. */
+  | 'hold' | 'withdraw' | 'held_back'
+  /** `to` names the ticket whose messages came here. */
+  | 'merge'
   | 'delivery_failed' | 'undo';
 
 /** One line of a ticket's history: who, what, and why. */
@@ -146,6 +166,7 @@ export interface DeskRow {
   proposal: { id: string; confidence: number; actor: Actor } | null;
   claim: Claim | null;
   handoff: Handoff | null;
+  outgoing: Outgoing | null;
 }
 
 export interface DeskThread {
@@ -176,17 +197,25 @@ export interface Change {
     tags?: string[];
     claim?: Claim | null;
     handoff?: Handoff | null;
+    outgoing?: Outgoing | null;
   };
+  /** What became of a message stored before. */
+  delivered?: { messageId: string; delivery: Delivery };
   /** Holds only while this proposal is still waiting: two approvals send one reply. */
   needsWaiting?: string;
 }
 
+/** Wait so many seconds before sending. Asked again with the same id, the desk says what became of it. */
+export interface Hold { id: string; seconds: number }
+
 export type Action =
-  | { type: 'reply'; body: string; edits?: Edits; seen?: string; confidence?: number; reasons?: string[]; sources?: Source[]; doubt?: string }
+  | { type: 'reply'; body: string; edits?: Edits; seen?: string; hold?: Hold; confidence?: number; reasons?: string[]; sources?: Source[]; doubt?: string }
   | { type: 'note'; body: string }
   | ({ type: 'set'; why?: string } & Edits)
   | { type: 'propose'; body: string; reasons: string[]; sources?: Source[]; doubt?: string; confidence: number; edits?: Edits; seen?: string }
-  | { type: 'approve'; proposalId?: string; body?: string; edits?: Edits }
+  | { type: 'approve'; proposalId?: string; body?: string; edits?: Edits; seen?: string; hold?: Hold }
+  /** Takes back an answer that is held. May come before the answer itself: then that is refused. */
+  | { type: 'withdraw'; id: string }
   | { type: 'reject'; proposalId?: string; why?: string }
   /** `alone`: refused also when the same agent has it already, in another run. */
   | { type: 'claim'; minutes?: number; alone?: boolean }
@@ -199,7 +228,8 @@ export type Action =
 export interface Delivery {
   /** `here`: stored in CLIaaS only, nothing is connected that could carry it further. */
   via: 'email' | 'helpdesk' | 'here';
-  ok: boolean;
+  /** Missing while it is being handed over, and for good when the program was stopped in that moment. */
+  ok?: boolean;
   to?: string;
   error?: string;
 }
@@ -207,8 +237,8 @@ export interface Delivery {
 export type ActResult =
   | {
       ok: true;
-      /** What happened, which is not always what was asked: an agent's reply may wait for approval. */
-      did: Action['type'];
+      /** What happened, which is not always what was asked: an agent's reply may wait for approval, a person's for its time. */
+      did: Action['type'] | 'hold';
       ticket: DeskRow;
       events: DeskEvent[];
       message?: DeskMessage;
@@ -226,7 +256,8 @@ export type ActResult =
 export interface NewTicket {
   subject: string;
   body: string;
-  requester: { name?: string; email?: string };
+  /** With an `id` it is the customer we know by it, and the rest only adds what we did not know. */
+  requester: { id?: string; name?: string; email?: string; phone?: string };
   priority?: Priority;
   tags?: string[];
   channel?: string;

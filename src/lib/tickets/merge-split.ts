@@ -51,6 +51,11 @@ export async function mergeTickets(
     const primaryTicket = ticketRows.find((t: { id: string }) => t.id === primaryTicketId);
     if (!primaryTicket) throw new Error('Primary ticket not found.');
 
+    // A ticket that is gone sends nothing any more.
+    if (ticketRows.some((t: { outgoing: unknown }) => t.outgoing)) {
+      throw new Error('An answer to one of these tickets is on its way. Try again in a moment.');
+    }
+
     // Check primary ticket is not already merged
     if (primaryTicket.mergedIntoTicketId) {
       throw new Error('Primary ticket is already merged into another ticket.');

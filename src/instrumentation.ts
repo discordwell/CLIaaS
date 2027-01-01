@@ -12,6 +12,10 @@ export async function register() {
       // (macOS build → Linux runtime). Safe to skip when SENTRY_DSN is unset.
     }
 
+    const { catchUp } = await import('./lib/desk/open');
+    const again = () => void catchUp().catch((err) => console.error('[desk] could not look for answers left behind', err)).finally(() => setTimeout(again, 5_000).unref());
+    again();
+
     // Start BullMQ workers (no-op if Redis unavailable).
     // Wrapped in try-catch: Turbopack externalizes ioredis/bullmq with hashed names
     // that may not resolve on the VPS. Workers are optional — the app works without them.

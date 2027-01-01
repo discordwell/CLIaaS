@@ -175,13 +175,13 @@ describe('3.7 Canned Responses & Macros', () => {
       expect(resolved).toBe('Best regards,\nBob Smith (bob@company.com)');
     });
 
-    it('replaces unknown variables with empty string', async () => {
+    it('leaves unknown variables in sight', async () => {
       const { resolveMergeVariables } = await import('@/lib/canned/merge');
 
       const template = 'Hello {{customer.name}}, ticket {{ticket.id}}';
       const resolved = resolveMergeVariables(template, {});
 
-      expect(resolved).toBe('Hello , ticket ');
+      expect(resolved).toBe(template);
     });
 
     it('blocks prototype pollution paths (__proto__, constructor, prototype)', async () => {
@@ -200,8 +200,8 @@ describe('3.7 Canned Responses & Macros', () => {
           ticket: { subject: 'Safe' },
           customer: { name: 'Safe' },
         });
-        // Should resolve to empty string (blocked), not leak internal data
-        expect(resolved).toBe('');
+        // Blocked: the placeholder stays, no internal data leaks
+        expect(resolved).toBe(tmpl);
       }
 
       // Verify that safe patterns still work after the check
