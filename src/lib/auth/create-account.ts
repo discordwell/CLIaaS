@@ -1,5 +1,6 @@
 import { accountsAt, sameAddress } from './account';
 import { freeSlug } from '../portal/slug';
+import { timeZoneOf } from '../time-zone';
 
 export interface CreateAccountResult {
   user: { id: string; email: string; name: string; role: string };
@@ -20,6 +21,8 @@ export async function signUp(input: {
   passwordHash: string | null;
   /** How this browser reached the program. */
   url?: string;
+  /** Where they are: the desk tells customers the time of there. */
+  timeZone?: unknown;
 }): Promise<CreateAccountResult> {
   const workspaceName = input.workspaceName.trim();
   if (!workspaceName) throw new Error('What is your company called?');
@@ -34,7 +37,7 @@ export async function signUp(input: {
     // A tenant's name is unique and nobody sees it. Never just what was typed: a sync from the command line finds its desk by that name.
     const [tenant] = await tx.insert(schema.tenants).values({ name: `desk ${slug}`, plan: 'byoc' }).returning({ id: schema.tenants.id });
     const [workspace] = await tx.insert(schema.workspaces)
-      .values({ tenantId: tenant.id, name: workspaceName, slug, url: input.url })
+      .values({ tenantId: tenant.id, name: workspaceName, slug, url: input.url, timezone: timeZoneOf(input.timeZone) ?? undefined })
       .returning({ id: schema.workspaces.id });
     const [user] = await tx.insert(schema.users).values({
       tenantId: tenant.id, workspaceId: workspace.id, email, passwordHash: input.passwordHash, name: input.name.trim(), role: 'owner', status: 'active',

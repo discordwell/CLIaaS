@@ -20,6 +20,8 @@ import * as userLink from '@/app/api/users/[id]/link/route';
 import * as users from '@/app/api/users/route';
 import * as keys from '@/app/api/api-keys/route';
 import * as desk from '@/app/api/desk/route';
+import * as ticketList from '@/app/api/desk/tickets/route';
+import * as ticket from '@/app/api/desk/tickets/[ref]/route';
 import * as resend from '@/app/api/desk/tickets/[ref]/resend/route';
 import * as mailbox from '@/app/api/email/mailbox/route';
 import * as workspace from '@/app/api/workspace/route';
@@ -61,7 +63,7 @@ vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => {
     b = (await company('Birch & Bolt', `owner@b.${at}`)).owner;
   });
   afterAll(async () => {
-    for (const t of [schema.mailboxes, schema.apiKeys, schema.aiAgentConfigs, schema.users]) await db.delete(t).where(inArray(t.workspaceId, spaces));
+    for (const t of [schema.deskEvents, schema.messages, schema.conversations, schema.tickets, schema.customers, schema.mailboxes, schema.apiKeys, schema.aiAgentConfigs, schema.users]) await db.delete(t).where(inArray(t.workspaceId, spaces));
     const tenants = (await db.select({ id: schema.workspaces.tenantId }).from(schema.workspaces).where(inArray(schema.workspaces.id, spaces))).map((w) => w.id);
     await db.delete(schema.workspaces).where(inArray(schema.workspaces.id, spaces));
     await db.delete(schema.tenants).where(inArray(schema.tenants.id, tenants));
@@ -171,6 +173,17 @@ vi.mock('@/lib/email/sender', () => ({ sendEmail: async (m: { to: string }) => {
     expect(both.filter((r) => r.status === 200)).toHaveLength(1);
     const owners = await db.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.workspaceId, json.workspaceId), eq(schema.users.role, 'owner')));
     expect(owners).toHaveLength(1);
+  });
+
+  it('that are shut out write on nothing any more', async () => {
+    const { owner } = await company('Kite & Co', `kim@d.${at}`);
+    const { who, id } = await member(owner, 'agent', `jo@d.${at}`);
+    const { ticket: { id: ref } } = (await owner.call(ticketList.POST, { body: { subject: 'Kite', body: 'Torn', requester: { name: 'Una', email: `una@guest.${at}` } } })).json as unknown as { ticket: DeskRow };
+    const claimed = async () => ((await owner.call(ticket.GET, { method: 'GET', params: { ref } })).json as unknown as { ticket: DeskRow }).ticket.claim?.actor.id;
+    await who.call(ticket.POST, { params: { ref }, body: { type: 'claim' } });
+    expect(await claimed()).toBe(id);
+    await owner.call(user.DELETE, { method: 'DELETE', params: { id } });
+    expect(await claimed()).toBeUndefined();
   });
 
   it('tell nobody their hashes', async () => {

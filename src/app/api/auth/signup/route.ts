@@ -12,9 +12,9 @@ const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
 /** A desk of one's own. Teammates come in by a link (auth/link). */
 export async function POST(request: Request) {
-  const parsed = await parseJsonBody<{ email?: string; password?: string; name?: string; workspaceName?: string }>(request);
+  const parsed = await parseJsonBody<{ email?: string; password?: string; name?: string; workspaceName?: string; timeZone?: string }>(request);
   if ('error' in parsed) return parsed.error;
-  const { email, password, name, workspaceName } = parsed.data;
+  const { email, password, name, workspaceName, timeZone } = parsed.data;
   if (!email || !password || !name?.trim()) return bad('Email, password, and name are required');
   const emailCheck = validateEmail(email);
   if (!emailCheck.valid) return bad(emailCheck.reason);
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { user, workspaceId } = await signUp({ email, name, workspaceName: workspaceName.slice(0, 80), passwordHash: await hashPassword(password), url: urlOf(request) });
+    const { user, workspaceId } = await signUp({ email, name, workspaceName: workspaceName.slice(0, 80), passwordHash: await hashPassword(password), url: urlOf(request), timeZone });
     await startSession(user);
     return NextResponse.json({ user, workspaceId });
   } catch (err) {

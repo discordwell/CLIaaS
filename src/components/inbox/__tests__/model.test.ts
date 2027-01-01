@@ -8,6 +8,8 @@ import { FileStore, localDesk } from '@/lib/desk/file-store';
 import type { Action } from '@/lib/desk/types';
 import { InboxModel } from '../model';
 
+vi.mock('@/lib/desk/deliver', () => ({ route: async () => ({ via: 'here' }), mirror: async () => null }));
+
 /** The inbox at a real desk in files; only the network between them is played. */
 let dir: string;
 let desk: Desk;
@@ -21,7 +23,7 @@ const play = async (url: string, init?: RequestInit): Promise<unknown> => {
   if (ref) return body ? desk.act(ref, body as Action) : desk.thread(ref);
   if (url.endsWith('/bulk')) return { ok: true, results: await Promise.all((body.steps as Array<{ ref: string; action: Action }>).map((s) => desk.act(s.ref, s.action))) };
   const { cursor } = await desk.changes(null);
-  return url === '/api/desk' ? { me: desk.me, sample: true, people: [], policy: await desk.policy(), rows: await desk.rows(), cursor } : { cursor, rows: [] };
+  return url === '/api/desk' ? { me: desk.me, sample: desk.sample, people: [], policy: await desk.policy(), rows: await desk.rows(), cursor } : { cursor, rows: [] };
 };
 
 beforeEach(async () => {
@@ -93,6 +95,18 @@ describe('one decision', () => {
 });
 
 describe('an approved answer', () => {
+  // The bar said "No mail went out", and above it stood "All done, 1 sent".
+  it('is called stored everywhere when the mailbox was disconnected while it was read', async () => {
+    desk = new Desk(desk.store, { me: desk.me, sample: false });
+    desk.thread = async (ref) => { const t = await desk.store.thread(ref); return t && { ...t, sends: { via: 'email', to: 'jo@shop.test' } }; };
+    const m = await openPage();
+    const id = m.cur!;
+    m.approve(click());
+    await wait(m, 7_000);
+    expect(m.desk.notice?.text).toContain('No mail went out');
+    expect(m.layout().done).toEqual([{ id, what: 'stored' }]);
+  });
+
   it('goes out although the page is left at once', async () => {
     const m = await openPage();
     m.approve(click());

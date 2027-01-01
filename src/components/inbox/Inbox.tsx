@@ -47,8 +47,11 @@ export default function Inbox() {
       ) : nothingAtAll ? (
         <div className="none first-day">
           <h1>No tickets yet</h1>
+          {desk.firstDay?.mailbox && <p>{desk.firstDay.mailbox} is connected. New mails become tickets here.</p>}
           <div className="act first">
-            {!desk.readOnly && <Link className="yes" href="/import">Import tickets</Link>}
+            {desk.firstDay?.mayConnect && !desk.firstDay.mailbox && <Link className="yes" href="/settings/email">Connect your mailbox</Link>}
+            {desk.firstDay?.mayInvite && <Link href="/settings/team">Invite colleagues</Link>}
+            {!desk.readOnly && <Link href="/import">Import tickets</Link>}
             <Link href="/try">Try the sample desk</Link>
             {!desk.readOnly && <button onClick={() => m.open("new")}>New ticket<kbd>C</kbd></button>}
           </div>

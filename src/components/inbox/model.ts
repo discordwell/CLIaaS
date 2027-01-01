@@ -53,7 +53,14 @@ const SELECT_AT_MOST = 500;
 export const draftOf = (thread: DeskThread | undefined): Proposal | undefined => thread?.proposals.find((p) => p.state === 'waiting');
 
 export class InboxModel {
-  readonly desk = new DeskClient(() => this.settle(), (ids) => { if (this.cur && this.mode === 'read' && ids.includes(this.cur)) this.mode = this.restMode(this.cur); });
+  readonly desk = new DeskClient(
+    () => this.settle(),
+    (ids) => { if (this.cur && this.mode === 'read' && ids.includes(this.cur)) this.mode = this.restMode(this.cur); },
+    (ids, delivery) => {
+      for (const id of ids) if (/^(?:sent|stored)$/.test(this.handled.get(id) ?? '')) this.handled.set(id, delivery.via === 'here' ? 'stored' : 'sent');
+      this.handledVersion++;
+    },
+  );
   /** `navigate`: to another page of the program. */
   constructor(readonly navigate: (href: string) => void) {}
 

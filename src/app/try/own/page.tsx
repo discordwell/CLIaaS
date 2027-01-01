@@ -17,7 +17,7 @@ export default async function OwnPage() {
     : <Link href={to} className={className}>{name}</Link>);
   return (
     <div className="min-h-screen bg-white text-zinc-950">
-      <PublicNav />
+      <PublicNav accounts={!!process.env.DATABASE_URL} />
       <main className="mx-auto w-full max-w-2xl px-6 py-12 sm:py-20">
         <h1 className="text-4xl font-bold leading-tight tracking-tight">Your own desk</h1>
         {home === null && (

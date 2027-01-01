@@ -43,10 +43,18 @@ describe('Home page', () => {
     expect(signupLinks[0].closest('a')).toHaveAttribute('href', '/sign-up');
   });
 
-  it('renders the Sign In link', async () => {
+  it('offers accounts only where there is a database to keep them in', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://somewhere');
+    const { unmount } = render(await Home());
+    expect(screen.getAllByText('Sign in')[0].closest('a')).toHaveAttribute('href', '/sign-in');
+    expect(screen.getByText('Sign up')).toBeInTheDocument();
+    unmount();
+    vi.stubEnv('DATABASE_URL', '');
     render(await Home());
-    const signinLink = screen.getAllByText('Sign in')[0];
-    expect(signinLink.closest('a')).toHaveAttribute('href', '/sign-in');
+    expect(screen.queryByText('Sign up')).toBeNull();
+    expect(screen.queryByText('Sign in')).toBeNull();
+    expect(screen.getByText('Open the desk').closest('a')).toHaveAttribute('href', '/tickets');
+    vi.unstubAllEnvs();
   });
 
   it('renders pricing section with three tiers', async () => {

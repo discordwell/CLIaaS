@@ -76,7 +76,7 @@ export default async function SettingsPage() {
           </section>
         );
       })}
-      {unfinishedOn() ? (
+      {!admin ? null : unfinishedOn() ? (
         <section>
           <h2>Not finished</h2>
           <p className="flex max-w-[68ch] flex-wrap gap-x-5 gap-y-1">{UNFINISHED.map((u) => <Link key={u.name} className="link" href={u.open ?? u.pages[0]}>{u.name}</Link>)}</p>

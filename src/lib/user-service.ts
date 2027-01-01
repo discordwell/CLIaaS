@@ -92,7 +92,14 @@ async function write(target: UserRow, set: Partial<typeof users.$inferInsert>): 
     return (await tx.update(users).set({ ...set, updatedAt: new Date() }).where(and(eq(users.id, target.id), inDesk)).returning())[0];
   });
   forgetAccount(target.id);
+  if (set.status === 'disabled') await letGo(target);
   return updated;
+}
+
+/** Nobody waits for somebody who is out: what they had begun to write on is free again. */
+async function letGo({ id, name, workspaceId }: UserRow): Promise<void> {
+  const desk = await (await import('@/lib/desk/open')).openWorkspace(workspaceId);
+  for (const t of await desk.rows()) if (t.claim?.actor.id === id) await desk.act(t.id, { type: 'release' }, { kind: 'person', id, name });
 }
 
 export async function inviteUser(

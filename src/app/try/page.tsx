@@ -17,7 +17,7 @@ export default async function TryPage() {
   const home = await homeOf();
   return (
     <div className="min-h-screen bg-white text-zinc-950">
-      <PublicNav />
+      <PublicNav accounts={!!process.env.DATABASE_URL} />
       <main className="mx-auto w-full max-w-2xl px-6 py-16 sm:py-24">
         <h1 className="text-4xl font-bold leading-tight tracking-tight">A sample desk of your own</h1>
         <p className="mt-4 text-lg leading-relaxed text-zinc-600">

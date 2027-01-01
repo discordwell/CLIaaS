@@ -12,7 +12,7 @@ export default function SignUp({ said }: { said: string }) {
   const create = async () => {
     setBusy(true);
     setError("");
-    const { answer, error: failed } = await post("/api/auth/signup", draft);
+    const { answer, error: failed } = await post("/api/auth/signup", { ...draft, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     if (answer) return window.location.assign("/onboarding");
     setError(failed!);
     setBusy(false);

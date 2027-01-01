@@ -4,6 +4,9 @@ import DeskPreview from "@/components/sample/DeskPreview";
 import TryButton from "@/components/sample/TryButton";
 import { showcase } from "@/lib/desk/showcase";
 
+// Where the program is built there is no database yet.
+export const dynamic = "force-dynamic";
+
 const CONNECTORS = ["Zendesk", "Intercom", "Freshdesk", "Help Scout", "HubSpot", "Zoho Desk"];
 
 const PLANS: Array<{ name: string; price: React.ReactNode; note: React.ReactNode; points: string[]; href: string; action: string; main?: boolean; code?: boolean }> = [
@@ -37,11 +40,12 @@ const H2 = "text-3xl font-bold leading-tight tracking-tight sm:text-4xl";
 const LEAD = "mt-4 max-w-xl text-lg leading-relaxed text-zinc-600";
 
 export default async function Home() {
+  const accounts = !!process.env.DATABASE_URL;
   const data = await showcase();
   const handedOver = data.run.filter((r) => r.handedOver).length;
   return (
     <div className="bg-white text-zinc-950">
-      <PublicNav />
+      <PublicNav accounts={accounts} />
       <main className="mx-auto w-full max-w-6xl px-5 pb-20 pt-10 sm:px-10 sm:pt-12">
 
         {/* ── What it is ── */}
@@ -193,7 +197,7 @@ export default async function Home() {
           <b className="mr-auto">CLIaaS</b>
           <Link href="/try" className="hover:underline">Try it</Link>
           <Link href="/docs" className="hover:underline">Docs</Link>
-          <Link href="/sign-in" className="hover:underline">Sign in</Link>
+          {accounts && <Link href="/sign-in" className="hover:underline">Sign in</Link>}
           <a href="mailto:hello@cliaas.com" className="hover:underline">Contact</a>
         </footer>
       </main>

@@ -4,9 +4,10 @@
  * falls off again when it refuses.
  */
 
+import type { FirstDay } from '@/app/api/desk/route';
 import { snippetOf } from '@/lib/desk/fold';
 import { newId, planChange } from '@/lib/desk/plan';
-import type { ActResult, Action, Actor, Changes, DeskRow, DeskThread, Edits, NewTicket, Outgoing, Policy, Teammate } from '@/lib/desk/types';
+import type { ActResult, Action, Actor, Changes, Delivery, DeskRow, DeskThread, Edits, NewTicket, Outgoing, Policy, Teammate } from '@/lib/desk/types';
 import { Memory, type Decision, type TextKind } from './memory';
 import { keepReplyTimes, newest, readyToSearch } from './views';
 import { sentText } from './words';
@@ -76,6 +77,8 @@ export class DeskClient {
   sample = false;
   /** A viewer: sees everything here and changes nothing. */
   readOnly = false;
+  /** Only while the desk is empty. */
+  firstDay: FirstDay | null = null;
   people: Teammate[] = [];
   policy: Policy = { mode: 'propose', minConfidence: 0.9 };
   memory!: Memory;
@@ -107,7 +110,13 @@ export class DeskClient {
   private claimed = new Map<string, number>();
   watching: string | null = null;
 
-  constructor(private readonly changed: () => void, /** Text that did not go out is unsent again. */ private readonly returned: (ids: string[]) => void) {}
+  constructor(
+    private readonly changed: () => void,
+    /** Text that did not go out is unsent again. */
+    private readonly returned: (ids: string[]) => void,
+    /** What really became of answers, where that is not what this page had thought. */
+    private readonly went: (ids: string[], delivery: Delivery) => void,
+  ) {}
 
   get now(): number { return Date.now() + this.skew; }
 
@@ -181,7 +190,7 @@ export class DeskClient {
       const res = await fetch('/api/desk', { credentials: 'same-origin' });
       if (res.status === 401) return this.endSession();
       if (!res.ok) throw new Error(res.status === 403 ? 'You may not see tickets here.' : 'The tickets could not be loaded.');
-      const body = (await res.json()) as { me: Actor; sample: boolean; readOnly?: boolean; people: Teammate[]; policy: Policy; rows: DeskRow[]; cursor: string };
+      const body = (await res.json()) as { me: Actor; sample: boolean; readOnly?: boolean; people: Teammate[]; policy: Policy; rows: DeskRow[]; cursor: string; firstDay?: FirstDay };
       if (this.stopped) return;
       const date = Date.parse(res.headers.get('date') ?? '');
       // The header has whole seconds only.
@@ -190,6 +199,7 @@ export class DeskClient {
       this.me = body.me;
       this.sample = body.sample;
       this.readOnly = !!body.readOnly;
+      this.firstDay = body.firstDay ?? null;
       this.people = body.people;
       this.policy = body.policy;
       keepReplyTimes(body.policy.replyWithin);
@@ -498,12 +508,22 @@ export class DeskClient {
     const back = refs.filter((_, i) => !went[i]);
     if (back.length) this.returned(back);
     const sent = results.filter((r) => r.ok);
+    results.forEach((r, i) => { if (r.ok && r.delivery) this.learnWay(refs[i], r.delivery); });
     this.untold += sent.length;
     if (this.report(results, refs, 'Not sent: ')) return;
     // Something newer is being said: that somebody can still take back.
     if (this.notice && this.notice.out !== out) return;
     this.say({ ...sentText(sent[0].ticket.requester.name, sent[0].delivery, this.untold, this.sample), tone: 'plain' });
     this.untold = 0;
+  }
+
+  /** Somebody connected or disconnected the mailbox while this page was open. */
+  private learnWay(id: string, delivery: Delivery): void {
+    const known = this.threads.get(id)?.thread.sends;
+    if (!known || (known.via === 'here') === (delivery.via === 'here')) return;
+    for (const t of this.threads.values()) t.stale = true;
+    if (this.watching) void this.loadThread(this.watching);
+    this.went([id], delivery);
   }
 
   private takeBack(out: Pending): void {
