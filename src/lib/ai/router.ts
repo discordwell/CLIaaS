@@ -13,6 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import type { Ticket, Message } from '@/lib/data';
+import { keysForOne } from './per-day';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -166,8 +167,7 @@ async function llmEnhancedRoute(
   messages: Message[],
   config: RoutingConfig,
 ): Promise<{ categories: string[]; reasoning: string } | null> {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const { anthropicKey, openaiKey } = keysForOne();
 
   const agentList = config.skills
     .map((a) => `- ${a.agentName} (${a.agentId}): ${a.skills.join(', ')}`)

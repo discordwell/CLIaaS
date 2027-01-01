@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import type { Ticket, Message } from '@/lib/data';
+import { keysForOne } from './per-day';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -199,8 +200,7 @@ function heuristicQA(input: QAInput): QAReport {
 async function llmQA(input: QAInput): Promise<QAReport | null> {
   const { ticket, messages, responseText, messageId } = input;
 
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const { anthropicKey, openaiKey } = keysForOne();
 
   if (!anthropicKey && !openaiKey) return null;
 

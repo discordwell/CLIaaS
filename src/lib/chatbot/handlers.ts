@@ -20,8 +20,10 @@ export async function handleAiResponse(
   context: { customerMessage: string; variables: Record<string, string> },
 ): Promise<{ text: string } | null> {
   try {
+    const apiKey = (await import('@/lib/ai/per-day')).keysForOne().anthropicKey;
+    if (!apiKey) return null;
     const Anthropic = (await import('@anthropic-ai/sdk')).default;
-    const client = new Anthropic();
+    const client = new Anthropic({ apiKey });
 
     // Interpolate variables into system prompt
     let systemPrompt = req.systemPrompt;

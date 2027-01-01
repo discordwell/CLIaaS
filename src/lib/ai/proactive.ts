@@ -7,6 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import type { Ticket, Message, KBArticle } from '@/lib/data';
+import { keysForOne } from './per-day';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -348,8 +349,7 @@ function detectKBGaps(
 // ---------------------------------------------------------------------------
 
 async function generateSummary(insights: Omit<ProactiveInsights, 'summary'>): Promise<string> {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const { anthropicKey, openaiKey } = keysForOne();
 
   const dataBlob = JSON.stringify(
     {

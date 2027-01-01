@@ -63,10 +63,11 @@ function recorded(thread: DeskThread): Drafter | null {
 const fromArticles: Drafter = { actor: ARTICLE_AGENT, answer: async (thread, articles) => answerFromArticles(thread, articles) };
 
 async function fromModel(desk: Desk, thread: DeskThread, onItsOwn: boolean): Promise<Drafter | null> {
-  const [{ connectedModel, askModel }, { getAgentConfig }] = await Promise.all([import('../ai/agent'), import('../ai/store')]);
+  const [{ connectedModel, askModel }, { getAgentConfig }, { takeQuestion }] = await Promise.all([import('../ai/agent'), import('../ai/store'), import('../ai/per-day')]);
   const config = await getAgentConfig(workspaceOf(desk));
   const model = connectedModel(config);
-  if (!model) return null;
+  // With today's questions used up the articles answer, as without a model.
+  if (!model || !takeQuestion()) return null;
   return {
     actor: { kind: 'agent', name: model.name },
     async answer(_, articles) {
