@@ -5,11 +5,11 @@ import type { AppDb } from '@/db';
 import * as schema from '@/db/schema';
 import { DEFAULT_POLICY } from './file-store';
 import { snippetOf } from './fold';
-import { liveClaim, newId, planReceived } from './plan';
+import { FILES, liveClaim, newId, planReceived, unpack } from './plan';
 import type { Rule } from '../automation/engine';
 import { HOUSE_RULES, PRIORITIES } from './types';
 import type {
-  ActResult, Activity, Actor, Article, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
+  ActResult, Activity, Actor, Article, Brought, Change, Changes, Claim, DeskEvent, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, Handoff,
   NewTicket, Policy, Priority, Proposal, Requester, Source, Status,
 } from './types';
 
@@ -86,10 +86,10 @@ interface Author {
 
 function authorOf(m: Author, requester = 'Customer'): Actor {
   switch (m.authorType) {
-    case 'customer': return { kind: 'customer', name: m.customerName || m.customerEmail || requester, ...(m.authorId ? { id: m.authorId } : {}) };
+    case 'customer': return { kind: 'customer', name: m.customerName || m.customerEmail || m.authorName || requester, ...(m.authorId ? { id: m.authorId } : {}) };
     case 'bot': return { kind: 'agent', name: m.authorName ?? DEFAULT_AGENT.name };
     case 'system': return m.authorName ? { kind: 'rule', name: m.authorName } : { kind: 'system', name: 'System' };
-    default: return { kind: 'person', name: m.userName || m.userEmail || 'Teammate', ...(m.authorId ? { id: m.authorId } : {}) };
+    default: return { kind: 'person', name: m.userName || m.userEmail || m.authorName || 'Teammate', ...(m.authorId ? { id: m.authorId } : {}) };
   }
 }
 
@@ -189,6 +189,7 @@ export class DbStore implements DeskStore {
     const messages = await db.select({
       id: schema.messages.id, at: schema.messages.createdAt, authorType: schema.messages.authorType, authorId: schema.messages.authorId,
       authorName: schema.messages.authorName, approvedBy: schema.messages.approvedBy, body: schema.messages.body, visibility: schema.messages.visibility,
+      mail: schema.messages.mail,
       attachments: sql<DeskMessage['attachments'] | null>`(select json_agg(json_strip_nulls(json_build_object('name', a.filename, 'url', a.storage_key, 'size', nullif(a.size, 0), 'type', a.content_type)) order by a.created_at)
         from attachments a where a.message_id = ${schema.messages.id})`,
       userName: schema.users.name, userEmail: schema.users.email, customerName: schema.customers.name, customerEmail: schema.customers.email,
@@ -215,6 +216,7 @@ export class DbStore implements DeskStore {
           kind: from.kind === 'system' ? 'system' : m.visibility === 'internal' ? 'note' : 'reply',
           ...(m.approvedBy ? { approvedBy: m.approvedBy } : {}),
           ...(m.attachments ? { attachments: m.attachments } : {}),
+          ...(m.mail ? { mail: m.mail as DeskMessage['mail'] } : {}),
         };
       }),
       events: events.map(toEvent),
@@ -316,14 +318,36 @@ export class DbStore implements DeskStore {
       .returning({ id: schema.conversations.id }))[0].id;
     if (known) await tx.update(schema.conversations).set({ lastActivityAt: at }).where(eq(schema.conversations.id, conversationId));
     const { from } = message;
+    const authorId = from.kind === 'person' ? await this.userId(tx, from) : from.id && UUID.test(from.id) ? from.id : null;
     await tx.insert(schema.messages).values({
       id: message.id, conversationId, workspaceId: this.workspaceId, body: message.body, createdAt: at,
       authorType: from.kind === 'customer' ? 'customer' : from.kind === 'person' ? 'user' : from.kind === 'agent' ? 'bot' : 'system',
-      authorId: from.kind === 'person' ? await this.userId(tx, from) : from.id && UUID.test(from.id) ? from.id : null,
-      authorName: from.kind === 'agent' || from.kind === 'rule' ? from.name : null,
+      authorId,
+      // Without an account here the name is all there is: an agent, or somebody who wrote by mail.
+      authorName: from.kind !== 'system' && !authorId ? from.name : null,
+      mail: message.mail ?? null,
       approvedBy: message.approvedBy ?? null,
       visibility: message.kind === 'note' ? 'internal' : 'public',
     });
+    if (message.attachments?.length) {
+      await tx.insert(schema.attachments).values(message.attachments.map((a, i) => ({
+        ...(a.url?.startsWith(FILES) ? { id: a.url.slice(FILES.length) } : {}), messageId: message.id, workspaceId: this.workspaceId,
+        filename: a.name, size: a.size ?? 0, contentType: a.type ?? null, storageKey: a.url ?? null, createdAt: new Date(at.getTime() + i),
+      })));
+    }
+  }
+
+  async keep(files: Array<{ id: string; bytes: Buffer }>): Promise<void> {
+    const t = schema.fileContents;
+    for (const { id, bytes } of files) await this.db.insert(t).values({ id, workspaceId: this.workspaceId, bytes }).onConflictDoNothing();
+  }
+
+  async file(id: string): Promise<{ name: string; type: string; bytes: Buffer } | null> {
+    if (!UUID.test(id)) return null;
+    const { attachments: a, fileContents: f } = schema;
+    const [found] = await this.db.select({ name: a.filename, type: a.contentType, bytes: f.bytes }).from(a)
+      .innerJoin(f, and(eq(f.id, a.id), eq(f.workspaceId, this.workspaceId))).where(and(eq(a.id, id), eq(a.workspaceId, this.workspaceId))).limit(1);
+    return found ? { ...found, type: found.type ?? 'application/octet-stream' } : null;
   }
 
   private async setTags(tx: Tx, ticketId: string, before: string[], after: string[]): Promise<void> {
@@ -342,9 +366,14 @@ export class DbStore implements DeskStore {
   }
 
   async create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread> {
+    const { brought } = input;
+    const { more, bytes } = unpack(brought);
+    await this.keep(bytes);
     return this.db.transaction(async (tx) => {
       // One at a time per workspace, so that no number is given twice.
       await tx.execute(sql`select 1 from workspaces where id = ${this.workspaceId} for update`);
+      const before = brought && await this.read(tx, brought.id);
+      if (before) return before;
       const email = input.requester.email?.trim().toLowerCase() || null;
       const [known] = email
         ? await tx.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers)
@@ -356,7 +385,7 @@ export class DbStore implements DeskStore {
       const numbered = await tx.execute<{ next: number }>(sql`
         select greatest(1000, coalesce((select max(number) from tickets where workspace_id = ${this.workspaceId}), 0),
           coalesce((select max(external_id::bigint) from external_objects where workspace_id = ${this.workspaceId} and object_type = 'ticket' and external_id ~ '^[0-9]{1,9}$'), 0))::int + 1 as next`);
-      const id = newId();
+      const id = brought?.id ?? newId();
       const channel = schema.channelTypeEnum.enumValues.find((c) => c === (input.channel === 'form' ? 'web' : input.channel)) ?? 'web';
       await tx.insert(schema.tickets).values({
         id, workspaceId: this.workspaceId, requesterId: customerId, customerEmail: email, subject: input.subject.trim(), description: input.body.trim(),
@@ -364,7 +393,7 @@ export class DbStore implements DeskStore {
         agentAssignee: input.assignee?.kind === 'agent' ? input.assignee.name : null,
         assigneeId: input.assignee?.kind === 'person' ? await this.userId(tx, input.assignee) : null,
       });
-      const message: DeskMessage = { id: newId(), ticketId: id, at: at.toISOString(), kind: 'reply', body: input.body.trim(), from: { kind: 'customer', name, id: customerId } };
+      const message: DeskMessage = { id: brought?.id ?? newId(), ticketId: id, at: at.toISOString(), kind: 'reply', body: input.body.trim(), from: { kind: 'customer', name, id: customerId }, ...more };
       await this.addMessage(tx, message, channel);
       if (input.tags?.length) await this.setTags(tx, id, [], input.tags);
       await this.addEvents(tx, [{ id: newId(), ticketId: id, at: at.toISOString(), actor, type: 'created', messageId: message.id }]);
@@ -372,9 +401,10 @@ export class DbStore implements DeskStore {
     });
   }
 
-  async receive(ref: string, body: string, at: Date): Promise<DeskThread | null> {
-    const done = await this.transact(ref, (thread) => planReceived(thread, body, at));
-    return 'thread' in done ? done.thread : null;
+  async receive(ref: string, body: string, at: Date, brought?: Brought): Promise<DeskThread | null> {
+    await this.keep(unpack(brought).bytes);
+    const done = await this.transact(ref, (thread) => planReceived(thread, body, at, brought));
+    return 'thread' in done ? done.thread : done.ok ? this.thread(ref) : null;
   }
 
   async people(): Promise<Actor[]> {

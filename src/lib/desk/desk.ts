@@ -1,11 +1,11 @@
 /** The desk everybody works at: rules (plan.ts) + storage + what leaves the house (deliver.ts). */
 
 import { deliverReply, mirror, route, type Way } from './deliver';
-import { newId, planChange } from './plan';
+import { afterTheLast, newId, planChange, unpack } from './plan';
 import { runRules, type RuleMoment } from './rules';
 import { countStats, type Stats } from './stats';
 import type {
-  Action, ActResult, Actor, Article, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
+  Action, ActResult, Actor, Article, Brought, Changes, Delivery, DeskMessage, DeskRow, DeskStore, DeskThread, Edits, NewTicket, Policy, Status,
 } from './types';
 
 export interface DeskOptions extends Way {
@@ -72,17 +72,18 @@ export class Desk {
     });
   }
 
-  async create(input: NewTicket, actor: Actor = this.me): Promise<DeskThread> {
-    const thread = await this.store.create(input, actor, new Date());
-    await this.tell('ticket.created', thread.ticket, { description: input.body });
+  /** `quiet`: no webhook and no agent hears of it. */
+  async create(input: NewTicket, actor: Actor = this.me, quiet = false): Promise<DeskThread> {
+    const thread = await this.store.create(input, actor, input.brought?.at ?? new Date());
+    if (!quiet) await this.tell('ticket.created', thread.ticket, { description: input.body });
     const changed = await this.applyRules(thread.ticket.id, 'create', input.body);
     return changed ? (await this.store.thread(changed.id)) ?? thread : thread;
   }
 
-  async receive(ref: string, body: string): Promise<DeskThread | null> {
-    const thread = await this.store.receive(ref, body, new Date());
+  async receive(ref: string, body: string, brought?: Brought, quiet = false): Promise<DeskThread | null> {
+    const thread = await this.store.receive(ref, body, brought?.at ?? new Date(), brought);
     if (!thread) return null;
-    await this.tell('message.created', thread.ticket, { body, authorType: 'customer' });
+    if (!quiet) await this.tell('message.created', thread.ticket, { body, authorType: 'customer' });
     const changed = await this.applyRules(thread.ticket.id, 'reply', body);
     return changed ? (await this.store.thread(changed.id)) ?? thread : thread;
   }
@@ -110,18 +111,15 @@ export class Desk {
     };
     let failed: string | null = null;
     if (change.message?.kind === 'reply') {
-      result.delivery = await deliverReply(ticket, change.message.body, change.message.from.name, this.options);
+      result.delivery = await deliverReply(thread, change.message, this.options);
       failed = result.delivery.ok ? null : result.delivery.error ?? 'It did not go out.';
     } else if (change.message?.kind === 'note') {
       failed = await mirror(ticket, { note: change.message.body }, this.options);
     }
     if (moved.length) failed = (await mirror(ticket, { edits }, this.options)) ?? failed;
     if (failed) {
-      const why = failed;
-      await this.store.transact(ticket.id, ({ ticket: t }) => ({
-        id: newId(), ticketId: t.id, at: new Date().toISOString(),
-        events: [{ id: newId(), ticketId: t.id, at: new Date().toISOString(), actor: { kind: 'system', name: 'CLIaaS' }, type: 'delivery_failed', why }],
-      }));
+      const unsent = result.delivery?.via === 'email' && !result.delivery.ok;
+      result.ticket = (await this.undelivered(ticket.id, failed, { messageId: change.message?.id, back: unsent })) ?? ticket;
     }
 
     if (change.message) {
@@ -142,6 +140,72 @@ export class Desk {
       if (change.patch?.status === 'solved' || change.patch?.status === 'closed') await this.tell('ticket.resolved', ticket, {});
     }
     return result;
+  }
+
+  /** A reply did not get to the customer. `back`: a person has to look at the ticket again. */
+  async undelivered(ref: string, why: string, { messageId, back }: { messageId?: string; back?: boolean } = {}): Promise<DeskRow | null> {
+    const actor: Actor = { kind: 'system', name: 'CLIaaS' };
+    const done = await this.store.transact(ref, (thread) => {
+      const { id: ticketId, status } = thread.ticket;
+      const at = afterTheLast(thread, new Date()).toISOString();
+      const closed = back && (status === 'solved' || status === 'closed');
+      return {
+        id: newId(), ticketId, at,
+        events: [
+          { id: newId(), ticketId, at, actor, type: 'delivery_failed', why, ...(messageId ? { messageId } : {}) },
+          ...(closed ? [{ id: newId(), ticketId, at, actor, type: 'status' as const, from: status, to: 'open' }] : []),
+        ],
+        ...(back ? { patch: { handoff: { actor, why: `Your answer did not arrive. ${why}`, at }, ...(closed ? { status: 'open' as const } : {}) } } : {}),
+      };
+    });
+    return 'thread' in done ? done.thread.ticket : null;
+  }
+
+  /** Once more, the same message. */
+  async resend(ref: string, messageId: string, actor: Actor = this.me): Promise<Delivery | null> {
+    const thread = await this.store.thread(ref);
+    const message = thread?.messages.find((m) => m.id === messageId && m.kind === 'reply' && m.from.kind !== 'customer');
+    if (!thread || !message) return null;
+    const delivery = await deliverReply(thread, message, this.options, true);
+    if (!delivery.ok) {
+      await this.undelivered(thread.ticket.id, delivery.error ?? 'It did not go out.', { messageId, back: true });
+      return delivery;
+    }
+    await this.store.transact(ref, ({ ticket: { id: ticketId, handoff } }) => {
+      const at = new Date().toISOString();
+      return { id: newId(), ticketId, at, events: [{ id: newId(), ticketId, at, actor, type: 'resent', messageId, to: delivery.to }], ...(handoff?.actor.kind === 'system' ? { patch: { handoff: null } } : {}) };
+    });
+    return delivery;
+  }
+
+  /** A teammate answered from their own mail program: it is stored and not sent again. What the customer did not get is a note. */
+  async answered(ref: string, body: string, brought: Brought & { from: Actor }, toCustomer: boolean): Promise<DeskThread | null> {
+    const { more, bytes } = unpack(brought);
+    await this.store.keep(bytes);
+    const policy = await this.store.policy();
+    const done = await this.store.transact(ref, (thread) => {
+      const { ticket, messages } = thread;
+      if (messages.some((m) => m.id === brought.id)) return { ok: true, did: 'note', ticket, events: [] };
+      const at = afterTheLast(thread, brought.at);
+      // Only somebody with an account can have a ticket.
+      const action: Action = toCustomer ? { type: 'reply', body, ...(brought.from.id ? {} : { edits: { assignee: ticket.assignee } }) } : { type: 'note', body };
+      const planned = planChange(thread, action, brought.from, policy, at);
+      if (!('message' in planned) || !planned.message) return planned;
+      const message = { ...planned.message, id: brought.id, ...more };
+      return { ...planned, message, events: planned.events.map((e) => (e.messageId ? { ...e, messageId: message.id } : e)) };
+    });
+    if (!('thread' in done)) return done.ok ? this.store.thread(ref) : null;
+    await this.tell('message.created', done.thread.ticket, { messageId: brought.id, body, isNote: !toCustomer, visibility: toCustomer ? 'public' : 'internal', authorType: 'user' });
+    return done.thread;
+  }
+
+  /** One line in the conversation that nobody said. */
+  async mark(ref: string, body: string): Promise<void> {
+    await this.store.transact(ref, (thread) => {
+      const { id: ticketId } = thread.ticket;
+      const at = afterTheLast(thread, new Date()).toISOString();
+      return { id: newId(), ticketId, at, events: [], message: { id: newId(), ticketId, at, from: { kind: 'system', name: 'CLIaaS' }, kind: 'system', body } };
+    });
   }
 
   private async applyRules(ref: string, event: RuleMoment, text: string, was?: Parameters<typeof runRules>[4]): Promise<DeskRow | null> {

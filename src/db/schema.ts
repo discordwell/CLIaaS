@@ -430,6 +430,8 @@ export const messages = pgTable(
     authorName: text('author_name'),
     /** The person who released what an agent wrote. */
     approvedBy: text('approved_by'),
+    /** When it came by mail: see DeskMessage in lib/desk/types. */
+    mail: jsonb('mail'),
     body: text('body').notNull(),
     bodyHtml: text('body_html'),
     bodyRedacted: text('body_redacted'),
@@ -463,6 +465,48 @@ export const attachments = pgTable(
   table => ({
     attachmentsWorkspaceIdx: index('attachments_workspace_idx').on(table.workspaceId),
     attachmentsMessageIdx: index('attachments_message_idx').on(table.messageId),
+  }),
+);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+/** Bytes of the attachments that are kept here, under the id of the attachment. */
+export const fileContents = pgTable('file_contents', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id),
+  bytes: bytea('bytes').notNull(),
+});
+
+/** One mailbox per desk: see lib/mail/types. */
+export const mailboxes = pgTable('mailboxes', {
+  workspaceId: uuid('workspace_id').primaryKey().references(() => workspaces.id),
+  key: text('key').notNull().unique(),
+  settings: jsonb('settings').notNull(),
+  connection: jsonb('connection'),
+  reading: jsonb('reading'),
+  /** The one process that reads it, and until when. */
+  reader: text('reader'),
+  readerUntil: timestamp('reader_until', { withTimezone: true }),
+});
+
+/** Every mail that came in or went out. */
+export const mails = pgTable(
+  'mails',
+  {
+    id: uuid('id').notNull(),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id),
+    messageId: text('message_id').notNull(),
+    ticketId: uuid('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    leftOut: text('left_out'),
+    /** The rest of MailRecord. */
+    detail: jsonb('detail').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  table => ({
+    mailsPk: primaryKey({ columns: [table.workspaceId, table.id] }),
+    mailsMessageIdx: index('mails_message_idx').on(table.workspaceId, table.messageId),
+    mailsTicketIdx: index('mails_ticket_idx').on(table.ticketId),
+    mailsAtIdx: index('mails_at_idx').on(table.workspaceId, table.at),
   }),
 );
 

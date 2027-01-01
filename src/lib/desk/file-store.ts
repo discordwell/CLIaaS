@@ -7,14 +7,14 @@
  * reads the lines it has not seen, and a lock lets one of them write at a time.
  */
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmdirSync, statSync } from 'fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmdirSync, statSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { applyChange, summarize, type TicketState } from './fold';
-import { liveClaim, newId, planReceived } from './plan';
+import { FILES, liveClaim, newId, planReceived, unpack } from './plan';
 import { dataDir } from './paths';
 import { HOUSE_RULES } from './types';
 import type {
-  ActResult, Activity, Actor, Article, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
+  ActResult, Activity, Actor, Article, Brought, Change, Changes, DeskMessage, DeskRow, DeskStore, DeskThread, NewTicket, Policy, Priority, Requester, Status,
 } from './types';
 import { DEFAULT_FIRST_RESPONSE_TARGET_MINUTES } from '../sla-targets';
 import type { Rule } from '../automation/engine';
@@ -451,17 +451,22 @@ export class FileStore implements DeskStore {
   }
 
   async create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread> {
+    const { brought } = input;
+    const { more, bytes } = unpack(brought);
+    await this.keep(bytes);
     return withLock(this.locate().log, () => {
       const desk = this.refresh();
+      const before = brought && this.tickets.get(brought.id);
+      if (before) return this.view(before);
       const iso = at.toISOString();
       const highest = [...this.byNumber.keys()].reduce((max, n) => (/^\d{1,12}$/.test(n) ? Math.max(max, Number(n)) : max), 1000);
       const known = this.requesters.find((r) => r.email && r.email === input.requester.email);
       const name = input.requester.name?.trim() || known?.name || input.requester.email || 'Unknown';
       const requester: Requester = known ?? { name, ...(input.requester.email ? { email: input.requester.email } : {}) };
-      const id = newId();
+      const id = brought?.id ?? newId();
       const message: DeskMessage = {
-        id: newId(), ticketId: id, at: iso, kind: 'reply', body: input.body.trim(),
-        from: { kind: 'customer', name: requester.name, ...(requester.id ? { id: requester.id } : {}) },
+        id: brought?.id ?? newId(), ticketId: id, at: iso, kind: 'reply', body: input.body.trim(),
+        from: { kind: 'customer', name: requester.name, ...(requester.id ? { id: requester.id } : {}) }, ...more,
       };
       const row: DeskRow = {
         id, number: String(highest + 1), subject: input.subject.trim(), status: 'open', priority: input.priority ?? 'normal',
@@ -477,9 +482,30 @@ export class FileStore implements DeskStore {
     });
   }
 
-  async receive(ref: string, body: string, at: Date): Promise<DeskThread | null> {
-    const done = await this.transact(ref, (thread) => planReceived(thread, body, at));
-    return 'thread' in done ? done.thread : null;
+  async receive(ref: string, body: string, at: Date, brought?: Brought): Promise<DeskThread | null> {
+    await this.keep(unpack(brought).bytes);
+    const done = await this.transact(ref, (thread) => planReceived(thread, body, at, brought));
+    return 'thread' in done ? done.thread : done.ok ? this.thread(ref) : null;
+  }
+
+  private folder(): string {
+    return join(dirname(this.locate().log), 'files');
+  }
+
+  async keep(files: Array<{ id: string; bytes: Buffer }>): Promise<void> {
+    if (!files.length) return;
+    mkdirSync(this.folder(), { recursive: true });
+    for (const { id, bytes } of files) writeFileSync(join(this.folder(), id), bytes, { mode: 0o600 });
+  }
+
+  async file(id: string): Promise<{ name: string; type: string; bytes: Buffer } | null> {
+    this.refresh();
+    for (const { messages } of this.tickets.values()) {
+      const found = messages.flatMap((m) => m.attachments ?? []).find((a) => a.url === FILES + id);
+      const path = join(this.folder(), id);
+      if (found && existsSync(path)) return { name: found.name, type: found.type ?? 'application/octet-stream', bytes: readFileSync(path) };
+    }
+    return null;
   }
 
   private append(line: LogLine): void {

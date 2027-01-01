@@ -90,8 +90,35 @@ export interface DeskMessage {
   body: string;
   /** Set when an agent wrote it and a person released it. */
   approvedBy?: string;
-  /** Files of an imported message. They stay where they were: this is the link. */
+  /** Files of an imported message stay where they were: this is the link. Those of a mail are kept here; without `url` the file was too large. */
   attachments?: Array<{ name: string; url?: string; size?: number; type?: string }>;
+  /** Set when it came by mail. */
+  mail?: {
+    from: string;
+    /** Who else got it, as written there: `Bob Shop <bob@shop.com>`. */
+    cc?: string[];
+    /** What stood below the text: signature and earlier mails. */
+    rest?: string;
+  };
+}
+
+/** A file as it arrives. Without `bytes` only its name is kept. */
+export interface NewFile {
+  name: string;
+  type: string;
+  size: number;
+  bytes?: Buffer;
+}
+
+/** What a message brings along that was not written here. */
+export interface Brought {
+  /** Chosen by whoever brings it: the same mail read twice is stored once. */
+  id: string;
+  at: Date;
+  /** Somebody else than the customer of the ticket. */
+  from?: Actor;
+  mail?: DeskMessage['mail'];
+  files?: NewFile[];
 }
 
 export type EventType =
@@ -99,7 +126,7 @@ export type EventType =
   | 'status' | 'priority' | 'assign' | 'tags'
   | 'propose' | 'approve' | 'reject'
   | 'claim' | 'release' | 'handoff'
-  | 'delivery_failed' | 'undo';
+  | 'delivery_failed' | 'resent' | 'undo';
 
 /** One line of a ticket's history: who, what, and why. */
 export interface DeskEvent {
@@ -230,6 +257,7 @@ export interface NewTicket {
   tags?: string[];
   channel?: string;
   assignee?: Actor | null;
+  brought?: Brought;
 }
 
 export interface Article {
@@ -284,7 +312,11 @@ export interface DeskStore {
   transact(ref: string, plan: (thread: DeskThread) => Change | ActResult): Promise<ActResult | { change: Change; thread: DeskThread }>;
   create(input: NewTicket, actor: Actor, at: Date): Promise<DeskThread>;
   /** The customer writes on an existing ticket. */
-  receive(ref: string, body: string, at: Date): Promise<DeskThread | null>;
+  receive(ref: string, body: string, at: Date, brought?: Brought): Promise<DeskThread | null>;
+  /** Keeps the bytes of files that a message is about to name. */
+  keep(files: Array<{ id: string; bytes: Buffer }>): Promise<void>;
+  /** A file of this desk. */
+  file(id: string): Promise<{ name: string; type: string; bytes: Buffer } | null>;
   people(): Promise<Actor[]>;
   articles(): Promise<Article[]>;
   policy(): Promise<Policy>;

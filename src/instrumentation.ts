@@ -1,6 +1,6 @@
 /**
  * Next.js instrumentation hook — runs once at server startup.
- * Loads Sentry server config and starts BullMQ workers.
+ * Loads Sentry server config, reads the mailboxes and starts BullMQ workers.
  */
 
 export async function register() {
@@ -12,6 +12,11 @@ export async function register() {
       // (macOS build → Linux runtime). Safe to skip when SENTRY_DSN is unset.
     }
 
+    // Reads the connected mailboxes as long as the program runs.
+    const { readers } = await import('./lib/mail/reader');
+    const mail = readers();
+    mail.start();
+
     // Start BullMQ workers (no-op if Redis unavailable).
     // Wrapped in try-catch: Turbopack externalizes ioredis/bullmq with hashed names
     // that may not resolve on the VPS. Workers are optional — the app works without them.
@@ -21,7 +26,7 @@ export async function register() {
 
       // Graceful shutdown — drain workers before exit
       const shutdown = async () => {
-        await stopAllWorkers();
+        await Promise.allSettled([stopAllWorkers(), mail.stop()]);
         process.exit(0);
       };
       process.on('SIGTERM', shutdown);

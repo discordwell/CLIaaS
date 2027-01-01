@@ -5,7 +5,7 @@
 
 import {
   PRIORITIES, STATUSES,
-  type Action, type ActResult, type Actor, type Change, type DeskEvent, type DeskMessage,
+  type Action, type ActResult, type Actor, type Brought, type Change, type DeskEvent, type DeskMessage,
   type DeskThread, type Edits, type Policy, type Proposal,
 } from './types';
 
@@ -241,11 +241,37 @@ export function planChange(thread: DeskThread, action: Action, actor: Actor, pol
   }
 }
 
+/** Address of a file of a message. */
+const fileId = (b: Brought, i: number): string => `${b.id.slice(0, -2)}${i.toString(16).padStart(2, '0')}`;
+export const FILES = '/api/desk/files/';
+/** More files than these nobody sends by hand. */
+const MAX_FILES = 200;
+
+/** The part of a message that came with it, and the bytes to keep beside it. */
+export function unpack(b: Brought | undefined): { more: Pick<DeskMessage, 'mail' | 'attachments'>; bytes: Array<{ id: string; bytes: Buffer }> } {
+  const files = (b?.files ?? []).slice(0, MAX_FILES);
+  return {
+    more: {
+      ...(b?.mail ? { mail: b.mail } : {}),
+      ...(files.length ? { attachments: files.map(({ name, type, size, bytes }, i) => ({ name, type, size, ...(bytes ? { url: FILES + fileId(b!, i) } : {}) })) } : {}),
+    },
+    bytes: files.flatMap(({ bytes }, i) => (bytes ? [{ id: fileId(b!, i), bytes }] : [])),
+  };
+}
+
+/** A mail may come late. It still stands after what was said before it was read, or nobody would see that it waits. */
+export function afterTheLast({ messages }: DeskThread, at: Date): Date {
+  const last = messages.at(-1)?.at;
+  return last && last >= at.toISOString() ? new Date(Date.parse(last) + 1) : at;
+}
+
 /** The customer writes on an existing ticket: it is ours to answer again. */
-export function planReceived({ ticket }: DeskThread, body: string, at: Date): Change {
-  const when = at.toISOString();
-  const from: Actor = { kind: 'customer', name: ticket.requester.name, ...(ticket.requester.id ? { id: ticket.requester.id } : {}) };
-  const message: DeskMessage = { id: newId(), ticketId: ticket.id, at: when, from, kind: 'reply', body: body.trim() };
+export function planReceived(thread: DeskThread, body: string, at: Date, brought?: Brought): Change | ActResult {
+  const { ticket } = thread;
+  if (brought && thread.messages.some((m) => m.id === brought.id)) return { ok: true, did: 'reply', ticket, events: [] };
+  const when = (brought ? afterTheLast(thread, at) : at).toISOString();
+  const from: Actor = brought?.from ?? { kind: 'customer', name: ticket.requester.name, ...(ticket.requester.id ? { id: ticket.requester.id } : {}) };
+  const message: DeskMessage = { id: brought?.id ?? newId(), ticketId: ticket.id, at: when, from, kind: 'reply', body: body.trim(), ...unpack(brought).more };
   const events: DeskEvent[] = [{ id: newId(), ticketId: ticket.id, at: when, actor: from, type: 'reply', messageId: message.id }];
   if (ticket.status === 'open') return { id: newId(), ticketId: ticket.id, at: when, message, events };
   events.push({
