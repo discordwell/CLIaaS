@@ -732,6 +732,8 @@ export class InboxModel {
     if (!from?.closest('.menu, .pal, .sheet')) this.cameFrom = from?.closest('.comp') ? 'composer' : from?.closest<HTMLElement>('[data-place]')?.dataset.place as Place ?? 'list';
     this.menu = menu;
     this.menuAt = at;
+    // The menu has the focus now. Whatever wanted it a moment ago would type into the reply underneath.
+    this.wantsFocus = null;
     this.draw();
   }
 

@@ -143,4 +143,9 @@ it('gives the focus back to where it was when a menu closes, and not to a text s
   m.open('new');
   m.close();
   expect(m.takeFocus()).toBe('list');
+
+  // "Canned response" from the list of commands opens the reply and the menu in one go.
+  m.write('reply');
+  m.open('canned');
+  expect(m.takeFocus()).toBeNull();
 });
