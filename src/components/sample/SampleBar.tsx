@@ -116,12 +116,12 @@ export default function SampleBar({ openTicket, version, sending, showDrafts }: 
           <Post to="/try/open" name="again" value="1" className={link}>Start again</Post>
           {visit?.home === "account"
             ? <Post to="/try/leave" className={link}><span className="hidden sm:inline">Back to my tickets</span><span className="sm:hidden">My tickets</span></Post>
-            : <Link href="/try/own" className={link}>Your own desk</Link>}
+            : <Link href="/try/own" className={link}><span className="hidden sm:inline">Your own desk</span><span className="sm:hidden">Own desk</span></Link>}
         </div>
       </div>
       {own && !visit.answers.model && (
-        <p className="pb-1 text-xs leading-5 text-zinc-600 text-pretty">
-          {visit.answers.spent ? "The model has answered enough for today." : "This desk has no model connected."} A simple agent looks your question up in the articles.
+        <p className={`pb-1 text-xs leading-5 text-zinc-600 ${visit.own.includes(openTicket?.number ?? "") ? "" : "hidden sm:block"}`}>
+          {visit.answers.spent ? "The model has answered enough for today." : "No model is connected here."} A simple agent looks your question up in the articles.
           {" "}With <Guide className="underline decoration-zinc-400 underline-offset-2 hover:decoration-zinc-950">Claude Code</Guide> or an API key it would be Claude.
         </p>
       )}

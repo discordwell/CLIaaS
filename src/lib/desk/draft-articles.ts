@@ -237,7 +237,7 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
     ],
     sources: parts.map((p) => ({ id: p.match.article.id, title: p.match.article.title, quote: quoteFor(p.match.told, p.ask, language) })),
     doubt: [
-      ...open.slice(0, 2).map((l) => `No article answers "${tidy(l.ask.said)}". Add that before you send.`),
+      open.length ? `${open.slice(0, 2).map((l) => `"${tidy(l.ask.said)}"`).join(' and ')}. No article answers that, so add it before you send.` : 'whether the customer means this.',
       'I only compare words, there is no model behind me.',
     ].join(' '),
     confidence: Math.round(sure * 100) / 100,
