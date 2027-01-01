@@ -238,7 +238,8 @@ export function answerFromArticles(thread: DeskThread, everything: Article[]): A
       ...parts.map((p) => `"${p.asked[0]}" is answered ${p.match.heading ? `under "${p.match.heading}"` : `in "${p.match.article.title}"`}.`),
       ...(foreign ? ['The customer writes German, the article is in English. I cannot translate it.'] : []),
     ],
-    sources: parts.map((p) => ({ id: p.match.article.id, title: p.match.article.title, quote: quoteFor(p.match.told, p.ask, language) })),
+    sources: parts.filter((p, i) => parts.findIndex((q) => q.match.article === p.match.article) === i)
+      .map((p) => ({ id: p.match.article.id, title: p.match.article.title, quote: quoteFor(p.match.told, p.ask, language) })),
     doubt: [
       open.length ? `${open.slice(0, 2).map((l) => `"${tidy(l.ask.said)}"`).join(' and ')}. No article answers that, so add it before you send.` : 'whether the customer means this.',
       'I only compare words, there is no model behind me.',
