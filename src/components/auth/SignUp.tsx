@@ -4,7 +4,7 @@ import { useState } from "react";
 import { PERSONAL_EMAIL_DOMAINS } from "@/lib/auth/personal-domains";
 import { post } from "./post";
 
-/** At a company address the desk is named after the company, and colleagues find each other there. */
+/** At a company address the desk is named after the company. */
 function atCompany(email: string): boolean {
   const domain = email.split("@")[1]?.toLowerCase() ?? "";
   return /^[^.]+(\.[^.]+)+$/.test(domain) && !PERSONAL_EMAIL_DOMAINS.has(domain);
@@ -20,10 +20,10 @@ export default function SignUp({ invite, said }: { invite?: { token: string; nam
   const create = async () => {
     setBusy(true);
     setError("");
-    const { answer, error: failed } = await post<{ joined: boolean }>("/api/auth/signup", invite
+    const { answer, error: failed } = await post("/api/auth/signup", invite
       ? { invite: invite.token, name: draft.name, password: draft.password }
       : { name: draft.name, email: draft.email, password: draft.password, ...(company ? {} : { workspaceName: draft.workspaceName }) });
-    if (answer) return window.location.assign(answer.joined ? "/tickets" : "/onboarding");
+    if (answer) return window.location.assign(invite ? "/tickets" : "/onboarding");
     setError(failed!);
     setBusy(false);
   };
@@ -42,6 +42,7 @@ export default function SignUp({ invite, said }: { invite?: { token: string; nam
       )}
       <label className="field"><span>Password, at least 8 characters</span><input className="input" type="password" value={draft.password} onChange={set("password")} required minLength={8} autoComplete="new-password" /></label>
       <button className="btn btn-main" disabled={busy}>{busy ? "One moment" : invite ? "Join" : "Create the desk"}</button>
+      {company && !invite && <p className="text-dim">Does your team have a desk already? Ask them for an invitation link.</p>}
     </form>
   );
 }

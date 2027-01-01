@@ -2,9 +2,6 @@ import { NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { eq } from 'drizzle-orm';
 import { createToken, setSessionCookie, getJwtSecret } from '@/lib/auth';
-import { isPersonalEmail, extractDomain } from '@/lib/auth/personal-domains';
-import { findOrgByDomain } from '@/lib/auth/domain-matching';
-import { joinWorkspace } from '@/lib/auth/create-account';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,7 +80,8 @@ export async function GET(request: Request) {
   const email = googleUser.email as string;
   const name = (googleUser.name as string) || email.split('@')[0];
 
-  if (!email) {
+  // An address Google has not checked says nothing about who this is.
+  if (!email || googleUser.verified_email !== true) {
     return NextResponse.redirect(`${base}/sign-in?error=google_no_email`);
   }
 
@@ -101,6 +99,7 @@ export async function GET(request: Request) {
       email: schema.users.email,
       name: schema.users.name,
       role: schema.users.role,
+      status: schema.users.status,
       workspaceId: schema.users.workspaceId,
     })
     .from(schema.users)
@@ -110,6 +109,11 @@ export async function GET(request: Request) {
   if (existing.length > 0) {
     // Existing user — create session and redirect to dashboard
     const user = existing[0];
+    if (user.status === 'invited') {
+      await db.update(schema.users).set({ status: 'active', updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+    } else if (user.status !== 'active') {
+      return NextResponse.redirect(`${base}/sign-in?error=account_off`);
+    }
     const workspace = await db
       .select({ tenantId: schema.workspaces.tenantId })
       .from(schema.workspaces)
@@ -131,35 +135,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${base}/tickets`);
   }
 
-  // New user with work email: check if their domain has an existing org
-  if (!isPersonalEmail(email)) {
-    const domain = extractDomain(email);
-    const match = await findOrgByDomain(domain);
-    if (match) {
-      // Auto-join the existing workspace as agent
-      const result = await joinWorkspace({
-        email,
-        name,
-        passwordHash: null,
-        workspaceId: match.workspaceId,
-        tenantId: match.tenantId,
-      });
-
-      const token = await createToken({
-        id: result.user.id,
-        email: result.user.email,
-        name: result.user.name,
-        role: result.user.role as 'owner' | 'admin' | 'agent',
-        workspaceId: result.workspaceId,
-        tenantId: result.tenantId,
-      });
-
-      await setSessionCookie(token);
-      return NextResponse.redirect(`${base}/tickets`);
-    }
-  }
-
-  // New user (no matching org) — create a short-lived token and redirect to workspace step
+  // New user — create a short-lived token and redirect to workspace step
   const signupToken = await new SignJWT({ email, name, purpose: 'google-signup' })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()

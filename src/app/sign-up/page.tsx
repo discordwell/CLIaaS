@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import AuthFrame, { NoAccounts, WithGoogle } from "@/components/auth/AuthFrame";
+import { refusal } from "@/components/auth/refusals";
 import SignUp from "@/components/auth/SignUp";
 import { invitedBy } from "@/lib/auth/invite";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = { title: "Create an account" };
 export const dynamic = "force-dynamic";
 
 export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ invite?: string; error?: string }> }) {
-  const { invite, error = "" } = await searchParams;
+  const { invite, error } = await searchParams;
   if (!process.env.DATABASE_URL) return <NoAccounts />;
   const foot = <>Have one already? <Link href="/sign-in" className="link text-ink">Sign in</Link></>;
   if (invite) {
@@ -22,7 +23,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   return (
     <AuthFrame title="Create a desk" foot={foot}>
       {process.env.GOOGLE_CLIENT_ID && <WithGoogle />}
-      <SignUp said={error.slice(0, 200)} />
+      <SignUp said={refusal(error)} />
     </AuthFrame>
   );
 }

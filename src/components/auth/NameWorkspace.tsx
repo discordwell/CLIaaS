@@ -10,8 +10,8 @@ export default function NameWorkspace({ token }: { token: string }) {
   const create = async () => {
     setBusy(true);
     setError("");
-    const { answer, error: failed } = await post<{ joined: boolean }>("/api/auth/google/complete", { token, workspaceName: name });
-    if (answer) return window.location.assign(answer.joined ? "/tickets" : "/onboarding");
+    const { answer, error: failed } = await post("/api/auth/google/complete", { token, workspaceName: name });
+    if (answer) return window.location.assign("/onboarding");
     setError(failed!);
     setBusy(false);
   };

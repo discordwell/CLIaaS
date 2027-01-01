@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { hashPassword } from '@/lib/password';
 import { createToken, setSessionCookie } from '@/lib/auth';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
-import { createOrJoinAccount, AccountExistsError } from '@/lib/auth/create-account';
+import { signUp, AccountExistsError } from '@/lib/auth/create-account';
 import { isPersonalEmail } from '@/lib/auth/personal-domains';
 import { validateEmail } from '@/lib/email-validation';
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       await setSessionCookie(await createToken({
         ...joined.user, role: joined.user.role as 'owner' | 'admin' | 'agent', workspaceId: joined.workspaceId, tenantId: joined.tenantId,
       }));
-      return NextResponse.json({ user: joined.user, workspaceId: joined.workspaceId, joined: true, orgName: null });
+      return NextResponse.json({ user: joined.user, workspaceId: joined.workspaceId });
     }
 
     if (!email || !password || !name) {
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await hashPassword(password);
-    const result = await createOrJoinAccount({ email, name, workspaceName, passwordHash });
+    const result = await signUp({ email, name, workspaceName, passwordHash });
 
     const token = await createToken({
       id: result.user.id,
@@ -79,8 +79,6 @@ export async function POST(request: Request) {
     return NextResponse.json({
       user: result.user,
       workspaceId: result.workspaceId,
-      joined: result.joined,
-      orgName: result.orgName,
     });
   } catch (err) {
     if (err instanceof AccountExistsError) {

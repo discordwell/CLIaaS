@@ -123,7 +123,7 @@ export async function GET(request: NextRequest) {
 
     if (!result.ok) {
       // JIT provisioning is disabled and user does not exist — friendly redirect
-      const errorUrl = new URL('/login', origin);
+      const errorUrl = new URL('/sign-in', origin);
       errorUrl.searchParams.set('error', 'sso_jit_disabled');
       errorUrl.searchParams.set('message', result.error);
       return NextResponse.redirect(errorUrl);

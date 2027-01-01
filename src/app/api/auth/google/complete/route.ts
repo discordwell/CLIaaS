@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 import { createToken, setSessionCookie, getJwtSecret } from '@/lib/auth';
 import { parseJsonBody, safeErrorMessage } from '@/lib/parse-json-body';
-import { createOrJoinAccount, AccountExistsError } from '@/lib/auth/create-account';
+import { signUp, AccountExistsError } from '@/lib/auth/create-account';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await createOrJoinAccount({ email, name, workspaceName, passwordHash: null });
+    const result = await signUp({ email, name, workspaceName, passwordHash: null });
 
     const sessionToken = await createToken({
       id: result.user.id,
@@ -57,8 +57,6 @@ export async function POST(request: Request) {
     return NextResponse.json({
       user: result.user,
       workspaceId: result.workspaceId,
-      joined: result.joined,
-      orgName: result.orgName,
     });
   } catch (err) {
     if (err instanceof AccountExistsError) {
